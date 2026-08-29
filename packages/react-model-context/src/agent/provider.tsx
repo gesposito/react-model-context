@@ -19,19 +19,26 @@ import {
 } from "react";
 import {
   createConfirmationStore,
+  EMPTY_ACTIVITY,
+  IDLE_PRESENCE,
   wrapRegistry,
+  type ActivityFeed,
   type ActivityStore,
+  type AgentActivityEntry,
+  type AgentPresence,
   type ConfirmationInput,
   type ConfirmationRequest,
   type ConfirmationResult,
   type ConfirmationStore,
   type ExecuteContext,
+  type Registry,
   type RegistryExecuteContext,
 } from "model-context";
 import {
   HostContext,
   ModelContextProvider,
   useHost,
+  useRegistry,
   type ModelContextProviderProps,
   type ToolHost,
 } from "../context";
@@ -162,6 +169,46 @@ export function AgentProvider({
   if (maxArgsChars !== undefined) activityOptions.maxArgsChars = maxArgsChars;
   if (Object.keys(activityOptions).length > 0) providerProps.activity = activityOptions;
   return <ModelContextProvider {...providerProps}>{bridge}</ModelContextProvider>;
+}
+
+// ---- consumer hooks ---------------------------------------------------------
+
+const getEmptyActivity = (): readonly AgentActivityEntry[] => EMPTY_ACTIVITY;
+const getIdle = (): AgentPresence => IDLE_PRESENCE;
+
+/** The feed to read: `registry`'s when given, else the nearest <AgentProvider>'s, else the nearest registry's. */
+function useFeed(registry?: Registry): ActivityFeed {
+  const stores = useContext(AgentContext);
+  const contextRegistry = useRegistry();
+  if (registry !== undefined) return registry.activity;
+  return stores ? stores.activity : contextRegistry.activity;
+}
+
+/**
+ * Every call routed through `registry`'s feed, oldest first: hook tools,
+ * declarative forms and derived tools alike. Without `registry`, the nearest
+ * <AgentProvider>'s, else the nearest <ModelContextProvider>'s or the module
+ * default's. Empty on the server.
+ */
+export function useRegistryActivity(registry?: Registry): readonly AgentActivityEntry[] {
+  const feed = useFeed(registry);
+  return useSyncExternalStore(feed.subscribe, feed.getSnapshot, getEmptyActivity);
+}
+
+/** `working` with the name of the running tool while a call on that feed is in flight, `idle` otherwise; idle on the server. */
+export function useRegistryPresence(registry?: Registry): AgentPresence {
+  const feed = useFeed(registry);
+  return useSyncExternalStore(feed.subscribe, feed.getPresence, getIdle);
+}
+
+/** Every call the nearest registry's feed holds, oldest first (the <AgentProvider>'s when there is one); empty on the server. */
+export function useAgentActivity(): readonly AgentActivityEntry[] {
+  return useRegistryActivity();
+}
+
+/** `working` with the name of the running tool while a call is in flight, `idle` otherwise. */
+export function useAgentPresence(): AgentPresence {
+  return useRegistryPresence();
 }
 
 // ---- confirmation host ------------------------------------------------------

@@ -12,7 +12,7 @@ Estimate: 10 h
 
 ## 3. Hooks
 
-- [ ] 3.1 Port `useAgentActivity`, `useAgentPresence`, `useRegistryActivity`, `useRegistryPresence` with `useFeed` resolution; verify `test/presence.test.tsx` covers every `agent-presence` requirement (named registry, fallback, re-render on change, in-flight presence, retention, server)
+- [x] 3.1 Port `useAgentActivity`, `useAgentPresence`, `useRegistryActivity`, `useRegistryPresence` with `useFeed` resolution; verify `test/presence.test.tsx` covers every `agent-presence` requirement (named registry, fallback, re-render on change, in-flight presence, retention, server)
 - [ ] 3.2 Add the browser-cost and server cases (StrictMode under the provider, lint once, `renderToString`, call-cap timeout) to `test/agent.test.tsx`; verify they pass on the chrome152 and chatgpt presets
 
 ## 4. Surface and docs

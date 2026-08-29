@@ -178,15 +178,15 @@ const DEFAULT_MAX_TOOLS = 64;
 /** Two slugs that differ only in their digit runs describe the same control. */
 const foldDigits = (value: string): string => value.replace(/\d+/g, "#");
 
+/** Sorts a button the scan did not find behind every button that is on the page. */
+const OFF_PAGE = Number.MAX_SAFE_INTEGER;
+
 /**
  * The order the slots under `maxTools` are handed out in. The tools that make
  * derived mode worth having — the list, the entry field, the filter and the
  * per-row tools — come before the page-level buttons, of which a busy page has
  * hundreds; buttons share the last rank and sort by document order.
  */
-/** Sorts a button the scan did not find behind every button that is on the page. */
-const OFF_PAGE = Number.MAX_SAFE_INTEGER;
-
 const PRIORITY: Record<AutoIntentKind, number> = {
   list: 0,
   add: 1,

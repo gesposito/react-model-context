@@ -14,6 +14,7 @@
 //   data-discover  "lists" (default) or "controls"
 //   data-root      CSS selector of the subtree to derive from (default: the document)
 //   data-hud       "off" skips the status panel
+//   data-mode      "opt-out" (default), or "opt-in" to derive only what data-webmcp="derive" marks
 //
 // Without a model context nothing is registered; the panel and a console warning
 // say so, the warning covering the `data-hud="off"` case. No exception leaves
@@ -22,6 +23,7 @@ import { createRegistry, type Registry } from "model-context";
 import {
   startAutoTools,
   type AutoDiscover,
+  type AutoMode,
   type AutoToolInfo,
   type AutoToolsController,
   type StartAutoToolsOptions,
@@ -47,6 +49,7 @@ interface StandaloneOptions {
   discover: AutoDiscover;
   root: Element | Document;
   hud: boolean;
+  mode: AutoMode;
 }
 
 const NAMESPACE = "__webmcpAuto";
@@ -61,6 +64,14 @@ const querySafe = (selector: string): Element | null => {
   }
 };
 
+/** An unknown mode is a typo worth saying out loud, unlike an unknown discover value. */
+const readMode = (value: string | undefined): AutoMode => {
+  if (value === undefined || value === "opt-out") return "opt-out";
+  if (value === "opt-in") return "opt-in";
+  console.warn(`${LOG_PREFIX} data-mode "${value}" is not a mode (opt-out, opt-in); deriving in opt-out mode`);
+  return "opt-out";
+};
+
 const readOptions = (): StandaloneOptions => {
   const data: DOMStringMap = document.currentScript?.dataset ?? {};
   const root = data.root ? querySafe(data.root) : null;
@@ -70,6 +81,7 @@ const readOptions = (): StandaloneOptions => {
     discover: data.discover === "controls" ? "controls" : "lists",
     root: root ?? document,
     hud: data.hud !== "off",
+    mode: readMode(data.mode),
   };
 };
 
@@ -82,7 +94,12 @@ const boot = (): StandaloneApi => {
 
   let controller: AutoToolsController | null = null;
   if (supported) {
-    const startOptions: StartAutoToolsOptions = { registry, root: options.root, discover: options.discover };
+    const startOptions: StartAutoToolsOptions = {
+      registry,
+      root: options.root,
+      discover: options.discover,
+      mode: options.mode,
+    };
     if (options.prefix) startOptions.prefix = options.prefix;
     controller = startAutoTools(startOptions);
   } else {
@@ -92,7 +109,7 @@ const boot = (): StandaloneApi => {
   const tools = (): AutoToolInfo[] => (controller && !stopped ? controller.tools() : []);
 
   // A panel the page refuses (a strict CSP, a claimed tag) is a warning; the tools stay.
-  const hud: HudController | null = options.hud ? mountHudFor(registry, tools, LOG_PREFIX) : null;
+  const hud: HudController | null = options.hud ? mountHudFor(registry, tools, LOG_PREFIX, options.mode) : null;
 
   const api: StandaloneApi = {
     alive: true,

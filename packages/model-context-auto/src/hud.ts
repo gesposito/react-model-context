@@ -6,7 +6,7 @@
 // cross shadow boundaries. The host also carries data-webmcp="ignore" for the
 // same reason.
 import type { ClientKind, Registry } from "model-context";
-import type { AutoToolInfo } from "./engine";
+import type { AutoMode, AutoToolInfo } from "./engine";
 
 export const HUD_TAG = "rmc-auto-hud";
 
@@ -22,6 +22,8 @@ export interface HudOptions {
    * context. A context arriving later switches the same panel to the tool list.
    */
   message?: string;
+  /** The deriver's mode, shown next to the title; absent when the caller has none. */
+  mode?: AutoMode;
 }
 
 export interface HudController {
@@ -88,9 +90,14 @@ const pluralise = (count: number, noun: string): string => `${count} ${noun}${co
  * element already claiming the tag) keeps its tools, so a mount failure is a
  * console warning under `logPrefix` and a null return.
  */
-export function mountHudFor(registry: Registry, tools: () => AutoToolInfo[], logPrefix: string): HudController | null {
+export function mountHudFor(
+  registry: Registry,
+  tools: () => AutoToolInfo[],
+  logPrefix: string,
+  mode?: AutoMode,
+): HudController | null {
   try {
-    return mountHud({ registry, tools, message: UNSUPPORTED_MESSAGE });
+    return mountHud({ registry, tools, message: UNSUPPORTED_MESSAGE, mode });
   } catch (error) {
     console.warn(`${logPrefix} HUD not mounted:`, error);
     return null;
@@ -98,7 +105,7 @@ export function mountHudFor(registry: Registry, tools: () => AutoToolInfo[], log
 }
 
 export function mountHud(options: HudOptions): HudController {
-  const { registry, tools, message } = options;
+  const { registry, tools, message, mode } = options;
   const doc = document;
 
   const host = doc.createElement(HUD_TAG);
@@ -125,7 +132,14 @@ export function mountHud(options: HudOptions): HudController {
   dismiss.textContent = "×";
   dismiss.setAttribute("aria-label", "Dismiss");
   dismiss.title = "Dismiss (tools stay registered)";
-  head.append(title, dismiss);
+  head.append(title);
+  if (mode) {
+    const label = doc.createElement("span");
+    label.className = "muted";
+    label.textContent = mode;
+    head.append(label);
+  }
+  head.append(dismiss);
 
   const client = doc.createElement("div");
   client.className = "line";

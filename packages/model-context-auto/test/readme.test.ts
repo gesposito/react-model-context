@@ -101,7 +101,7 @@ describe("README: Standalone bundle and bookmarklet", () => {
   it("gives every data attribute the standalone reads a row in its table", () => {
     const documented = tableRows(bundle.slice(bundle.indexOf("| Attribute | Value | Default |")));
     const read = [...standalone.matchAll(/^\/\/\s{3}(data-[\w-]+)\s/gm)].map((match) => match[1]!);
-    expect(read).toHaveLength(4);
+    expect(read).toHaveLength(5);
     expect(documented.sort()).toEqual([...read].sort());
   });
 

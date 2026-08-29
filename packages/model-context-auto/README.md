@@ -181,6 +181,7 @@ option has a default):
 | `data-discover` | `lists`, or `controls` to skip the list and keep the controls around it | `lists` |
 | `data-root` | CSS selector of the subtree to derive from, resolved once at injection time | the document |
 | `data-hud` | `off` skips the status panel | on |
+| `data-mode` | `opt-out`, or `opt-in` to derive only what `data-webmcp="derive"` marks; an unknown value warns | `opt-out` |
 
 The bookmarklet is the same script loaded on demand:
 
@@ -191,8 +192,8 @@ javascript:void((d=>{const s=d.createElement('script');s.src='https://webmcp.wit
 On load the script creates its own registry on `document.modelContext`, starts
 the deriver once per page (a second injection is a no-op that counts itself) and
 mounts a status panel in the bottom-right corner: a `<rmc-auto-hud>` host with a
-shadow root and its own styles, showing the detected client, the live tool count
-and one line per tool. Without `document.modelContext` the panel and a console
+shadow root and its own styles, showing the mode it is deriving in, the detected
+client, the live tool count and one line per tool. Without `document.modelContext` the panel and a console
 warning say that WebMCP is not enabled in this browser (Chrome 152+ with
 `chrome://flags/#enable-webmcp-testing`, or an origin-trial token) and nothing is
 registered. `window.__webmcpAuto` exposes

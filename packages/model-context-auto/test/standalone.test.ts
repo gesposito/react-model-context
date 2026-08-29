@@ -151,6 +151,50 @@ describe("Options from the script tag", () => {
     expect(hosts()).toHaveLength(0);
   });
 
+  it("reads data-mode next to the other four attributes and derives only what is marked", async () => {
+    fake = createFakeModelContext({ preset: "chrome152" });
+    fake.install();
+    const app = document.createElement("div");
+    app.id = "app";
+    const marked = reactButton("Clear completed");
+    marked.setAttribute("data-webmcp", "derive");
+    app.append(marked, reactButton("Undo"));
+    document.body.append(app, reactButton("Outside"));
+    withScript({
+      "data-prefix": "todo_",
+      "data-discover": "controls",
+      "data-root": "#app",
+      "data-hud": "off",
+      "data-mode": "opt-in",
+    });
+
+    const auto = await inject();
+    await fake.settle();
+
+    expect(auto.tools().map((tool) => tool.name)).toEqual(["todo_clear_completed"]);
+    expect(fake.tools().map((tool) => tool.name)).toEqual(["todo_clear_completed"]);
+    expect(hosts()).toHaveLength(0);
+  });
+
+  it("warns about an unknown mode, derives opt-out and says which mode the panel is showing", async () => {
+    fake = createFakeModelContext({ preset: "chrome152" });
+    fake.install();
+    document.body.append(reactButton("Clear completed"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      withScript({ "data-mode": "whitelist" });
+      const auto = await inject();
+      await fake.settle();
+
+      expect(auto.tools().map((tool) => tool.name)).toEqual(["clear_completed"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]![0]).toContain("data-mode");
+      expect(hudText()).toContain("opt-out");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("falls back to the defaults for an unknown discover value and an invalid data-root", async () => {
     fake = createFakeModelContext({ preset: "chrome152" });
     fake.install();

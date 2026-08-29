@@ -7,6 +7,8 @@ export type {
   PanelCatalog,
   PanelCatalogEntry,
   PanelCatalogGroup,
+  PanelLayout,
+  PanelTheme,
   PanelWithheld,
 } from "./panel";
 export { HOST_TAG } from "./styles";

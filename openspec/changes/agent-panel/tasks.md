@@ -17,7 +17,7 @@ Estimate: 11 h
 - [x] 3.4 Port the head, client line, budget meter with provenance, tool rows with states and reasons, the sticky-off rule and group folding, and verify test/panel.test.tsx covers provenance, sticky-off under `not right now`, and folding on the chatgpt preset
 - [x] 3.5 Port the console (`showConsole`, samples, `executeRegisteredTool`, `describeResult`, polyfill offer) and verify test/panel.test.tsx "runs a live tool from the console", "offers the in-page polyfill" and the describeResult line
 - [x] 3.6 Port activity and presence (`showActivity`, last eight, confirmation outcome under a provider only) and verify test/panel.test.tsx "lists the registry's calls … without an AgentProvider, and with one", "lists a call to a derived tool", "shows a confirmation on an entry only under an AgentProvider"
-- [ ] 3.7 Port theme and layout tokens, `placement`, `title`, `zIndex`, `registry`, reduced motion, and verify test/panel.test.tsx "sets the theme as custom properties on the host and honours placement, title, zIndex and showConsole"
+- [x] 3.7 Port theme and layout tokens, `placement`, `title`, `zIndex`, `registry`, reduced motion, and verify test/panel.test.tsx "sets the theme as custom properties on the host and honours placement, title, zIndex and showConsole"
 
 ## 4. Catalog
 

@@ -67,6 +67,78 @@ export interface PanelWithheld {
   why: string;
 }
 
+/** CSS custom property overrides, set on the host as `--rmc-*`; a value may reference the page's own variables. */
+export interface PanelTheme {
+  bg?: string;
+  surface?: string;
+  ink?: string;
+  muted?: string;
+  line?: string;
+  accent?: string;
+  agent?: string;
+  danger?: string;
+  font?: string;
+  mono?: string;
+  radius?: string | number;
+  /** Secondary colours, derived from the ones above by default. */
+  bg2?: string;
+  ink2?: string;
+  line2?: string;
+  accentInk?: string;
+  agentInk?: string;
+  agentTint?: string;
+  /** The "new tool" and form colour (blue by default). */
+  info?: string;
+  infoTint?: string;
+  dangerTint?: string;
+  /** Heading font; defaults to `font`. */
+  fontDisplay?: string;
+  shadow?: string;
+}
+
+/** The panel's box, set on the host as `--rmc-*` too; numbers are pixels. */
+export interface PanelLayout {
+  /** Width at 1200px and above; default 372px. */
+  width?: string | number;
+  /** Offsets from the viewport's top and bottom edges (a header, a footer); default 0. */
+  top?: string | number;
+  bottom?: string | number;
+  /** Height of the bottom sheet below 1200px; default `min(72vh, 680px)`. */
+  sheetHeight?: string | number;
+}
+
+const THEME_VARS: Record<keyof PanelTheme, string> = {
+  bg: "--rmc-bg",
+  surface: "--rmc-surface",
+  ink: "--rmc-ink",
+  muted: "--rmc-muted",
+  line: "--rmc-line",
+  accent: "--rmc-accent",
+  agent: "--rmc-agent",
+  danger: "--rmc-danger",
+  font: "--rmc-font",
+  mono: "--rmc-mono",
+  radius: "--rmc-radius",
+  bg2: "--rmc-bg-2",
+  ink2: "--rmc-ink-2",
+  line2: "--rmc-line-2",
+  accentInk: "--rmc-accent-ink",
+  agentInk: "--rmc-agent-ink",
+  agentTint: "--rmc-agent-tint",
+  info: "--rmc-info",
+  infoTint: "--rmc-info-tint",
+  dangerTint: "--rmc-danger-tint",
+  fontDisplay: "--rmc-font-display",
+  shadow: "--rmc-shadow",
+};
+
+const LAYOUT_VARS: Record<keyof PanelLayout, string> = {
+  width: "--rmc-width",
+  top: "--rmc-top",
+  bottom: "--rmc-bottom",
+  sheetHeight: "--rmc-sheet-height",
+};
+
 export interface PanelCatalog {
   /** Groups in display order. */
   groups?: PanelCatalogGroup[];
@@ -91,11 +163,16 @@ export interface AgentPanelProps {
   placement?: "right" | "left";
   title?: string;
   catalog?: PanelCatalog;
+  theme?: PanelTheme;
+  layout?: PanelLayout;
   /** Milliseconds the sheet stays visible after the live count changes below 1200px; 0 disables the peek. Default 2500. */
   peekOnChange?: number;
   showConsole?: boolean;
   /** The activity list and presence line, from the registry's feed: every hook or derived call. */
   showActivity?: boolean;
+  zIndex?: number;
+  /** Registry to read; defaults to the nearest <ModelContextProvider>'s, or the module default without one. */
+  registry?: Registry;
   /** A readable line for a console result (`2 items added`), consulted before the generic JSON summary; undefined falls back. */
   describeResult?: (tool: string, result: unknown) => string | undefined;
 }
@@ -140,12 +217,17 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
     placement = "right",
     title = DEFAULT_TITLE,
     catalog,
+    theme,
+    layout,
     peekOnChange = DEFAULT_PEEK_MS,
     showConsole = true,
     showActivity = true,
+    zIndex = DEFAULT_Z_INDEX,
+    registry: registryProp,
     describeResult,
   } = props;
-  const registry = useRegistry();
+  const contextRegistry = useRegistry();
+  const registry = registryProp ?? contextRegistry;
   const view = useToolsView(registry);
   const narrow = useNarrow();
   const pending = usePendingConfirmation();
@@ -163,9 +245,9 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
   const dialogSinceChange =
     pending !== null || activity.some((entry) => entry.confirmation !== null && entry.startedAt >= view.changedAt);
 
-  const latest = useRef({ isOpen, peeking, dialogSinceChange, onOpenChange, defaultOpen });
+  const latest = useRef({ isOpen, peeking, dialogSinceChange, onOpenChange, defaultOpen, zIndex });
   useEffect(() => {
-    latest.current = { isOpen, peeking, dialogSinceChange, onOpenChange, defaultOpen };
+    latest.current = { isOpen, peeking, dialogSinceChange, onOpenChange, defaultOpen, zIndex };
   });
 
   const bodyRef = useRef<HTMLElement>(null);
@@ -181,12 +263,13 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
     [controlled],
   );
 
-  // The host, its shadow root and the portal's container, for the lifetime of the component. `defaultOpen` is read here.
+  // The host, its shadow root and the portal's container, for the lifetime of the component. `defaultOpen` and
+  // `zIndex` are read here; a later `zIndex` is applied below.
   useEffect(() => {
     if (typeof document === "undefined") return;
     const host = document.createElement(HOST_TAG);
     host.setAttribute("data-webmcp", "ignore");
-    host.style.cssText = hostStyle(DEFAULT_Z_INDEX);
+    host.style.cssText = hostStyle(latest.current.zIndex);
     const shadow = host.attachShadow({ mode: "open" });
     const container = document.createElement("div");
     shadow.append(container);
@@ -215,6 +298,33 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
       if (inner !== null) cancel(inner);
     };
   }, [mount]);
+
+  useEffect(() => {
+    if (mount) mount.host.style.zIndex = String(zIndex);
+  }, [mount, zIndex]);
+
+  // Every theme and layout value is a custom property on the host, which wins over the stylesheet's defaults and
+  // over its dark block; a value dropped from either prop is removed again.
+  const styleKey = JSON.stringify([theme ?? null, layout ?? null]);
+  useEffect(() => {
+    if (!mount || (!theme && !layout)) return;
+    const host = mount.host;
+    const applied: string[] = [];
+    const apply = (values: PanelTheme | PanelLayout | undefined, vars: Record<string, string | undefined>) => {
+      for (const [key, value] of Object.entries(values ?? {}) as Array<[string, string | number | undefined]>) {
+        const property = vars[key];
+        if (!property || value === undefined || value === null) continue;
+        host.style.setProperty(property, typeof value === "number" ? `${value}px` : value);
+        applied.push(property);
+      }
+    };
+    apply(theme, THEME_VARS);
+    apply(layout, LAYOUT_VARS);
+    return () => {
+      for (const property of applied) host.style.removeProperty(property);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- styleKey stands for the values of theme and layout
+  }, [mount, styleKey]);
 
   useEffect(() => {
     if (!mount) return;

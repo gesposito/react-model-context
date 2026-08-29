@@ -697,6 +697,66 @@ describe("AgentPanel", () => {
     await waitFor(() => expect(q(".rmc-act-out").textContent).toMatch(/^ok · confirmed · \d+ ms$/));
   });
 
+  it("sets the theme as custom properties on the host and honours placement, title, zIndex and showConsole", async () => {
+    const utils = mount(<Tool name="one" />, {
+      theme: { bg: "#123456", font: "var(--font-body-stack)" },
+      layout: { width: 400, top: "64px" },
+      placement: "left",
+      title: "Agent view",
+      zIndex: 42,
+      showConsole: false,
+    });
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    expect(host().style.getPropertyValue("--rmc-bg")).toBe("#123456");
+    expect(host().style.getPropertyValue("--rmc-font")).toBe("var(--font-body-stack)");
+    expect(host().style.getPropertyValue("--rmc-width")).toBe("400px");
+    expect(host().style.getPropertyValue("--rmc-top")).toBe("64px");
+    expect(host().style.zIndex).toBe("42");
+    expect(host().getAttribute("data-placement")).toBe("left");
+    expect(q(".rmc-root").getAttribute("data-placement")).toBe("left");
+    expect(q(".rmc-title").textContent).toBe("Agent view");
+    expect(q(".rmc-tab").getAttribute("aria-label")).toBe("Agent view");
+    expect(root().querySelector(".rmc-console")).toBeNull();
+
+    // A key dropped from either prop goes back to the stylesheet's default.
+    utils.rerender(
+      <ModelContextProvider modelContext={fake.modelContext} dev={false}>
+        <Tool name="one" />
+        <AgentPanel theme={{ ink: "#000" }} />
+      </ModelContextProvider>,
+    );
+    await waitFor(() => expect(host().style.getPropertyValue("--rmc-ink")).toBe("#000"));
+    expect(host().style.getPropertyValue("--rmc-bg")).toBe("");
+    expect(host().style.getPropertyValue("--rmc-width")).toBe("");
+  });
+
+  it("reads the registry it is given instead of the nearest provider's", async () => {
+    const other = createFakeModelContext({ preset: "chatgpt" });
+    const registry = createRegistry({ modelContext: other.modelContext, dev: false });
+    registry.acquire(
+      {
+        name: "other.tool",
+        description: "placeholder description",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        execute: () => ({ ok: true }),
+      },
+      { owner: "test" },
+    );
+    mount(<Tool name="provider.tool" />, { registry });
+    await waitFor(() => expect(toolNames()).toEqual(["other.tool"]));
+    expect(q(".rmc-client b").textContent).toContain("chatgpt-shim");
+    registry.dispose();
+  });
+
+  it("turns its transitions off under prefers-reduced-motion", async () => {
+    mount(<Tool name="one" />);
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    const css = root().querySelector("style")?.textContent ?? "";
+    const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(block).toContain(".rmc-panel, .rmc-tab { transition: none; }");
+    expect(block).toContain("animation: none;");
+  });
+
   it("peeks below 1200px when the live count changes, then hides again, and not again for the same change", async () => {
     restoreMedia = mockMedia([NARROW]);
     const onOpenChange = vi.fn();

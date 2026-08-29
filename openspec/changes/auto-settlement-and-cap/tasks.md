@@ -7,7 +7,7 @@ Estimate: 3 h
 
 ## 2. Admission by priority
 
-- [x] 2.1 Collect candidates per scan, then admit in the order list, add, filter, set/edit/delete, buttons (document order) until `maxTools`, sending the rest to `withheldCapped`; verify `test/engine-guard.test.tsx` "Bounded growth: Structure outranks buttons" and that the existing "The cap holds" and "Digits-only variant" cases still pass.
+- [x] 2.1 Collect candidates per scan, then admit in the order list, add, filter, set/edit/delete, buttons (document order) until `maxTools`, leaving the rest as unadmitted intents that `tools()` reports as capped (see the design's Deviation); verify `test/engine-guard.test.tsx` "Bounded growth: Structure outranks buttons" and that the existing "The cap holds" and "Digits-only variant" cases still pass.
 - [x] 2.2 Release a page button that loses its slot to a later structural candidate (`reason: "capped"`) and re-admit it when a slot frees, inside the scan's single reconcile; verify `test/engine-guard.test.tsx` "A late list takes a button's slot" including the one-change assertion on the fake's budget.
 
 ## 3. Docs and build

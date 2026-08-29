@@ -33,6 +33,9 @@ export type {
   UpdateOptions,
 } from "./registry";
 
+export { wrapRegistry } from "./wrap-registry";
+export type { ExecuteWrapper } from "./wrap-registry";
+
 export {
   SERVER_SUPPORT_SNAPSHOT,
   createSupportStore,

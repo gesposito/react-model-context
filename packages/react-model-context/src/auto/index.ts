@@ -118,25 +118,11 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
   useEffect(() => {
     if (!hud) return;
     const tools = (): ReturnType<AutoToolsController["tools"]> => controllerRef.current?.tools() ?? [];
-    let panel: HudController | null = null;
-    let supported: boolean | null = null;
-    // One panel for the component's lifetime; a support change (the context
-    // arriving after mount) swaps the message for the list, and a panel the
-    // user dismissed stays dismissed.
-    const mount = (): void => {
-      if (panel !== null && !panel.host.isConnected) return;
-      const present = registry.getModelContext() !== undefined;
-      if (panel !== null && present === supported) return;
-      panel?.remove();
-      supported = present;
-      panel = mountHudFor(registry, tools, LOG_PREFIX);
-    };
-    mount();
-    const unsubscribe = registry.support.subscribe(mount);
-    return () => {
-      unsubscribe();
-      panel?.remove();
-    };
+    // One host for the component's lifetime: the panel itself swaps the
+    // unsupported message for the tool list when a model context arrives, and a
+    // panel the page refuses is one warning, not one per support change.
+    const panel: HudController | null = mountHudFor(registry, tools, LOG_PREFIX);
+    return () => panel?.remove();
   }, [registry, hud]);
 
   if (subtree) return createElement("div", { ref: scopeRef, style: SCOPE_STYLE, [SCOPE_ATTRIBUTE]: "" }, children);

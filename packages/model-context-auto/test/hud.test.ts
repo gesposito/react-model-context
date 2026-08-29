@@ -119,6 +119,31 @@ describe("The HUD", () => {
     expect(text()).not.toContain("registered");
   });
 
+  it("keeps its host when a model context arrives and swaps the message for the tool list", async () => {
+    let installed: FakeModelContext["modelContext"] | undefined;
+    const fake = createFakeModelContext({ preset: "chrome152" });
+    const registry = createRegistry({ modelContext: () => installed });
+    fakes.push(fake);
+    registries.push(registry);
+
+    const panel = mountHudFor(registry, () => [tool("clear_completed")], "[test]");
+    if (panel) panels.push(panel);
+    expect(panel).not.toBeNull();
+    const host = hosts()[0];
+    expect(text()).toContain(UNSUPPORTED_MESSAGE);
+    expect(text()).not.toContain("registered");
+
+    installed = fake.modelContext;
+    registry.support.check();
+    await sleep(0);
+
+    expect(hosts()[0]).toBe(host);
+    expect(text()).not.toContain(UNSUPPORTED_MESSAGE);
+    expect(text()).toContain("client: Chrome WebMCP");
+    expect(text()).toContain("1 tool registered");
+    expect(lines()).toEqual(["clear_completed button"]);
+  });
+
   it("dismisses on the button's click and leaves the tools registered", async () => {
     const { fake, registry } = context();
     registry.acquire({ name: "clear_completed", description: "placeholder derived tool", execute: () => null });

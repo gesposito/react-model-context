@@ -382,19 +382,28 @@ describe("hud prop", () => {
     expect(hudText()).toContain(UNSUPPORTED_MESSAGE);
     expect(hudText()).not.toContain("registered");
     expect(h.names()).toEqual([]);
+    const host = hosts()[0]!;
 
     context = h.fake.modelContext;
     await waitFor(() => hudText().includes("tools registered"));
     await h.fake.settle();
 
     expect(hosts()).toHaveLength(1);
+    // The same host, not a replacement: the panel swapped its own face.
+    expect(hosts()[0]).toBe(host);
+    expect(host.isConnected).toBe(true);
     expect(hudText()).not.toContain(UNSUPPORTED_MESSAGE);
     expect(hudText()).toContain("4 tools registered");
     expect(h.names()).toEqual(CORE);
   });
 
-  it("warns when the page refuses the panel and registers the tools all the same", async () => {
-    const h = await setup();
+  it("warns once when the page refuses the panel and registers the tools all the same", async () => {
+    let context: unknown;
+    const h = await setup("chrome152", {
+      modelContext: () => context as never,
+      pollIntervalMs: 1,
+      pollAttempts: 500,
+    });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const attachShadow = vi.spyOn(Element.prototype, "attachShadow").mockImplementation(() => {
       throw new Error("placeholder: shadow root refused");
@@ -405,12 +414,20 @@ describe("hud prop", () => {
           <App />
         </AutoTools>,
       );
-      await h.fake.settle();
+      await sleep(0);
 
       expect(hosts()).toHaveLength(0);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("HUD not mounted"), expect.any(Error));
+
+      // The panel is not attempted again when the model context arrives, so the
+      // page hears about the refusal once.
+      context = h.fake.modelContext;
+      await waitFor(() => h.names().length > 0);
+      await h.fake.settle();
       expect(h.names()).toEqual(CORE);
+      expect(hosts()).toHaveLength(0);
+      expect(warn).toHaveBeenCalledTimes(1);
 
       await h.call("add_todo", { text: "One" });
       await h.fake.settle();

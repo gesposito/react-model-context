@@ -17,7 +17,10 @@ export interface HudOptions {
   registry: Registry;
   /** Derived tools to list; absent when the deriver did not start. */
   tools?: () => AutoToolInfo[];
-  /** Shown in place of the client and tool lines. */
+  /**
+   * Shown in place of the client and tool lines while the registry has no model
+   * context. A context arriving later switches the same panel to the tool list.
+   */
   message?: string;
 }
 
@@ -79,17 +82,15 @@ li { white-space: nowrap; }
 const pluralise = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /**
- * Mounts the panel for the registry's support state: the tool list with a model
- * context, the unsupported message without one. The panel is a convenience; a
- * page that refuses it (a strict CSP on inline styles, an element already
- * claiming the tag) keeps its tools, so a mount failure is a console warning
- * under `logPrefix` and a null return.
+ * Mounts one panel that follows the registry's support state: the unsupported
+ * message until a model context is there, the tool list from then on. The panel
+ * is a convenience; a page that refuses it (a strict CSP on inline styles, an
+ * element already claiming the tag) keeps its tools, so a mount failure is a
+ * console warning under `logPrefix` and a null return.
  */
 export function mountHudFor(registry: Registry, tools: () => AutoToolInfo[], logPrefix: string): HudController | null {
   try {
-    return registry.getModelContext() !== undefined
-      ? mountHud({ registry, tools })
-      : mountHud({ registry, message: UNSUPPORTED_MESSAGE });
+    return mountHud({ registry, tools, message: UNSUPPORTED_MESSAGE });
   } catch (error) {
     console.warn(`${logPrefix} HUD not mounted:`, error);
     return null;
@@ -131,16 +132,11 @@ export function mountHud(options: HudOptions): HudController {
   const count = doc.createElement("div");
   count.className = "line";
   const list = doc.createElement("ul");
+  const note = doc.createElement("div");
+  note.className = "line";
+  note.textContent = message ?? "";
 
   panel.append(head);
-  if (message !== undefined) {
-    const note = doc.createElement("div");
-    note.className = "line";
-    note.textContent = message;
-    panel.append(note);
-  } else {
-    panel.append(client, count, list);
-  }
   shadow.append(style, panel);
 
   const renderLine = (parent: HTMLElement, text: string, muted: string): void => {
@@ -155,7 +151,15 @@ export function mountHud(options: HudOptions): HudController {
   };
 
   const render = (): void => {
-    if (message !== undefined) return;
+    // One host for the whole life of the panel: a model context arriving after
+    // the mount swaps the message for the tool list in place.
+    const unsupported = message !== undefined && registry.getModelContext() === undefined;
+    const body = unsupported ? [note] : [client, count, list];
+    if (panel.lastElementChild !== body[body.length - 1]) {
+      while (panel.lastElementChild !== null && panel.lastElementChild !== head) panel.lastElementChild.remove();
+      panel.append(...body);
+    }
+    if (unsupported) return;
     renderLine(client, "client:", CLIENT_LABELS[registry.client]);
     const infos = tools ? tools() : [];
     const registered = infos.filter((info) => info.status === "registered").length;
@@ -191,7 +195,11 @@ export function mountHud(options: HudOptions): HudController {
       if (!removed) update();
     });
   };
-  const unsubscribe = registry.subscribe(scheduleUpdate);
+  // The tool set moves the panel's list; the support state moves which face it
+  // shows, and a page that gains a model context with nothing registered yet
+  // changes only the second.
+  const unsubscribeTools = registry.subscribe(scheduleUpdate);
+  const unsubscribeSupport = registry.support.subscribe(scheduleUpdate);
 
   const mount = (): void => {
     if (removed || host.isConnected) return;
@@ -204,7 +212,8 @@ export function mountHud(options: HudOptions): HudController {
   const remove = (): void => {
     if (removed) return;
     removed = true;
-    unsubscribe();
+    unsubscribeTools();
+    unsubscribeSupport();
     doc.removeEventListener("DOMContentLoaded", mount);
     host.remove();
   };

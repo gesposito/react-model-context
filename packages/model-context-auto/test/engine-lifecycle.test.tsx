@@ -4,7 +4,7 @@
 // A scan is counted through the one query it makes for the page-level buttons,
 // so the count is the number of times the engine re-read the page.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { App, FULL, setup, sleep, start, teardown } from "./support/todomvc";
+import { App, CORE, FULL, setup, sleep, start, teardown } from "./support/todomvc";
 
 const BUTTON_QUERY = 'button, [role="button"]';
 
@@ -90,18 +90,25 @@ describe("Lifecycle", () => {
     }
   });
 
-  it("rescan() derives a control the page added without any mutation record", async () => {
+  it("rescan() derives a control whose change the observer's filter does not carry", async () => {
     const h = await setup();
-    await h.render(<App />);
+    await h.render(
+      <App>
+        <button className="later" onClick={() => {}} />
+      </App>,
+    );
     const controller = start(h);
     await h.fake.settle();
-    expect(controller.tools().map((tool) => tool.name)).toContain("clear_completed");
+    expect(h.names()).toEqual(CORE);
 
-    // A label change is not in the observer's filter, so only rescan() sees it.
-    const button = h.container.querySelector("button.clear-completed")!;
-    button.setAttribute("aria-label", "Wipe finished");
+    // A nameless button yields no tool; the aria-label that names it is an
+    // attribute the observer does not watch, so only rescan() sees it.
+    h.container.querySelector("button.later")!.setAttribute("aria-label", "Undo");
+    await settleScan();
+    expect(h.names()).toEqual(CORE);
+
     controller.rescan();
     await h.fake.settle();
-    expect(h.names()).toContain("wipe_finished");
+    expect(h.names()).toEqual([...CORE, "undo"].sort());
   });
 });

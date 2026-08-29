@@ -69,11 +69,13 @@ export interface StartAutoToolsOptions {
   discover?: AutoDiscover;
   /** Cap on items in any list carried by a result (default 50); `truncated: true` marks a cut. */
   maxResultItems?: number;
+  /** Cap on the tools the engine holds (default 64); further candidates are reported as `capped`. */
+  maxTools?: number;
   /** Inspects each derived definition before registration: `false` skips it, a definition replaces it. */
   onTool?: (def: ToolDefinition<any>, meta: AutoToolMeta) => ToolDefinition<any> | false | void;
 }
 
-export type AutoToolReason = "ignored" | "overridden" | "vetoed" | null;
+export type AutoToolReason = "ignored" | "overridden" | "vetoed" | "capped" | "gone" | null;
 
 export interface AutoToolInfo {
   name: string;
@@ -145,11 +147,28 @@ interface Intent {
   resolve(): Element | null;
   handle: ToolHandle | null;
   reason: AutoToolReason;
+  /** Buttons: the accessible name the tool was derived from, and that name with its digit runs folded. */
+  label: string | null;
+  normalized: string | null;
+  /** Buttons: consecutive scans in which no control carried this intent. */
+  absent: number;
+}
+
+/** A candidate the guard holds back: over the cap, or released because its control is gone. */
+interface Withheld {
+  name: string;
+  kind: AutoIntentKind;
+  reason: "capped" | "gone";
 }
 
 type Body = () => Promise<Args | AutoFailure>;
 
 const OWNER = "AutoTools";
+
+const DEFAULT_MAX_TOOLS = 64;
+
+/** Two slugs that differ only in their digit runs describe the same control. */
+const foldDigits = (value: string): string => value.replace(/\d+/g, "#");
 
 const isFailure = (value: unknown): value is AutoFailure =>
   value !== null && typeof value === "object" && (value as { ok?: unknown }).ok === false;
@@ -164,6 +183,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const prefix = options.prefix ?? "";
   const discover: AutoDiscover = options.discover ?? "lists";
   const maxItems = Math.max(0, options.maxResultItems ?? 50);
+  const maxTools = Math.max(0, options.maxTools ?? DEFAULT_MAX_TOOLS);
   const onTool = options.onTool;
 
   const model: PageModel = {
@@ -178,6 +198,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   let fields: Fields | null = null;
   const caps: Caps = { toggle: false, editTrigger: false, remove: false };
   const intents = new Map<string, Intent>();
+  /** Button intents by the element they were derived from, so a renamed control keeps its tool. */
+  const buttonIntents = new Map<Element, Intent>();
+  const withheld = new Map<string, Withheld>();
+  let buttonKeys = 0;
+  let cappedWarned = false;
   let stopped = false;
 
   const plural = (): string => (model.prop ? slug(model.prop) : "") || "items";
@@ -664,17 +689,31 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return properties;
   };
 
+  const withhold = (name: string, kind: AutoIntentKind, reason: "capped" | "gone"): void => {
+    withheld.set(name, { name, kind, reason });
+  };
+
   const addIntent = (
     key: string,
     kind: AutoIntentKind,
     def: ToolDefinition<any>,
     anchor: Element | null,
     resolve: () => Element | null,
-  ): void => {
+  ): Intent | null => {
     const existing = intents.get(key);
     if (existing) {
-      if (existing.name === def.name) return;
+      if (existing.name === def.name) return existing;
       dropIntent(existing);
+    }
+    if (intents.size >= maxTools) {
+      withhold(def.name, kind, "capped");
+      if (!cappedWarned) {
+        cappedWarned = true;
+        console.warn(
+          `[model-context-auto] ${maxTools} derived tools is the cap (maxTools); further controls are reported as capped in tools() and not registered`,
+        );
+      }
+      return null;
     }
     let final: ToolDefinition<any> = def;
     let reason: AutoToolReason = null;
@@ -683,13 +722,37 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       if (adjusted === false) reason = "vetoed";
       else if (adjusted) final = adjusted;
     }
-    intents.set(key, { key, kind, name: final.name, def: final, anchor, resolve, handle: null, reason });
+    const label = kind === "button" ? nameOf(anchor) : null;
+    const intent: Intent = {
+      key,
+      kind,
+      name: final.name,
+      def: final,
+      anchor,
+      resolve,
+      handle: null,
+      reason,
+      label,
+      normalized: kind === "button" ? foldDigits(final.name) : null,
+      absent: 0,
+    };
+    intents.set(key, intent);
+    withheld.delete(intent.name);
+    return intent;
   };
 
   const dropIntent = (intent: Intent): void => {
     intent.handle?.release();
     intent.handle = null;
     intents.delete(intent.key);
+    if (intent.anchor) buttonIntents.delete(intent.anchor);
+  };
+
+  /** Points a button intent at the element that carries it now. */
+  const rebind = (intent: Intent, element: Element): void => {
+    if (intent.anchor) buttonIntents.delete(intent.anchor);
+    intent.anchor = element;
+    buttonIntents.set(element, intent);
   };
 
   /** The tools that come off the page model: the list, the entry field, the buttons, the filters. */
@@ -772,15 +835,37 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
     }
 
+    // Buttons are keyed by the element they came from, not by their label, so a
+    // control that renames itself (a live count in its label) keeps its tool
+    // instead of handing the deriver a new one on every render.
+    const seen = new Set<Intent>();
     for (const button of model.buttons) {
       if (isIgnored(button)) continue;
+      const bound = buttonIntents.get(button);
+      if (bound) {
+        bound.absent = 0;
+        seen.add(bound);
+        continue;
+      }
       const label = nameOf(button);
       const name = fullName(slug(label) || "button");
-      const key = `button:${name}`;
-      if (intents.has(key)) continue;
-      if ([...intents.values()].some((i) => i.name === name)) continue;
-      const resolve = (): Element | null => model.buttons.find((b) => nameOf(b) === label) ?? null;
-      addIntent(
+      const variant = [...buttonIntents.values()].find((intent) => intent.normalized === foldDigits(name));
+      if (variant) {
+        // Same control, renumbered: it takes over the intent when the element
+        // it was derived from is gone, and is otherwise skipped.
+        if (!(variant.anchor && variant.anchor.isConnected)) rebind(variant, button);
+        variant.absent = 0;
+        seen.add(variant);
+        continue;
+      }
+      if ([...intents.values()].some((intent) => intent.name === name)) continue;
+      const key = `button:${(buttonKeys += 1)}`;
+      const resolve = (): Element | null => {
+        const anchor = intents.get(key)?.anchor ?? null;
+        if (anchor && anchor.isConnected) return anchor;
+        return model.buttons.find((candidate) => nameOf(candidate) === label) ?? null;
+      };
+      const created = addIntent(
         key,
         "button",
         {
@@ -800,6 +885,32 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         button,
         resolve,
       );
+      if (created) {
+        buttonIntents.set(button, created);
+        seen.add(created);
+      }
+    }
+
+    // A control the page took away keeps its tool for one more scan, so a
+    // re-render that replaces the element in one commit costs nothing.
+    for (const intent of [...buttonIntents.values()]) {
+      if (seen.has(intent)) continue;
+      const anchor = intent.anchor;
+      if (anchor && anchor.isConnected) {
+        intent.absent = 0;
+        continue;
+      }
+      const replacement = model.buttons.find((candidate) => nameOf(candidate) === intent.label);
+      if (replacement) {
+        rebind(intent, replacement);
+        intent.absent = 0;
+        continue;
+      }
+      intent.absent += 1;
+      if (intent.absent >= 2) {
+        dropIntent(intent);
+        withhold(intent.name, intent.kind, "gone");
+      }
     }
 
     if (model.filters.length > 0 && !intents.has("filter")) {
@@ -1024,6 +1135,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
   const learn = (): void => {
     if (stopped) return;
+    for (const [name, entry] of withheld) if (entry.reason === "capped") withheld.delete(name);
     learnCore();
     ensureFields();
     learnCaps();
@@ -1095,12 +1207,19 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
     },
     tools() {
-      return [...intents.values()].map((intent) => ({
+      const live: AutoToolInfo[] = [...intents.values()].map((intent) => ({
         name: intent.name,
         kind: intent.kind,
-        status: intent.handle ? intent.handle.status : "released",
+        status: intent.handle ? intent.handle.status : ("released" as ToolStatus),
         reason: intent.reason,
       }));
+      const held: AutoToolInfo[] = [...withheld.values()].map((entry) => ({
+        name: entry.name,
+        kind: entry.kind,
+        status: "released" as ToolStatus,
+        reason: entry.reason,
+      }));
+      return [...live, ...held];
     },
     rescan() {
       if (!stopped) refresh();

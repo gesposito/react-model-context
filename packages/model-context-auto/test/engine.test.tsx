@@ -586,3 +586,153 @@ describe("Calls are serialised", () => {
     expect(h.titles().map((todo) => todo.title)).toEqual(["First", "Second"]);
   });
 });
+
+describe('Opt-out with data-webmcp="ignore"', () => {
+  it("releases the tools of a target that opted out and re-acquires them unchanged", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
+    const controller = start(h);
+    await h.fake.settle();
+    expect(h.names()).toEqual(FULL);
+    const before = descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>, FULL);
+
+    h.container.querySelector("main")!.setAttribute("data-webmcp", "ignore");
+    await h.fake.settle();
+    expect(h.names()).toEqual(CORE.filter((name) => name !== "list_todos"));
+    expect(controller.tools().find((tool) => tool.name === "list_todos")).toMatchObject({
+      status: "released",
+      reason: "ignored",
+    });
+    expect(h.fake.calls.abort.map((call) => call.name).sort()).toEqual([
+      "delete_todo",
+      "edit_todo",
+      "list_todos",
+      "set_todo_completed",
+    ]);
+
+    h.container.querySelector("main")!.removeAttribute("data-webmcp");
+    await h.fake.settle();
+    expect(h.names()).toEqual(FULL);
+    expect(descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>, FULL)).toBe(before);
+  });
+
+  it("never derives from a subtree that opted out before it started", async () => {
+    const h = await setup();
+    await h.render(
+      <div data-webmcp="ignore">
+        <App initial={[{ id: "a", title: "One", completed: false }]} />
+      </div>,
+    );
+    start(h);
+    await h.fake.settle();
+    expect(h.names()).toEqual([]);
+    expect(h.fake.calls.register).toHaveLength(0);
+  });
+
+  it("fails with unavailable when the target opts out between the scan and the call", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
+    start(h);
+    await h.fake.settle();
+
+    h.container.querySelector("footer")!.setAttribute("data-webmcp", "ignore");
+    const result = await h.call("clear_completed");
+    expect(result).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(h.titles()).toHaveLength(1);
+  });
+});
+
+describe("Authored tools replace derived ones by name", () => {
+  it("hands the name to an authored tool and takes it back when the claim is released", async () => {
+    const h = await setup();
+    await h.render(<App />);
+    const controller = start(h);
+    await h.fake.settle();
+    expect(h.names()).toEqual(CORE);
+
+    const authored = h.registry.acquire(
+      {
+        name: "add_todo",
+        description: "placeholder authored add tool",
+        inputSchema: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false },
+        execute: () => ({ ok: true, authored: true }),
+      },
+      { source: "app", owner: "PlaceholderComponent" },
+    );
+    await h.fake.settle();
+
+    expect(authored.status).toBe("registered");
+    expect(h.fake.tools().filter((tool) => tool.name === "add_todo")).toHaveLength(1);
+    expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toBe("placeholder authored add tool");
+    expect(controller.tools().find((tool) => tool.name === "add_todo")).toMatchObject({
+      status: "released",
+      reason: "overridden",
+    });
+    await expect(h.call("add_todo", { text: "x" })).resolves.toEqual({ ok: true, authored: true });
+    expect(h.titles()).toEqual([]);
+
+    authored.release();
+    await h.fake.settle();
+    expect(controller.tools().find((tool) => tool.name === "add_todo")).toMatchObject({
+      status: "registered",
+      reason: null,
+    });
+    expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toContain("New Todo Input");
+    await expect(h.call("add_todo", { text: "Derived again" })).resolves.toMatchObject({ ok: true });
+    expect(h.titles().map((todo) => todo.title)).toEqual(["Derived again"]);
+  });
+
+  it("never acquires a name application code claimed before it started", async () => {
+    const h = await setup();
+    await h.render(<App />);
+    const authored = h.registry.acquire(
+      { name: "list_todos", description: "placeholder authored list", annotations: { readOnlyHint: true }, execute: () => [] },
+      { source: "app" },
+    );
+    await h.fake.settle();
+
+    start(h);
+    await h.fake.settle();
+    expect(h.names()).toEqual(CORE);
+    expect(h.fake.calls.register.filter((call) => call.name === "list_todos")).toHaveLength(1);
+    expect(authored.status).toBe("registered");
+    expect(h.warn).toEqual([]);
+  });
+});
+
+describe("Prefix, onTool and discover", () => {
+  it("prepends the prefix, drops a vetoed kind and takes a replacement definition", async () => {
+    const h = await setup();
+    await h.render(<App />);
+    const controller = start(h, {
+      prefix: "todo_",
+      onTool: (def, meta) => {
+        if (meta.kind === "filter") return false;
+        if (meta.kind === "add") return { ...def, description: "placeholder replacement description" };
+        return undefined;
+      },
+    });
+    await h.fake.settle();
+
+    expect(h.names()).toEqual(["todo_add_todo", "todo_clear_completed", "todo_list_todos"]);
+    expect(h.fake.tools().find((tool) => tool.name === "todo_add_todo")!.description).toBe(
+      "placeholder replacement description",
+    );
+    expect(controller.tools().find((tool) => tool.kind === "filter")).toMatchObject({
+      status: "released",
+      reason: "vetoed",
+    });
+  });
+
+  it('discover: "controls" keeps the entry, the buttons and the filters and skips the list', async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
+    start(h, { discover: "controls" });
+    await h.fake.settle();
+
+    expect(h.names()).toEqual(["add_item", "clear_completed", "delete_todo", "set_filter"]);
+    const added = await h.call("add_item", { text: "Two" });
+    expect(added).toMatchObject({ ok: true, unverified: true });
+    expect(h.titles().map((todo) => todo.title)).toEqual(["One", "Two"]);
+  });
+});

@@ -15,7 +15,7 @@ Estimate: 14 h
 - [x] 3.1 Port scanning and the page model (list, entry, bulk, buttons, filters) and verify test/engine.test.tsx "four tools from an empty list, seven once a row exists" with stable descriptors
 - [x] 3.2 Port snapshot, diff, counts, `maxResultItems` and the typed failures and verify test/engine.test.tsx covers the result shape, the cap and every `AutoErrorCode`
 - [x] 3.3 Port the intents (list, add, button, filter, set, edit, delete) with targeting, filter switching and restore, bulk set and serialised execution, and verify test/engine.test.tsx runs the canonical scenario, the hidden-row edit, ambiguous/not_found/unsupported and two concurrent adds
-- [ ] 3.4 Port opt-out, claims (`isClaimed`, overridden/returns), prefix, `onTool`, `discover: "controls"` and lifecycle (`stop()` drain, `rescan()`, observer coalescing) and verify test/engine.test.tsx and test/engine-lifecycle.test.tsx
+- [x] 3.4 Port opt-out, claims (`isClaimed`, overridden/returns), prefix, `onTool`, `discover: "controls"` and lifecycle (`stop()` drain, `rescan()`, observer coalescing) and verify test/engine.test.tsx and test/engine-lifecycle.test.tsx
 - [ ] 3.5 Implement the growth guard (element-keyed button intents, digit-normalised slug skip, `maxTools` with one warning and `capped`, two-scan `gone` release) and verify test/engine-guard.test.tsx reproduces the live-count toggle (one tool, zero budget changes), the page_1/page_2 case, the cap and the dialog button returning unchanged
 - [ ] 3.6 Verify client parity in test/engine-presets.test.tsx (chrome152, chrome153, chatgpt presets register the same sorted names)
 

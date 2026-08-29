@@ -133,7 +133,22 @@ describe("Page-level button derivation", () => {
     await h.call("undo");
     expect(clicks).toEqual(["first"]);
   });
+});
 
+describe("Entry field derivation", () => {
+  it("binds add_<item> to the first text-like field with a React onKeyDown", async () => {
+    const h = await setup();
+    await h.render(<App />);
+    start(h);
+    await h.fake.settle();
+
+    const result = await h.call("add_todo", { text: "Milk" });
+    expect(result.ok).toBe(true);
+    expect(h.titles()).toEqual([{ title: "Milk", completed: false }]);
+  });
+});
+
+describe("Annotations and sensitivity", () => {
   // Chrome 153 is the first client that reflects consequentialHint back through
   // getTools(), so the annotations are read on that preset.
   it("marks a click tool consequential and every derived tool untrusted", async () => {
@@ -151,19 +166,6 @@ describe("Page-level button derivation", () => {
     expect(annotations.clear_completed).toMatchObject({ consequentialHint: true });
     expect(annotations.delete_todo).toMatchObject({ consequentialHint: true });
     expect(annotations.set_todo_completed).not.toMatchObject({ consequentialHint: true });
-  });
-});
-
-describe("Entry field derivation", () => {
-  it("binds add_<item> to the first text-like field with a React onKeyDown", async () => {
-    const h = await setup();
-    await h.render(<App />);
-    start(h);
-    await h.fake.settle();
-
-    const result = await h.call("add_todo", { text: "Milk" });
-    expect(result.ok).toBe(true);
-    expect(h.titles()).toEqual([{ title: "Milk", completed: false }]);
   });
 
   it("skips a password field before the entry in DOM order", async () => {

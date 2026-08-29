@@ -1,14 +1,121 @@
 # model-context-auto
 
-Derives a WebMCP tool set from what a React page renders: the engine, the status
-HUD and the standalone script-tag bundle. Built on
-[`model-context`](../model-context), the framework-free core.
+Derives a WebMCP tool set from what a React page renders, and registers it
+through a [`model-context`](../model-context) registry: the engine, the status
+HUD and the standalone script-tag bundle. React 19 is read, never imported —
+the deriver goes through react-dom's own per-element expandos, so nothing here
+depends on React.
+
+For a React tree, `react-model-context/auto` wraps this engine in an
+`<AutoTools>` component.
+
+## Install
+
+Nothing is published to npm yet. From a checkout of this repository:
+
+```bash
+bun install
+bun run build                    # builds every package into its dist/
+cd packages/model-context-auto && bun link
+```
+
+## Auto mode
+
+```ts
+import { createRegistry } from "model-context";
+import { startAutoTools } from "model-context-auto";
+
+const registry = createRegistry();
+const auto = startAutoTools({ registry });
+// auto.tools()  -> what was derived, with its registry status
+// auto.rescan() -> re-derive now
+// auto.stop()   -> release everything
+```
+
+The deriver walks the rendered page and React's fiber tree and recognises one
+pattern: a `<ul>`/`<ol>` whose `<li>` rows are rendered by a component receiving
+a record object (`id`, `_id`, `key` or `uuid`) that is also an element of an
+array prop on an ancestor component — plus the controls around it. From a
+TodoMVC it derives four tools from an empty list and seven once a row exists:
+
+| Tool | Derived from |
+| --- | --- |
+| `list_<items>` | the array prop behind the list; read-only, returns every record with `visible` |
+| `add_<item>` | the first text-like field outside the list with a React `onKeyDown`, or one in a form with `onSubmit` |
+| one tool per page-level button | `button` / `[role=button]` outside the list with a React `onClick`; same-named buttons collapse into the first in DOM order |
+| `set_filter` | the hash links (`a[href^="#"]`) outside the list, as an enum of their slugs |
+| `set_<item>_<flag>` | the row's toggle checkbox and the record's first boolean field |
+| `edit_<item>` | the row's double-click trigger and the app's own edit flow |
+| `delete_<item>` | the row's remove button |
+
+Every result carries a before/after diff, counts and the current snapshot:
+`{ ok: true, action, diff: { added, removed, changed, truncated }, counts: { before, after }, filter, <items>, truncated, total }`.
+Failures are typed and never thrown: `{ ok: false, error: { code, message } }`
+with `code` one of `unavailable`, `not_found`, `ambiguous`, `invalid_args`,
+`no_effect`, `unsupported`, `not_rendered` or `internal`, carrying the same
+snapshot fields. Calls run one at a time, in arrival order. A row the current
+filter hides is reached by switching the filter and restoring it afterwards
+(`filterSwitched` says so).
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `registry` | registry to register through | required |
+| `root` | element or document to derive from | the document |
+| `prefix` | prepended to every derived tool name | none |
+| `discover` | `lists`, or `controls` to skip the list and per-row tools and keep the entry, buttons and filters | `lists` |
+| `maxResultItems` | cap on items in any list carried by a result; `truncated: true` marks a cut | 50 |
+| `maxTools` | cap on the tools the engine holds; further controls are reported as `capped` | 64 |
+| `onTool` | inspects each derived definition before registration: `false` skips it, a definition replaces it | none |
+
+Its limits: it understands list-shaped pages (a TodoMVC works, a spreadsheet
+does not), per-row tools appear only once a row is rendered, the names are
+heuristic slugs, it reads React 19 fiber internals and may need updating with
+React, and it exposes whatever text the page shows — every derived tool carries
+`untrustedContentHint`, the list tool `readOnlyHint`, and button and delete
+tools `consequentialHint`. Password-like fields (`type=password`, credential
+autocompletes, names matching password/secret/token/otp/cvv/card/iban/ssn/pin)
+are never driven or read. Mark subtrees `data-webmcp="ignore"` to keep them out:
+the derived tools are released while the attribute is there and return when it
+goes. Use it for a demo or a first pass, then replace the tools that matter with
+authored ones.
+
+### The guard on a growing tool set
+
+A page that renames its own controls, or renders a control per page number, used
+to hand the deriver a new tool on every scan. Four rules bound the set:
+
+- A control keeps the tool it first produced when its accessible name changes.
+  Button tools are keyed by the element they came from, not by their label, so a
+  button labelled "WebMCP on · 21 tools" keeps `webmcp_on_21_tools` when it
+  becomes "· 22 tools", and the registry counts no tool-set change.
+- A candidate whose slug differs from an existing button tool's slug only in its
+  digit runs is skipped: with `page_1_of_5` derived, a "Page 2 of 5" button
+  registers nothing. It takes over the existing tool when the element that tool
+  came from is gone.
+- `maxTools` (64 by default) bounds what the engine holds. Beyond it, candidates
+  are reported by `tools()` as `{ status: "released", reason: "capped" }` and one
+  warning is written to the console.
+- A button tool whose element is gone, and whose name no page-level button
+  carries, is released with `reason: "gone"` after two consecutive scans — two,
+  so that a re-render replacing the element in one commit costs nothing. The same
+  button coming back registers the same descriptor again.
+
+## Authored tools replace derived ones by name
+
+The derived tools are a floor under the ones an application writes. A tool
+registered in the same registry with `source: "app"` — which is what
+`react-model-context`'s hooks and components use — takes the name: the registry
+serves the authored descriptor, the derived tool is released
+(`{ status: "released", reason: "overridden" }` in `tools()`), and it returns
+when the authored one is released. The other derived tools stay. Names are
+compared after prefixes, so a `prefix` on the deriver and a scope prefix around
+the authored tool have to agree.
 
 ## Standalone bundle and bookmarklet
 
-The deriver as a classic script for a page you cannot edit. React is not bundled:
-it reads the page's own React through react-dom's fiber and props expandos.
-`bun run build` (or `bun run build:standalone` alone) writes
+The same deriver as a classic script for a page you cannot edit. React is not
+bundled: it reads the page's own React through react-dom's fiber and props
+expandos. `bun run build` (or `bun run build:standalone` alone) writes
 `dist/standalone.global.js`, a minified IIFE with no imports; the demo site
 serves it as https://webmcp.withreact.com/auto.js.
 
@@ -42,7 +149,15 @@ warning say that WebMCP is not enabled in this browser (Chrome 152+ with
 `chrome://flags/#enable-webmcp-testing`, or an origin-trial token) and nothing is
 registered. `window.__webmcpAuto` exposes
 `{ alive, reinjections, version, tools(), stop(), registry }`; `stop()` removes
-the panel, releases every derived tool and disposes the registry.
+the panel, releases every derived tool and disposes the registry. The panel's
+dismiss button removes it and leaves the tools registered.
+
+The limits are those of auto mode above: the deriver recognises the keyed
+list-of-records shape and the controls around it on pages rendered by react-dom
+19, and nothing else; on a page without that shape it derives at most one click
+tool per page-level React button, or nothing, and the panel lists whatever it
+found. Those button tools are click-level, not intent-level: they say what the
+control is called, not what pressing it means.
 
 ## License
 

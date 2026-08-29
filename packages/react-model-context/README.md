@@ -464,6 +464,113 @@ panel.unmount(); // takes the panel and its host off the page
 `mountAgentPanel(host, options)` takes an element or a selector for one, and
 the props above plus `registry`.
 
+## Auto mode
+
+```tsx
+import { AutoTools } from "react-model-context/auto";
+
+<AutoTools hud>
+  <App />
+</AutoTools>;
+```
+
+One import and one wrapper, no other app code. `<AutoTools>` renders its
+children unchanged (a fragment, no wrapper element), then starts the deriver of
+[`model-context-auto`](../model-context-auto) in a mount effect: it walks the
+rendered page and the React fiber tree and registers `list_<items>` from an
+array rendered as a list, `add_<item>` from the entry field, `set_filter` from
+the filter links, `set_<item>_<flag>` from a boolean field, `edit_<item>` and
+`delete_<item>` from the row's affordances, and one tool per page-level button.
+It costs one browser call per tool under StrictMode and hands a name back to any
+hook that claims it. Server rendering emits the children and nothing else; the
+deriver and the panel start in effects.
+
+| Prop | Meaning | Default |
+| --- | --- | --- |
+| `children` | rendered unchanged | none (renders nothing) |
+| `subtree` | wrap the children in a `<div style="display:contents" data-rmc-auto-scope>` and derive from that element only; takes precedence over `root` | off |
+| `hud` | mount the status panel of the standalone bundle for the lifetime of the component; without a model context it says WebMCP is off and switches to the tool list once one appears | off |
+| `root` | element to derive from | the document |
+| `prefix` | prepended to every derived tool name | none |
+| `discover` | `lists`, or `controls` to skip the list and per-row tools and keep the controls around them | `lists` |
+| `maxResultItems` | cap on items in any list carried by a result; `truncated: true` marks a cut | 50 |
+| `maxTools` | cap on the tools the deriver holds; further controls are reported as `capped` | 64 |
+| `onTool` | inspects each derived definition: `false` skips it, a definition replaces it | none |
+| `registry` | registry to register through | the nearest `<ModelContextProvider>`'s, or the module default the hooks use |
+
+A change of `root`, `prefix`, `discover`, `maxResultItems` or `maxTools`
+restarts the deriver; `onTool` is read live, so a new callback identity on every
+render costs nothing.
+
+Its limits are the deriver's: it understands list-shaped pages (a TodoMVC works,
+a spreadsheet does not), per-row tools appear only once a row is rendered, the
+names are heuristic slugs, it reads React 19 fiber internals and may need
+updating with React, and it exposes whatever text the page shows — every derived
+tool carries `untrustedContentHint`. Mark subtrees `data-webmcp="ignore"` to
+keep them out; the derived tools disappear and return live. A tool set that
+would otherwise grow without bound is held in check by four rules — a control
+keeps the tool it first produced when its label changes, a name that differs
+from an existing one only in its digits registers nothing, `maxTools` caps the
+set, and a button whose control has been gone for two scans is released — all of
+them documented in
+[`model-context-auto`](../model-context-auto#the-guard-on-a-growing-tool-set).
+Use it for a demo or a first pass, then replace the tools that matter with
+`useWebMCPTool`. `<AgentPanel>` (above) lists every derived call without an
+`<AgentProvider>`: the registry records its own activity feed.
+
+### Authored tools replace derived ones by name
+
+The derived tools are a floor under the ones you write. A `useWebMCPTool` (or
+`<Tool>`) whose name matches a derived tool, in the same registry, takes the
+name: the registry serves the authored descriptor, the derived tool is released
+(`status: "released", reason: "overridden"` in `controller.tools()`), and it
+returns when the authored one unmounts. The other derived tools stay. Names are
+compared after prefixes, so a `<ToolScope prefix>` around the hook and a
+`prefix` on `<AutoTools>` have to agree.
+
+```tsx
+import { defineSchema, useWebMCPTool } from "react-model-context";
+import { AutoTools } from "react-model-context/auto";
+
+const addTodoSchema = defineSchema<{ title: string }>({
+  type: "object",
+  properties: { title: { type: "string" } },
+  required: ["title"],
+  additionalProperties: false,
+});
+
+// Claims the name auto mode derives for the entry field, with a description
+// and a result shape the derived tool cannot know.
+function AddTodoTool({ onAdd }: { onAdd: (title: string) => void }) {
+  useWebMCPTool({
+    name: "add_todo",
+    description: "Adds a todo. A title that already exists is rejected.",
+    inputSchema: addTodoSchema,
+    execute: ({ title }) => {
+      onAdd(title);
+      return { ok: true, title };
+    },
+  });
+  return null;
+}
+
+<AutoTools>
+  <App /> {/* derives add_todo, list_todos, set_todo_completed, ... */}
+  <AddTodoTool onAdd={addTodo} /> {/* add_todo is this one; the rest stay derived */}
+</AutoTools>;
+```
+
+### Standalone bundle and bookmarklet
+
+The same deriver runs as a classic script on a page you cannot edit: a
+`<script src=".../auto.js">` tag or a bookmarklet, with `data-prefix`,
+`data-discover`, `data-root` and `data-hud` attributes, `window.__webmcpAuto`
+and the same status panel. It needs no React on the page's import path and is
+built and documented in
+[`model-context-auto`](../model-context-auto#standalone-bundle-and-bookmarklet).
+Both need `document.modelContext`: Chrome 152+ with
+`chrome://flags/#enable-webmcp-testing`, or an origin-trial token.
+
 ## Testing
 
 Tests render against the fake in `model-context/testing`, which reproduces four

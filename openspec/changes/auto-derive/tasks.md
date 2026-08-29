@@ -32,4 +32,4 @@ Estimate: 14 h
 
 ## 6. Docs
 
-- [ ] 6.1 Write the README sections "Auto mode", "Authored tools replace derived ones by name" and "Standalone bundle and bookmarklet" for `model-context-auto` and `react-model-context/auto` (props tables, limits, the guard's rules, the flag name `chrome://flags/#enable-webmcp-testing`) and verify test/readme.test.ts finds the bookmarklet and the props table rows
+- [x] 6.1 Write the README sections "Auto mode", "Authored tools replace derived ones by name" and "Standalone bundle and bookmarklet" for `model-context-auto` and `react-model-context/auto` (props tables, limits, the guard's rules, the flag name `chrome://flags/#enable-webmcp-testing`) and verify test/readme.test.ts finds the bookmarklet and the props table rows

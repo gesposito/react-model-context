@@ -23,7 +23,7 @@ Estimate: 16 h
 
 ## 5. Declarative forms
 
-- [ ] 5.1 Port `src/jsx/index.ts` (module augmentation, `useAgentSubmit` recording on `useRegistry().activity`); verify `test/jsx.test.tsx` covers every `declarative-forms` requirement including the feed entry under a plain provider
+- [x] 5.1 Port `src/jsx/index.ts` (module augmentation, `useAgentSubmit` recording on `useRegistry().activity`); verify `test/jsx.test.tsx` covers every `declarative-forms` requirement including the feed entry under a plain provider
 
 ## 6. Surface and docs
 

@@ -3,7 +3,7 @@
 // for a call — the invocation id the hooks assign, the ids of `ctx.touched()`
 // and how the human answered `ctx.confirm`.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useContext, useEffect, type ReactNode } from "react";
+import { StrictMode, useContext, useEffect, type ReactNode } from "react";
 import {
   AWAITING_USER_CONFIRMATION,
   createRegistry,
@@ -16,9 +16,17 @@ import {
   type Registry,
 } from "model-context";
 import { createFakeModelContext, type FakeModelContext, type FakePreset } from "model-context/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AgentContext, AgentProvider, ConfirmationHost, useConfirmationRequest } from "../src/agent/provider";
-import { getDefaultRegistry, ModelContextProvider, useRegistry } from "../src/context";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AgentContext,
+  AgentProvider,
+  ConfirmationHost,
+  useAgentActivity,
+  useAgentPresence,
+  useConfirmationRequest,
+} from "../src/agent/provider";
+import { getDefaultRegistry, ModelContextProvider, useRegistry, useTouched } from "../src/context";
 import { useWebMCPTool, type ToolExecuteContext, type WebMCPToolDefinition } from "../src/hooks";
 
 const PRESETS: FakePreset[] = ["chrome152", "chatgpt"];
@@ -541,5 +549,132 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
       });
       await expect(call).resolves.toEqual({ ok: true, cleared: 3 });
     });
+  });
+
+  describe("collaboration-layer: No browser cost", () => {
+    it("costs one registerTool and no abort under StrictMode and keeps useTouched working", async () => {
+      let marker: ReturnType<typeof useTouched> = null;
+      function TouchedProbe() {
+        marker = useTouched();
+        return null;
+      }
+      render(
+        <StrictMode>
+          <AgentProvider modelContext={fake.modelContext} dev={false}>
+            <ReadRegistry />
+            <TouchedProbe />
+            <ToolUnderTest
+              name="move"
+              execute={(_args, ctx) => {
+                ctx.touched(["n9"]);
+                return { ok: true };
+              }}
+            />
+          </AgentProvider>
+        </StrictMode>,
+      );
+      await fake.settle();
+      expect(fake.calls.register).toHaveLength(1);
+      expect(fake.calls.abort).toHaveLength(0);
+      await act(async () => {
+        await fake.executeTool("move", {});
+        await fake.settle();
+      });
+      expect(marker).toMatchObject({ tool: "move", ids: ["n9"] });
+      const entries = seen.registry!.activity.getSnapshot();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({ touched: ["n9"], status: "ok" });
+    });
+
+    it("surfaces each lint warning once per tool in dev, StrictMode included", async () => {
+      const warn = vi.fn<(message: string) => void>();
+      render(
+        <StrictMode>
+          <AgentProvider modelContext={fake.modelContext} dev warn={warn}>
+            <ToolUnderTest name="get_notes" execute={() => []} />
+          </AgentProvider>
+        </StrictMode>,
+      );
+      await fake.settle();
+      const messages = warn.mock.calls.map((call) => String(call[0]));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain('Tool "get_notes" looks read-only; set annotations.readOnlyHint: true');
+    });
+  });
+});
+
+describe("collaboration-layer: ctx.confirm outcomes [chatgpt call cap]", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("answers DECLINED inside the host's call cap instead of timing the call out", async () => {
+    const fake = createFakeModelContext({ preset: "chatgpt", chatgpt: { callTimeoutMs: 200 } });
+    render(
+      <AgentProvider modelContext={fake.modelContext} dev={false} confirmTimeoutMs={50}>
+        <ConfirmationHost />
+        <ToolUnderTest
+          name="clear"
+          execute={async (_args, ctx: ToolExecuteContext) => {
+            const decision = await ctx.confirm({ title: "Clear?" });
+            return decision.confirmed ? { ok: true } : declined(decision.reason);
+          }}
+        />
+      </AgentProvider>,
+    );
+    await fake.settle();
+    const started = Date.now();
+    await expect(fake.executeTool("clear", {})).resolves.toMatchObject({
+      ok: false,
+      error: { code: "DECLINED", reason: AWAITING_USER_CONFIRMATION },
+    });
+    expect(Date.now() - started).toBeLessThan(200);
+    fake.uninstall();
+  });
+});
+
+describe("collaboration-layer: Server behaviour", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("renders an empty feed, an idle agent and no dialog with renderToString", () => {
+    function ServerProbe() {
+      const activity = useAgentActivity();
+      const presence = useAgentPresence();
+      const request = useConfirmationRequest();
+      return (
+        <span data-count={activity.length}>
+          {presence.status}:{presence.tool ?? "-"}:{presence.inFlight}:{request === null ? "none" : request.id}
+        </span>
+      );
+    }
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    let html = "";
+    try {
+      html = renderToString(
+        <AgentProvider>
+          <ServerProbe />
+          <ConfirmationHost />
+          <ToolUnderTest name="ssr" execute={() => null} />
+        </AgentProvider>,
+      );
+    } finally {
+      errors.mockRestore();
+    }
+    expect(html.replace(/<!-- -->/g, "")).toContain("idle:-:0:none");
+    expect(html).toContain('data-count="0"');
+    expect(html).not.toContain("dialog");
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("returns the same empty values outside a provider", () => {
+    function ServerProbe() {
+      const activity = useAgentActivity();
+      const presence = useAgentPresence();
+      return <span data-count={activity.length}>{presence.status}</span>;
+    }
+    render(<ServerProbe />);
+    expect(screen.getByText("idle").getAttribute("data-count")).toBe("0");
   });
 });

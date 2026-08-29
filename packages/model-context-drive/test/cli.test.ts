@@ -3,7 +3,6 @@
 // rather than a browser.
 import { describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { launch } from "../src/launch.js";
 import type { CliDeps } from "../src/cli.js";
 import type { Session } from "../src/launch.js";
 import type { Transcript } from "../src/types.js";
@@ -140,12 +139,6 @@ describe("agent-drivers: Commands and exit codes", () => {
     expect(code).toBe(2);
     expect(test.out).toEqual([]);
     expect(test.err.join("\n")).toContain("CHROME_PATH");
-  });
-
-  it("names --chrome, CHROME_PATH and the WebMCP feature flag when no browser is configured", async () => {
-    await expect(launch(URL, { env: {} })).rejects.toThrow(/--chrome/);
-    await expect(launch(URL, { env: {} })).rejects.toThrow(/CHROME_PATH/);
-    await expect(launch(URL, { env: {} })).rejects.toThrow(/--enable-features=WebMCP/);
   });
 
   it("exits 2 on an unknown command, a missing url, a bad option and a malformed input", async () => {

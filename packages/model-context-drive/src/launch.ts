@@ -78,6 +78,12 @@ export async function launch(url: string, options: LaunchOptions = {}): Promise<
       headless: options.headless ?? true,
       args: [...CHROME_ARGS, `--window-size=${viewport.width},${viewport.height}`, ...(options.args ?? [])],
       userDataDir: profile,
+      // Puppeteer's own signal handlers end the process with 130 on Ctrl-C.
+      // `mcd watch` runs until it is interrupted and has to print its
+      // transcript afterwards, so the session's `close` does the cleanup.
+      handleSIGINT: false,
+      handleSIGTERM: false,
+      handleSIGHUP: false,
     });
   } catch (error) {
     await rm(profile, { recursive: true, force: true });

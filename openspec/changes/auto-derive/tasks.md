@@ -26,7 +26,7 @@ Estimate: 14 h
 
 ## 5. HUD and standalone
 
-- [ ] 5.1 Port `hud.ts` (`mountHud`, `mountHudFor`, `HUD_TAG`, `UNSUPPORTED_MESSAGE`, body wait, microtask updates, dismiss) and verify test/hud.test.ts covers the client label, the count line, per-tool lines, dismiss keeping tools and a throwing render not breaking notifications
+- [x] 5.1 Port `hud.ts` (`mountHud`, `mountHudFor`, `HUD_TAG`, `UNSUPPORTED_MESSAGE`, body wait, microtask updates, dismiss) and verify test/hud.test.ts covers the client label, the count line, per-tool lines, dismiss keeping tools and a throwing render not breaking notifications
 - [ ] 5.2 Port `standalone.ts` (options from `currentScript`, boot, `window.__webmcpAuto` v2, re-injection, `stop()`, unsupported path) and verify test/standalone.test.ts covers every scenario of the `auto-standalone` spec, including the bookmarklet appending a script element
 - [ ] 5.3 Add the `hud` prop to `<AutoTools>` and verify test/auto-tools.test.tsx covers one panel under StrictMode, the unsupported→list switch and the refused-panel warning
 

@@ -3,6 +3,9 @@
 // imported here; the React wrapper lives in `react-model-context/auto`.
 
 export { startAutoTools } from "./engine";
+export { HUD_TAG, UNSUPPORTED_MESSAGE, mountHud, mountHudFor } from "./hud";
+export type { HudController, HudOptions } from "./hud";
+
 export type {
   AutoDiscover,
   AutoErrorCode,

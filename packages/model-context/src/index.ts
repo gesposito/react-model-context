@@ -73,5 +73,21 @@ export type {
   AgentPresence,
 } from "./activity";
 
-export { AWAITING_USER_CONFIRMATION, confirmWithoutHost } from "./confirmation";
-export type { ConfirmationInput, ConfirmationResult } from "./confirmation";
+export {
+  AWAITING_USER_CONFIRMATION,
+  DECLINED_BY_USER,
+  DEFAULT_CONFIRM_TIMEOUT_MS,
+  confirmWithoutHost,
+  createConfirmationStore,
+  declined,
+} from "./confirmation";
+export type {
+  ConfirmationInput,
+  ConfirmationOrigin,
+  ConfirmationOutcome,
+  ConfirmationRequest,
+  ConfirmationResult,
+  ConfirmationStore,
+  ConfirmationStoreOptions,
+  DeclinedResult,
+} from "./confirmation";

@@ -2,7 +2,7 @@ Estimate: 10 h
 
 ## 1. Core additions
 
-- [ ] 1.1 Complete `model-context/src/confirmation.ts` (store, `declined`, constants, types) and export it; verify `model-context/test/confirmation.test.ts` covers confirm, typed decline, default reason, timeout, unhosted, dispose and the `declined()` messages
+- [x] 1.1 Complete `model-context/src/confirmation.ts` (store, `declined`, constants, types) and export it; verify `model-context/test/confirmation.test.ts` covers confirm, typed decline, default reason, timeout, unhosted, dispose and the `declined()` messages
 - [ ] 1.2 Add `model-context/src/wrap-registry.ts` and export `wrapRegistry`; verify `model-context/test/wrap-registry.test.ts` covers the "Shared feed" scenario and delegation of every member
 
 ## 2. Provider and bridge

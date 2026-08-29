@@ -388,3 +388,201 @@ describe("Typed failures, never exceptions", () => {
     }
   });
 });
+
+describe("Per-row tools target by id or text", () => {
+  it("runs the canonical scenario end to end with one registration per tool", async () => {
+    const h = await setup();
+    await h.render(<App />);
+    start(h);
+    await h.fake.settle();
+
+    await h.call("add_todo", { text: "Buy milk" });
+    await h.call("add_todo", { text: "Walk dog" });
+    await h.call("add_todo", { text: "Read book" });
+    await h.fake.settle();
+    expect(h.names()).toEqual(FULL);
+
+    const toggled = await h.call("set_todo_completed", { title: "Walk dog" });
+    expect(toggled.ok).toBe(true);
+    expect(toggled.diff.changed).toEqual([
+      expect.objectContaining({
+        before: expect.objectContaining({ completed: false }),
+        after: expect.objectContaining({ completed: true }),
+      }),
+    ]);
+    expect(toggled.counts.after).toEqual({ total: 3, completed: 1, remaining: 2 });
+
+    const cleared = await h.call("clear_completed");
+    expect(cleared.diff.removed).toEqual([expect.objectContaining({ title: "Walk dog" })]);
+    expect(h.titles()).toEqual([
+      { title: "Buy milk", completed: false },
+      { title: "Read book", completed: false },
+    ]);
+
+    const edited = await h.call("edit_todo", { title: "Read book", newTitle: "Read a book" });
+    expect(edited.ok).toBe(true);
+    expect(edited.diff.changed).toEqual([
+      expect.objectContaining({
+        before: expect.objectContaining({ title: "Read book" }),
+        after: expect.objectContaining({ title: "Read a book" }),
+      }),
+    ]);
+
+    const filtered = await h.call("set_filter", { filter: "active" });
+    expect(filtered.filter).toBe("active");
+    expect(location.hash).toBe("#/active");
+
+    const listing = await h.call("list_todos");
+    expect(listing.todos.map((todo: { title: string }) => todo.title)).toEqual(["Buy milk", "Read a book"]);
+
+    const deleted = await h.call("delete_todo", { title: "Buy milk" });
+    expect(deleted.diff.removed).toEqual([expect.objectContaining({ title: "Buy milk" })]);
+    expect(deleted.counts.after.total).toBe(1);
+
+    await h.fake.settle();
+    expect(h.fake.calls.register).toHaveLength(7);
+    expect(h.fake.calls.abort).toHaveLength(0);
+    expect(h.names()).toEqual(FULL);
+  });
+
+  it("toggles the row it found by text and reports before and after", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "1", title: "Milk", completed: false }]} />);
+    start(h);
+    await h.fake.settle();
+
+    const result = await h.call("set_todo_completed", { title: "Milk" });
+    expect(result.ok).toBe(true);
+    expect(result.diff.changed).toEqual([
+      { id: "1", before: { id: "1", title: "Milk", completed: false }, after: { id: "1", title: "Milk", completed: true } },
+    ]);
+    expect(h.titles()).toEqual([{ title: "Milk", completed: true }]);
+  });
+
+  it("flags every row through the bulk checkbox when all are shown", async () => {
+    const h = await setup();
+    await h.render(
+      <App
+        initial={[
+          { id: "1", title: "One", completed: false },
+          { id: "2", title: "Two", completed: false },
+        ]}
+      />,
+    );
+    start(h);
+    await h.fake.settle();
+
+    const bulk = h.container.querySelector<HTMLInputElement>("input.toggle-all")!;
+    const clicks: Element[] = [];
+    bulk.addEventListener("click", () => clicks.push(bulk));
+
+    const result = await h.call("set_todo_completed", { all: true });
+    expect(result.ok).toBe(true);
+    expect(clicks).toHaveLength(1);
+    expect(h.titles()).toEqual([
+      { title: "One", completed: true },
+      { title: "Two", completed: true },
+    ]);
+    expect(result.counts.after).toEqual({ total: 2, completed: 2, remaining: 0 });
+    await expect(h.call("set_todo_completed", { all: true })).resolves.toMatchObject({ ok: true, noop: true });
+  });
+
+  it("fails with ambiguous, not_found and unsupported instead of acting", async () => {
+    const h = await setup();
+    await h.render(
+      <App
+        initial={[
+          { id: "1", title: "Same", completed: false },
+          { id: "2", title: "Same", completed: false },
+        ]}
+      />,
+    );
+    start(h);
+    await h.fake.settle();
+
+    const ambiguous = await h.call("delete_todo", { title: "Same" });
+    expect(ambiguous).toMatchObject({ ok: false, error: { code: "ambiguous" } });
+    expect(ambiguous.candidates).toEqual([
+      { id: "1", title: "Same", completed: false },
+      { id: "2", title: "Same", completed: false },
+    ]);
+    expect(h.titles()).toHaveLength(2);
+
+    const notFound = await h.call("set_todo_completed", { title: "Missing" });
+    expect(notFound).toMatchObject({ ok: false, error: { code: "not_found" }, counts: { total: 2 }, filter: "all" });
+
+    const noTarget = await h.call("edit_todo", { newTitle: "x" });
+    expect(noTarget).toMatchObject({ ok: false, error: { code: "invalid_args" } });
+    expect(noTarget.error.message).toContain("list_todos");
+
+    const emptyEdit = await h.call("edit_todo", { id: "1", newTitle: "  " });
+    expect(emptyEdit).toMatchObject({ ok: false, error: { code: "invalid_args" } });
+    expect(emptyEdit.error.message).toContain("delete_todo");
+
+    // A row whose remove button the app took away has no delete affordance.
+    for (const button of h.container.querySelectorAll("button.destroy")) button.remove();
+    const unsupported = await h.call("delete_todo", { id: "1" });
+    expect(unsupported).toMatchObject({ ok: false, error: { code: "unsupported" } });
+    expect(h.titles()).toHaveLength(2);
+
+    const byId = await h.call("set_todo_completed", { id: "2" });
+    expect(byId.ok).toBe(true);
+    expect(h.titles()[1]).toEqual({ title: "Same", completed: true });
+  });
+});
+
+describe("Hidden rows are reached through the filters", () => {
+  it("switches the filter for an edit, restores it and says so in the result", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "a", title: "Milk", completed: true }]} />);
+    start(h);
+    await h.fake.settle();
+    location.hash = "#/active";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.titles()).toEqual([]);
+
+    const result = await h.call("edit_todo", { title: "Milk", newTitle: "Oat milk" });
+    expect(result.ok).toBe(true);
+    expect(result.filterSwitched).toBe("all -> active");
+    expect(result.filter).toBe("active");
+    expect(location.hash).toBe("#/active");
+    expect(result.diff.changed).toEqual([
+      expect.objectContaining({ after: expect.objectContaining({ title: "Oat milk" }) }),
+    ]);
+  });
+
+  it("fails with not_rendered when no filter renders the row", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "a", title: "Milk", completed: false }]} />);
+    start(h);
+    await h.fake.settle();
+
+    // Every filter link gone, and a filter in force that renders nothing.
+    location.hash = "#/completed";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (const anchor of h.container.querySelectorAll("ul.filters a")) anchor.remove();
+    const result = await h.call("delete_todo", { id: "a" });
+    expect(result).toMatchObject({ ok: false, error: { code: "not_rendered" }, total: 1 });
+    expect(h.titles()).toEqual([]);
+  });
+});
+
+describe("Calls are serialised", () => {
+  it("runs two adds that were never awaited one after the other", async () => {
+    const h = await setup();
+    await h.render(<App />);
+    start(h);
+    await h.fake.settle();
+
+    const [first, second] = await Promise.all([
+      h.call("add_todo", { text: "First" }),
+      h.call("add_todo", { text: "Second" }),
+    ]);
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    expect(first.diff.added.map((todo: { title: string }) => todo.title)).toEqual(["First"]);
+    expect(second.diff.added.map((todo: { title: string }) => todo.title)).toEqual(["Second"]);
+    expect(second.total).toBe(2);
+    expect(h.titles().map((todo) => todo.title)).toEqual(["First", "Second"]);
+  });
+});

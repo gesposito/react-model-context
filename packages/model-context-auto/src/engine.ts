@@ -18,6 +18,7 @@
 import type { JsonSchema, Registry, ToolDefinition, ToolHandle, ToolStatus } from "model-context";
 import {
   capitalize,
+  doubleClick,
   isIgnored,
   isSensitive,
   isShown,
@@ -152,6 +153,9 @@ const OWNER = "AutoTools";
 
 const isFailure = (value: unknown): value is AutoFailure =>
   value !== null && typeof value === "object" && (value as { ok?: unknown }).ok === false;
+
+/** Filter labels that render every record; tried first when a hidden row has to be reached. */
+const ALL_FILTER = /^(all|everything|show_all)$/;
 
 export function startAutoTools(options: StartAutoToolsOptions): AutoToolsController {
   const registry = options.registry;
@@ -415,6 +419,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     const anchor = currentFilterLink();
     return anchor ? slug(textOf(anchor)) : null;
   };
+  const orderedFilters = (): HTMLAnchorElement[] =>
+    filterLinks()
+      .slice()
+      .sort((x, y) => (ALL_FILTER.test(slug(textOf(y))) ? 1 : 0) - (ALL_FILTER.test(slug(textOf(x))) ? 1 : 0));
 
   /** Every record, capped, each marked with whether the current filter renders it. */
   const snapshot = (): {
@@ -540,6 +548,105 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     const ok = await until(() => isFilterCurrent(anchor), 800);
     await tick();
     return ok === true;
+  };
+
+  const restoreFilter = async (original: HTMLAnchorElement | null): Promise<void> => {
+    if (original && !isFilterCurrent(original)) await switchFilter(original);
+  };
+
+  const switchedLabel = (to: HTMLAnchorElement, from: HTMLAnchorElement | null): string =>
+    `${slug(textOf(to))} -> ${from ? slug(textOf(from)) : "restored"}`;
+
+  /** The record an action targets: by id, or by its text field when that is unique. */
+  const resolveTarget = (args: Args): { rec: RecordValue } | { error: AutoFailure } => {
+    const recs = records();
+    const textField = fields?.text ?? null;
+    if (args.id != null && args.id !== "") {
+      const rec = recs.find((candidate) => idOf(candidate) === String(args.id));
+      return rec ? { rec } : { error: fail("not_found", `no ${noun()} with id "${String(args.id)}"`) };
+    }
+    const wanted = textField ? args[textField] : undefined;
+    if (typeof wanted !== "string") {
+      return {
+        error: fail(
+          "invalid_args",
+          `pass id (from ${nameOfKind("list") ?? "the list tool"})${textField ? ` or ${textField}` : ""}`,
+        ),
+      };
+    }
+    let matches = recs.filter((rec) => rec[textField!] === wanted);
+    if (matches.length === 0) {
+      matches = recs.filter((rec) => String(rec[textField!]).trim().toLowerCase() === wanted.trim().toLowerCase());
+    }
+    if (matches.length === 0) return { error: fail("not_found", `no ${noun()} with ${textField} "${wanted}"`) };
+    if (matches.length > 1) {
+      const candidates = capList(matches.map(publish));
+      return {
+        error: fail("ambiguous", `${matches.length} ${plural()} have ${textField} "${wanted}"; pass id`, {
+          candidates: candidates.items,
+          truncated: candidates.truncated,
+        }),
+      };
+    }
+    return { rec: matches[0]! };
+  };
+
+  /** Runs `fn` on the rendered row of `rec`, switching the filter (and restoring it) when the row is hidden. */
+  const withRow = async (
+    rec: RecordValue,
+    fn: (row: Row) => Promise<Args | AutoFailure>,
+  ): Promise<Args | AutoFailure> => {
+    const id = idOf(rec);
+    const find = (): Row | null => rows().find((row) => idOf(row.rec) === id) ?? null;
+    let row = find();
+    if (row) return fn(row);
+    const original = currentFilterLink();
+    let switched: HTMLAnchorElement | null = null;
+    for (const anchor of orderedFilters()) {
+      if (anchor === original) continue;
+      await switchFilter(anchor);
+      row = find();
+      if (row) {
+        switched = anchor;
+        break;
+      }
+    }
+    try {
+      if (!row) return fail("not_rendered", `the ${noun()} exists in the data but no filter renders it`);
+      const result = await fn(row);
+      if (isFailure(result)) return result;
+      return { ...result, filterSwitched: switchedLabel(switched!, original) };
+    } finally {
+      await restoreFilter(original);
+    }
+  };
+
+  /** Like `withRow` for several records: at most one filter switch. */
+  const withRows = async (
+    recs: RecordValue[],
+    fn: (rendered: Row[]) => Promise<Args | AutoFailure>,
+  ): Promise<Args | AutoFailure> => {
+    const ids = new Set(recs.map(idOf));
+    const rendered = (): Row[] => rows().filter((row) => ids.has(idOf(row.rec)));
+    if (rendered().length === ids.size) return fn(rendered());
+    const original = currentFilterLink();
+    let best: HTMLAnchorElement | null = null;
+    for (const anchor of orderedFilters()) {
+      if (anchor === original) continue;
+      await switchFilter(anchor);
+      if (rendered().length === ids.size) {
+        best = anchor;
+        break;
+      }
+    }
+    try {
+      if (!best) return fail("not_rendered", `no filter renders all the targeted ${plural()} at once`);
+      const result = await fn(rendered());
+      if (isFailure(result)) return result;
+      return { ...result, filterSwitched: switchedLabel(best, original) };
+    } finally {
+      await restoreFilter(original);
+    }
   };
 
   // ---- intents ------------------------------------------------------------
@@ -765,7 +872,48 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
               additionalProperties: false,
             },
             annotations: { untrustedContentHint: true },
-            execute: (args: unknown) => execute("set", name, () => async () => ({}))(args),
+            execute: (args: unknown) =>
+              execute("set", name, (input) => async () => {
+                const desired = input[bool] !== false;
+                if (input.all === true) {
+                  const targets = records().filter((rec) => !!rec[bool] !== desired);
+                  if (targets.length === 0) return { noop: true };
+                  return withRows(targets, async (rendered) => {
+                    const bulk = model.bulk;
+                    const allShown = rows().length === records().length;
+                    if (allShown && bulk && isShown(bulk) && bulk.checked !== desired) {
+                      bulk.click();
+                      await tick();
+                    } else {
+                      for (const row of rendered) {
+                        const parts = itemParts(row.li);
+                        if (parts.toggle && !!row.rec[bool] !== desired) {
+                          parts.toggle.click();
+                          await tick();
+                        }
+                      }
+                    }
+                    const left = records().filter((rec) => !!rec[bool] !== desired).length;
+                    return left > 0
+                      ? fail("no_effect", `${left} ${plural()} still have ${bool} != ${String(desired)}`)
+                      : {};
+                  });
+                }
+                const target = resolveTarget(input);
+                if ("error" in target) return target.error;
+                return withRow(target.rec, async (row) => {
+                  if (!!row.rec[bool] === desired) return { noop: true };
+                  const parts = itemParts(row.li);
+                  if (!parts.toggle) return fail("unsupported", `this ${noun()} has no toggle checkbox`);
+                  parts.toggle.click();
+                  await tick();
+                  const after = records().find((rec) => idOf(rec) === idOf(row.rec));
+                  if (!after || !!after[bool] !== desired) {
+                    return fail("no_effect", `clicked the checkbox but ${bool} did not change`);
+                  }
+                  return {};
+                });
+              })(args),
           },
           list,
           resolve,
@@ -791,7 +939,45 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
               additionalProperties: false,
             },
             annotations: { untrustedContentHint: true },
-            execute: (args: unknown) => execute("edit", name, () => async () => ({}))(args),
+            execute: (args: unknown) =>
+              execute("edit", name, (input) => async () => {
+                const next = String(input[newKey] ?? "").trim();
+                if (!next) {
+                  const deleteName = nameOfKind("delete");
+                  return fail(
+                    "invalid_args",
+                    `${newKey} must be non-empty${deleteName ? `; use ${deleteName} to remove a ${noun()}` : ""}`,
+                  );
+                }
+                const target = resolveTarget(input);
+                if ("error" in target) return target.error;
+                return withRow(target.rec, async (row) => {
+                  const id = idOf(row.rec);
+                  if (row.rec[text] === next) return { noop: true };
+                  const parts = itemParts(row.li);
+                  if (!parts.editTrigger) return fail("unsupported", `this ${noun()} has no edit affordance`);
+                  doubleClick(parts.editTrigger);
+                  await tick();
+                  const editor = await until(() => {
+                    const candidate = itemParts(row.li).editor;
+                    return candidate && candidate !== model.entry ? candidate : null;
+                  }, 500);
+                  if (!editor) return fail("unsupported", `no editable field appeared after double-clicking the ${text}`);
+                  setValue(editor, next);
+                  pressKey(editor, "Enter");
+                  await tick();
+                  const after = records().find((rec) => idOf(rec) === id);
+                  if (!after) return fail("no_effect", `the ${noun()} disappeared while editing`);
+                  if (after[text] !== next) {
+                    if (editor.isConnected) {
+                      pressKey(editor, "Escape");
+                      await tick();
+                    }
+                    return fail("no_effect", `the app did not accept the new ${text}`);
+                  }
+                  return {};
+                });
+              })(args),
           },
           list,
           resolve,
@@ -812,7 +998,22 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
             description: `Remove one ${noun()} by clicking its "${removeLabel}" button. Target by id${known.text ? ` or ${known.text}` : ""}. Returns the removed ${noun()} (diff.removed) and the updated list.`,
             inputSchema: { type: "object", properties: targetSchema(), additionalProperties: false },
             annotations: { untrustedContentHint: true, consequentialHint: true },
-            execute: (args: unknown) => execute("delete", name, () => async () => ({}))(args),
+            execute: (args: unknown) =>
+              execute("delete", name, (input) => async () => {
+                const target = resolveTarget(input);
+                if ("error" in target) return target.error;
+                return withRow(target.rec, async (row) => {
+                  const id = idOf(row.rec);
+                  const parts = itemParts(row.li);
+                  if (!parts.remove) return fail("unsupported", `this ${noun()} has no remove button`);
+                  (parts.remove as HTMLElement).click();
+                  await tick();
+                  if (records().some((rec) => idOf(rec) === id)) {
+                    return fail("no_effect", `clicked "${removeLabel}" but the ${noun()} is still there`);
+                  }
+                  return {};
+                });
+              })(args),
           },
           list,
           resolve,

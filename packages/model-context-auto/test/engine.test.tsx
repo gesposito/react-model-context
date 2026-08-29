@@ -2,7 +2,46 @@
 // what their descriptors say, and that a control the page model cannot reach
 // yields nothing.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useState } from "react";
 import { App, CORE, FULL, setup, start, teardown } from "./support/todomvc";
+
+interface Note {
+  id: string;
+  text: string;
+}
+
+/** A list whose entry field is submitted by its form, not by a key handler. */
+function NoteList({ notes }: { notes: Note[] }) {
+  return (
+    <ul>
+      {notes.map((note) => (
+        <NoteRow key={note.id} note={note} />
+      ))}
+    </ul>
+  );
+}
+
+function NoteRow({ note }: { note: Note }) {
+  return <li>{note.text}</li>;
+}
+
+function FormApp() {
+  const [notes, setNotes] = useState<Note[]>([]);
+  return (
+    <div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const field = event.currentTarget.elements.namedItem("note") as HTMLInputElement;
+          if (field.value.trim()) setNotes((current) => current.concat({ id: `note-${current.length + 1}`, text: field.value }));
+        }}
+      >
+        <input name="note" type="text" placeholder="What needs writing?" />
+      </form>
+      <NoteList notes={notes} />
+    </div>
+  );
+}
 
 /** The agent-visible half of a descriptor, for a byte-for-byte comparison. */
 const descriptors = (tools: Array<Record<string, unknown>>, names: string[]): string =>
@@ -734,5 +773,24 @@ describe("Prefix, onTool and discover", () => {
     const added = await h.call("add_item", { text: "Two" });
     expect(added).toMatchObject({ ok: true, unverified: true });
     expect(h.titles().map((todo) => todo.title)).toEqual(["One", "Two"]);
+  });
+});
+
+describe("Entry field derivation: the submit strategy", () => {
+  it("types into a field whose form has a React onSubmit and submits it", async () => {
+    const h = await setup();
+    await h.render(<FormApp />);
+    start(h);
+    await h.fake.settle();
+
+    expect(h.names()).toEqual(["add_note", "list_notes"]);
+    const add = h.fake.tools().find((tool) => tool.name === "add_note")!;
+    expect(add.description).toContain("submits the form");
+    expect(add.description).toContain('"What needs writing?"');
+
+    const result = await h.call("add_note", { text: "Buy milk" });
+    expect(result).toMatchObject({ ok: true, action: "add" });
+    expect(result.diff.added).toEqual([{ id: "note-1", text: "Buy milk" }]);
+    expect([...h.container.querySelectorAll("ul > li")].map((li) => li.textContent)).toEqual(["Buy milk"]);
   });
 });

@@ -119,8 +119,8 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
     if (!hud) return;
     const tools = (): ReturnType<AutoToolsController["tools"]> => controllerRef.current?.tools() ?? [];
     // One host for the component's lifetime: the panel itself swaps the
-    // unsupported message for the tool list when a model context arrives, and a
-    // panel the page refuses is one warning, not one per support change.
+    // unsupported message for the tool list when a model context arrives, so
+    // the mount is attempted once and a page that refuses it is warned once.
     const panel: HudController | null = mountHudFor(registry, tools, LOG_PREFIX);
     return () => panel?.remove();
   }, [registry, hud]);

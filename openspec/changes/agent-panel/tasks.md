@@ -25,7 +25,7 @@ Estimate: 11 h
 
 ## 5. Vanilla mount
 
-- [ ] 5.1 Add `mount.tsx` with `mountAgentPanel(host, options)` (`createRoot`, `update`, `unmount`, selector or element host) and verify test/panel-mount.test.tsx mounts from a script, updates `defaultOpen`, and unmounts cleanly
+- [x] 5.1 Add `mount.tsx` with `mountAgentPanel(host, options)` (`createRoot`, `update`, `unmount`, selector or element host) and verify test/panel-mount.test.tsx mounts from a script, updates `defaultOpen`, and unmounts cleanly
 
 ## 6. Docs
 

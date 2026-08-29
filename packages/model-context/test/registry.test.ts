@@ -709,6 +709,34 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await fake.settle();
       expect(fake.tools().map((t) => t.name)).toEqual(third.map((e) => e.name));
     });
+
+    it("follows the enabled switch of a sticky holder, whose status never moves", async () => {
+      setup();
+      const def = defineTool("placeholder_snap_sticky", { execute: () => "live" });
+      const handle = registry.acquire(def, { sticky: true });
+      await fake.settle();
+      const notified = vi.fn();
+      registry.subscribe(notified);
+      const before = registry.getSnapshot();
+      expect(before[0]).toMatchObject({ status: "registered", enabled: true });
+
+      handle.update(def, { enabled: false });
+      await fake.settle();
+      expect(notified).toHaveBeenCalledTimes(1);
+      const off = registry.getSnapshot();
+      expect(off).not.toBe(before);
+      expect(off[0]).toMatchObject({ status: "registered", enabled: false });
+      expect(await fake.executeTool("placeholder_snap_sticky")).toMatchObject({
+        ok: false,
+        error: { code: "SCOPE_INACTIVE" },
+      });
+
+      handle.update(def, { enabled: true });
+      await fake.settle();
+      expect(notified).toHaveBeenCalledTimes(2);
+      expect(registry.getSnapshot()[0]).toMatchObject({ status: "registered", enabled: true });
+      expect(await fake.executeTool("placeholder_snap_sticky")).toBe("live");
+    });
   });
 
   describe("registry: Release is idempotent and stale handles are inert", () => {

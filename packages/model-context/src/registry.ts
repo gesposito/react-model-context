@@ -301,6 +301,8 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
   const warned = new Set<string>();
   let snapshot: readonly RegistrySnapshotEntry[] = Object.freeze([]);
   let snapshotStale = true;
+  /** Counts the notifications sent, so a caller can tell whether its own change already reached the listeners. */
+  let notifications = 0;
   let nextId = 1;
   let disposed = false;
 
@@ -325,6 +327,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
   };
 
   const notifyRegistry = (): void => {
+    notifications += 1;
     snapshotStale = true;
     for (const listener of [...registryListeners]) listener();
   };
@@ -798,7 +801,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     setStatus(holder, "released");
   };
 
-  const updateHolder = (holder: Holder, def: ToolDefinition<any>, updateOptions: UpdateOptions): void => {
+  const applyUpdate = (holder: Holder, def: ToolDefinition<any>, updateOptions: UpdateOptions): void => {
     if (holder.released) return;
     const nextOptions: AcquireOptions = { ...holder.options };
     for (const key of ["fingerprint", "enabled", "exposedTo", "onError", "validateInput"] as const) {
@@ -834,6 +837,17 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     }
     if (isPlaced(holder)) detach(holder);
     setStatus(holder, "disabled");
+  };
+
+  const updateHolder = (holder: Holder, def: ToolDefinition<any>, updateOptions: UpdateOptions): void => {
+    const wasEnabled = holder.enabled;
+    const sent = notifications;
+    applyUpdate(holder, def, updateOptions);
+    // The switch is part of the snapshot but not of the holder's status: a
+    // sticky holder keeps `registered` across the flip and answers
+    // SCOPE_INACTIVE, so `setStatus` returns early and the snapshot readers
+    // would otherwise never hear that the scope went inactive.
+    if (holder.enabled !== wasEnabled && notifications === sent) notifyRegistry();
   };
 
   const makeHandle = (holder: Holder): ToolHandle => ({

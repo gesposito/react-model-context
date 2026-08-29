@@ -985,6 +985,29 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     addIntent(intent.key, "button", definition, button, intent.resolve, { signature, explicit: authored !== null });
   };
 
+  /**
+   * The name and description a set of filter links asks for, with the element to
+   * warn about a name that is not a tool name. One tool switches every link, so
+   * an attribute on any of them speaks for it and the first link carrying one
+   * wins.
+   */
+  const filterOverrides = (
+    links: Element[],
+  ): { source: Element | null; name: string | null; description: string | null } => {
+    let source: Element | null = null;
+    let name: string | null = null;
+    let description: string | null = null;
+    for (const link of links) {
+      const overrides = overridesOf(link);
+      if (name === null && overrides.name !== null) {
+        name = overrides.name;
+        source = link;
+      }
+      description ??= overrides.description;
+    }
+    return { source, name, description };
+  };
+
   /** The tools that come off the page model: the list, the entry field, the buttons, the filters. */
   const learnCore = (): void => {
     const list = liveList();
@@ -1146,14 +1169,14 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
     }
 
-    const firstFilter = model.filters[0] ?? null;
-    const filterMarkup = firstFilter ? markupOf(firstFilter) : "";
+    const links = model.filters;
+    // The markup of every link, so an attribute on any of them re-derives the tool.
+    const filterMarkup = links.map(markupOf).join("\0");
     const knownFilter = intents.get("filter");
-    if (firstFilter && (!knownFilter || knownFilter.markup !== filterMarkup)) {
-      const links = model.filters;
-      const first = firstFilter;
-      const overrides = overridesOf(first);
-      const authored = markupName(first, overrides.name);
+    if (links.length > 0 && (!knownFilter || knownFilter.markup !== filterMarkup)) {
+      const first = links[0]!;
+      const overrides = filterOverrides(links);
+      const authored = markupName(overrides.source, overrides.name);
       const name = fullName(authored ?? "set_filter");
       const optionsList = links.map((a) => slug(textOf(a)));
       const labels = links.map(textOf).join(" / ");

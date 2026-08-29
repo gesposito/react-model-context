@@ -197,6 +197,29 @@ describe("Markup names and describes a derived tool", () => {
     expect(plain.names()).toEqual(["add_record", "delete_record", "edit_record", "list_records", "set_record_done"]);
   });
 
+  it("names and describes the filter tool from whichever of its links carries the markup", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
+    const links = [...h.container.querySelectorAll("ul.filters a")];
+    // One tool switches all three links, so the second and the third speak for it too.
+    links[1]!.setAttribute("data-webmcp-name", "choose_filter");
+    links[2]!.setAttribute("data-webmcp-description", "Show all, active or completed todos");
+
+    start(h);
+    await h.fake.settle();
+
+    expect(h.names()).toContain("choose_filter");
+    expect(h.names()).not.toContain("set_filter");
+    expect(description(h, "choose_filter")).toBe("Show all, active or completed todos");
+    await expect(h.call("choose_filter", { filter: "completed" })).resolves.toMatchObject({ ok: true });
+
+    // And a link that gains an attribute after derivation re-derives the tool.
+    links[2]!.setAttribute("data-webmcp-description", "Pick which todos the list shows");
+    await settleScan();
+    await h.fake.settle();
+    expect(description(h, "choose_filter")).toBe("Pick which todos the list shows");
+  });
+
   it("warns once and keeps the derived slug when the name is not a tool name", async () => {
     const h = await setup();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

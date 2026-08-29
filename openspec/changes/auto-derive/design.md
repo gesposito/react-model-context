@@ -66,3 +66,17 @@ Greenfield. The demo site serves `dist/standalone.global.js` as `/auto.js`; the 
 ## Open Questions
 
 - Whether `maxTools` should also count list/entry/filter intents (currently every intent) - deferrable, default stays 64.
+
+## Deviations
+
+### 2026-08-29 — `internal` from an app handler that throws
+
+`auto-engine`'s "An app handler that throws" scenario expects `error.code:
+"internal"` when the app's click handler throws during a derived call. On
+react-dom 19 an exception thrown inside a React event handler never reaches the
+caller of `dispatchEvent`: React reports it to the page's global error handler
+and `element.click()` returns normally, so the engine has nothing to catch.
+Implemented instead: the `execute` wrapper turns any exception raised in the call
+path into `{ ok: false, error: { code: "internal" } }` — covered by a test that
+makes the click itself throw — and the app-handler case is covered by the other
+half of the scenario, that the call resolves and the page keeps working.

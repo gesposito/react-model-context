@@ -66,6 +66,8 @@ export interface StartAutoToolsOptions {
   prefix?: string;
   /** `lists` (default) derives the collection-backed list tools plus the controls around it; `controls` skips the list. */
   discover?: AutoDiscover;
+  /** Cap on items in any list carried by a result (default 50); `truncated: true` marks a cut. */
+  maxResultItems?: number;
   /** Inspects each derived definition before registration: `false` skips it, a definition replaces it. */
   onTool?: (def: ToolDefinition<any>, meta: AutoToolMeta) => ToolDefinition<any> | false | void;
 }
@@ -157,6 +159,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const doc: Document = root.nodeType === 9 ? (root as Document) : (root as Element).ownerDocument;
   const prefix = options.prefix ?? "";
   const discover: AutoDiscover = options.discover ?? "lists";
+  const maxItems = Math.max(0, options.maxResultItems ?? 50);
   const onTool = options.onTool;
 
   const model: PageModel = {
@@ -186,6 +189,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     error: { code, message },
     ...extra,
   });
+
+  const capList = <T>(list: T[]): { items: T[]; truncated: boolean } =>
+    list.length > maxItems ? { items: list.slice(0, maxItems), truncated: true } : { items: list, truncated: false };
 
   // ---- scanning -----------------------------------------------------------
 
@@ -354,6 +360,47 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
   const idOf = (rec: RecordValue): string => String(rec[fields ? fields.id : "id"]);
 
+  /** The agent-visible shape of a record: its id, its text field and its flag. */
+  const publish = (rec: RecordValue): RecordValue => {
+    if (!fields) {
+      const out: RecordValue = {};
+      for (const key of Object.keys(rec)) {
+        const value = rec[key];
+        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") out[key] = value;
+      }
+      return out;
+    }
+    const out: RecordValue = { id: idOf(rec) };
+    if (fields.text) out[fields.text] = rec[fields.text];
+    if (fields.bool) out[fields.bool] = !!rec[fields.bool];
+    return out;
+  };
+
+  const countsOf = (list: RecordValue[]): Args => {
+    const total = list.length;
+    if (!fields || !fields.bool) return { total };
+    const flagged = list.filter((rec) => !!rec[fields!.bool!]).length;
+    return { total, [fields.bool]: flagged, remaining: total - flagged };
+  };
+
+  const diffRecords = (before: RecordValue[], after: RecordValue[]): Args => {
+    const beforeById = new Map(before.map((rec) => [rec.id, rec] as const));
+    const afterById = new Map(after.map((rec) => [rec.id, rec] as const));
+    const added = capList(after.filter((rec) => !beforeById.has(rec.id)));
+    const removed = capList(before.filter((rec) => !afterById.has(rec.id)));
+    const changed = capList(
+      after
+        .filter((rec) => beforeById.has(rec.id) && JSON.stringify(beforeById.get(rec.id)) !== JSON.stringify(rec))
+        .map((rec) => ({ id: rec.id, before: beforeById.get(rec.id), after: rec })),
+    );
+    return {
+      added: added.items,
+      removed: removed.items,
+      changed: changed.items,
+      truncated: added.truncated || removed.truncated || changed.truncated,
+    };
+  };
+
   const isFilterCurrent = (anchor: HTMLAnchorElement): boolean => {
     const href = anchor.getAttribute("href") ?? "";
     const hash = doc.location?.hash ?? "";
@@ -363,6 +410,42 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   };
 
   const filterLinks = (): HTMLAnchorElement[] => model.filters.filter((anchor) => anchor.isConnected && !isIgnored(anchor));
+  const currentFilterLink = (): HTMLAnchorElement | null => filterLinks().find(isFilterCurrent) ?? null;
+  const currentFilter = (): string | null => {
+    const anchor = currentFilterLink();
+    return anchor ? slug(textOf(anchor)) : null;
+  };
+
+  /** Every record, capped, each marked with whether the current filter renders it. */
+  const snapshot = (): {
+    filter: string | null;
+    counts: Args;
+    items: RecordValue[];
+    truncated: boolean;
+    total: number;
+  } => {
+    const recs = records();
+    const visible = new Set(rows().map((row) => idOf(row.rec)));
+    const capped = capList(recs.map((rec) => ({ ...publish(rec), visible: visible.has(idOf(rec)) })));
+    return {
+      filter: currentFilter(),
+      counts: countsOf(recs),
+      items: capped.items,
+      truncated: capped.truncated,
+      total: recs.length,
+    };
+  };
+
+  const snapshotFields = (): Args => {
+    const snap = snapshot();
+    return {
+      filter: snap.filter,
+      counts: snap.counts,
+      [plural()]: snap.items,
+      truncated: snap.truncated,
+      total: snap.total,
+    };
+  };
 
   // ---- learning -----------------------------------------------------------
 
@@ -408,17 +491,32 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     reconcile();
   };
 
-  /** Runs `body` and re-derives afterwards, so the next call sees the page the action left. */
+  /** Runs `body` between a before-snapshot and an after-snapshot; every result carries the diff and counts. */
   const act = async (intent: Intent, action: string, body: Body): Promise<Args> => {
     scan();
     if (ignoredNow(intent)) {
-      return fail("unavailable", `"${intent.name}" is opted out (data-webmcp="ignore") right now`);
+      return {
+        ...fail("unavailable", `"${intent.name}" is opted out (data-webmcp="ignore") right now`),
+        ...snapshotFields(),
+      };
     }
+    const before = records().map(publish);
     const result = await body();
     await tick();
     refresh();
-    if (isFailure(result)) return result;
-    return { ok: true, action, ...result };
+    if (isFailure(result)) return { ...result, ...snapshotFields() };
+    const snap = snapshot();
+    return {
+      ok: true,
+      action,
+      ...result,
+      diff: diffRecords(before, records().map(publish)),
+      counts: { before: countsOf(before), after: snap.counts },
+      filter: snap.filter,
+      [plural()]: snap.items,
+      truncated: snap.truncated,
+      total: snap.total,
+    };
   };
 
   /** Wraps a tool body: serialised, exception-safe, and bound to the intent that owns it at call time. */
@@ -511,7 +609,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
                   return fail("unavailable", `"${self.name}" is opted out (data-webmcp="ignore") right now`);
                 }
                 learn();
-                return { ok: true };
+                return { ok: true, ...snapshotFields() };
               }),
           },
           list,
@@ -742,7 +840,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       const wanted = !overridden && !ignored;
       intent.reason = overridden ? "overridden" : ignored ? "ignored" : null;
       if (wanted && intent.handle === null) {
-        intent.handle = registry.acquire(intent.def, { source: "auto", owner: OWNER });
+        // Every failure of a derived tool is typed and carries the current
+        // snapshot, so the registry's own schema validation stays off: it would
+        // answer INVALID_INPUT without either.
+        intent.handle = registry.acquire(intent.def, { source: "auto", owner: OWNER, validateInput: false });
       } else if (!wanted && intent.handle !== null) {
         intent.handle.release();
         intent.handle = null;

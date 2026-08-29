@@ -162,3 +162,229 @@ describe("Filter derivation", () => {
     expect(location.hash).toBe("#/active");
   });
 });
+
+describe("Snapshot results", () => {
+  it("returns filter, counts, the items and totals for a list with one flagged row", async () => {
+    const h = await setup();
+    await h.render(
+      <App
+        initial={[
+          { id: "1", title: "Buy milk", completed: false },
+          { id: "2", title: "Walk dog", completed: true },
+        ]}
+      />,
+    );
+    start(h);
+    await h.fake.settle();
+
+    const listing = await h.call("list_todos");
+    expect(listing).toEqual({
+      ok: true,
+      filter: "all",
+      counts: { total: 2, completed: 1, remaining: 1 },
+      todos: [
+        { id: "1", title: "Buy milk", completed: false, visible: true },
+        { id: "2", title: "Walk dog", completed: true, visible: true },
+      ],
+      truncated: false,
+      total: 2,
+    });
+  });
+
+  it("marks a record the current filter hides with visible: false", async () => {
+    const h = await setup();
+    location.hash = "#/completed";
+    await h.render(<App initial={[{ id: "a", title: "Active only", completed: false }]} />);
+    start(h);
+    await h.fake.settle();
+
+    const listing = await h.call("list_todos");
+    expect(listing.todos).toEqual([{ id: "a", title: "Active only", completed: false, visible: false }]);
+    expect(listing.filter).toBe("completed");
+    expect(listing.total).toBe(1);
+  });
+});
+
+describe("Every action result carries the diff and counts", () => {
+  it("wraps an add in a before/after diff, counts and the updated list", async () => {
+    const h = await setup();
+    await h.render(<App />);
+    start(h);
+    await h.fake.settle();
+
+    const result = await h.call("add_todo", { text: "Buy milk" });
+    expect(result).toMatchObject({
+      ok: true,
+      action: "add",
+      counts: { before: { total: 0 }, after: { total: 1, completed: 0, remaining: 1 } },
+      filter: "all",
+      truncated: false,
+      total: 1,
+    });
+    expect(result.diff.added).toEqual([
+      { id: expect.stringMatching(/^placeholder-id-/), title: "Buy milk", completed: false },
+    ]);
+    expect(result.diff.removed).toEqual([]);
+    expect(result.diff.changed).toEqual([]);
+    expect(result.diff.truncated).toBe(false);
+    expect(result.todos).toEqual([{ id: result.diff.added[0].id, title: "Buy milk", completed: false, visible: true }]);
+  });
+
+  it("reports the rows a page-level button removed", async () => {
+    const h = await setup();
+    await h.render(
+      <App
+        initial={[
+          { id: "1", title: "Buy milk", completed: false },
+          { id: "2", title: "Walk dog", completed: true },
+        ]}
+      />,
+    );
+    start(h);
+    await h.fake.settle();
+
+    const cleared = await h.call("clear_completed");
+    expect(cleared.ok).toBe(true);
+    expect(cleared.action).toBe("clear_completed");
+    expect(cleared.diff.removed).toEqual([{ id: "2", title: "Walk dog", completed: true }]);
+    expect(cleared.counts).toEqual({
+      before: { total: 2, completed: 1, remaining: 1 },
+      after: { total: 1, completed: 0, remaining: 1 },
+    });
+    expect(h.titles()).toEqual([{ title: "Buy milk", completed: false }]);
+  });
+
+  it("caps every list in a result at maxResultItems and flags the cut", async () => {
+    const h = await setup();
+    await h.render(
+      <App initial={["a", "b", "c"].map((id) => ({ id, title: `Todo ${id}`, completed: false }))} />,
+    );
+    start(h, { maxResultItems: 2 });
+    await h.fake.settle();
+
+    const listing = await h.call("list_todos");
+    expect(listing.todos).toHaveLength(2);
+    expect(listing.truncated).toBe(true);
+    expect(listing.total).toBe(3);
+    expect(listing.counts).toEqual({ total: 3, completed: 0, remaining: 3 });
+
+    const cleared = await h.call("clear_completed");
+    expect(cleared.todos).toHaveLength(2);
+    expect(cleared.truncated).toBe(true);
+    expect(cleared.total).toBe(3);
+  });
+});
+
+describe("Typed failures, never exceptions", () => {
+  it("answers invalid_args, unavailable and no_effect with the current snapshot", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "1", title: "Only", completed: false }]} />);
+    start(h);
+    await h.fake.settle();
+
+    const blank = await h.call("add_todo", { text: "   " });
+    expect(blank).toMatchObject({
+      ok: false,
+      error: { code: "invalid_args" },
+      counts: { total: 1 },
+      filter: "all",
+      total: 1,
+    });
+    expect(blank.todos).toHaveLength(1);
+    expect(h.titles()).toHaveLength(1);
+
+    const unknownFilter = await h.call("set_filter", { filter: "bogus" });
+    expect(unknownFilter).toMatchObject({ ok: false, error: { code: "invalid_args" } });
+    expect(unknownFilter.error.message).toContain("all, active, completed");
+
+    // "Clear completed" is hidden while nothing is completed.
+    const hidden = await h.call("clear_completed");
+    expect(hidden).toMatchObject({ ok: false, error: { code: "unavailable" }, total: 1 });
+
+    const currentFilter = await h.call("set_filter", { filter: "all" });
+    expect(currentFilter).toMatchObject({ ok: true, noop: true, filter: "all" });
+  });
+
+  it("answers no_effect when the app adds nothing for the text", async () => {
+    const h = await setup();
+    await h.render(<App />);
+    start(h);
+    await h.fake.settle();
+
+    // The fixture's entry ignores a value React never saw as a change; typing
+    // through a stubbed setter leaves the app with nothing to add.
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    Object.defineProperty(HTMLInputElement.prototype, "value", {
+      ...setter,
+      set(this: HTMLInputElement, _value: string) {
+        setter.set!.call(this, "");
+      },
+    });
+    try {
+      const result = await h.call("add_todo", { text: "Never typed" });
+      expect(result).toMatchObject({ ok: false, error: { code: "no_effect" }, total: 0 });
+    } finally {
+      Object.defineProperty(HTMLInputElement.prototype, "value", setter);
+    }
+    expect(h.titles()).toEqual([]);
+  });
+
+  it("answers internal when something in the call path throws, and never rethrows", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "1", title: "Only", completed: true }]} />);
+    start(h);
+    await h.fake.settle();
+
+    const click = HTMLElement.prototype.click;
+    HTMLElement.prototype.click = function throwing(): never {
+      throw new Error("placeholder: the page threw during the click");
+    };
+    try {
+      const result = await h.call("clear_completed");
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "internal", message: "placeholder: the page threw during the click" },
+      });
+    } finally {
+      HTMLElement.prototype.click = click;
+    }
+    expect(h.titles()).toHaveLength(1);
+    await expect(h.call("list_todos")).resolves.toMatchObject({ ok: true, total: 1 });
+  });
+
+  it("keeps the page working when an app click handler throws", async () => {
+    const h = await setup();
+    const errors: string[] = [];
+    // A React event handler's exception never reaches dispatchEvent; the page
+    // reports it globally instead, which the test absorbs.
+    const onError = (event: ErrorEvent): void => {
+      errors.push(event.message);
+      event.preventDefault();
+    };
+    window.addEventListener("error", onError, true);
+    try {
+      await h.render(
+        <App>
+          <button
+            onClick={() => {
+              throw new Error("placeholder: the app's handler threw");
+            }}
+          >
+            Boom
+          </button>
+        </App>,
+      );
+      start(h);
+      await h.fake.settle();
+
+      const result = await h.call("boom");
+      expect(result.ok).toBe(true);
+      expect(result.diff.changed).toEqual([]);
+      expect(errors.join(" ")).toContain("placeholder: the app's handler threw");
+      await expect(h.call("add_todo", { text: "Still working" })).resolves.toMatchObject({ ok: true });
+      expect(h.titles()).toEqual([{ title: "Still working", completed: false }]);
+    } finally {
+      window.removeEventListener("error", onError, true);
+    }
+  });
+});

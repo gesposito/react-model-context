@@ -116,8 +116,9 @@ to hand the deriver a new tool on every scan. Four rules bound the set:
 
 ### Cost
 
-Measured on Chrome for Testing 153 (`--enable-features=WebMCP`) against
-synthetic pages of 20 to 2,000 controls, medians of five runs:
+A scan is linear in the controls it walks and runs at most once per task,
+however many mutations the page made in it. Measured on Chrome for Testing 153
+(`--enable-features=WebMCP`) against synthetic pages, medians of five runs:
 
 | Page | Boot scan |
 | --- | --- |
@@ -126,16 +127,25 @@ synthetic pages of 20 to 2,000 controls, medians of five runs:
 | 500 controls | 8.8 ms |
 | 2,000 controls | 12 ms |
 
-The scan is linear in the number of controls and runs at most once per task,
-however many mutations the page made in it. Settling after boot is the other
-half of the bill: the client acknowledges every registration, and every
-acknowledgement notifies the registry. A notification re-examines only the
-claims on the derived names — one lookup per intent, no DOM — because nothing
-the registry reports can change what the page renders; the opt-out subtree is
-re-read by the scan alone. Re-reading it on the notification path instead, a
-`closest()` walk per intent per notification, measured 4.6 ms at 64 tools, 28 ms
-at 131 and about 428 ms at 506 (with `maxTools` raised to 4,096) — against the
-6.3 ms it takes to register 506 tools on `document.modelContext` directly.
+Those runs predate the admission rules above, which keep a record per candidate
+rather than per registered tool. What keeps the shape is that the scan looks its
+candidates up by name and by digit-folded slug instead of searching them, and
+reads the opt-out subtree for the candidates holding a slot. In jsdom over
+React-rendered buttons at the default cap, medians of five: a boot scan of 2,000
+buttons costs 41 ms against 42 ms for the same page before those rules, and a
+later rescan 11 ms against 19 ms.
+
+Settling after boot is the other half of the bill: the client acknowledges every
+registration, and every acknowledgement notifies the registry. A notification
+re-examines only the claims on the names holding a slot — no DOM, because
+nothing the registry reports can change what the page renders, and no candidate
+the cap turned away, because it holds nothing to release. `registry.isClaimed`
+walks the registry's live holders rather than an index of names, so that pass
+costs `maxTools` walks of the holders whatever the page renders. Re-reading the
+opt-out subtree there instead, a `closest()` walk per intent per notification,
+measured 4.6 ms at 64 tools, 28 ms at 131 and about 428 ms at 506 (with
+`maxTools` raised to 4,096) — against the 6.3 ms it takes to register 506 tools
+on `document.modelContext` directly.
 
 ## Authored tools replace derived ones by name
 

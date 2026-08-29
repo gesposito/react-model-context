@@ -81,6 +81,10 @@ describe("README: Auto mode", () => {
     for (const measured of ["6.4 ms", "12 ms", "4.6 ms", "428 ms", "6.3 ms"]) {
       expect(cost, `${measured} is not in the Cost section`).toContain(measured);
     }
+    // What a notification actually costs: a claim lookup per slot, and a claim
+    // lookup is a walk of the registry's holders rather than an index read.
+    expect(cost).toContain("names holding a slot");
+    expect(cost).toContain("live holders");
   });
 
   it("says an authored tool of the same name wins and hands the name back", () => {

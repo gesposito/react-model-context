@@ -7,7 +7,7 @@ Measuring `startAutoTools` on Chrome for Testing 153 (synthetic pages of 20–2,
 
 ## What Changes
 
-- Reconcile splits into two paths: the registry-notification path re-examines only claims (`registry.isClaimed`, a Map lookup per intent) and touches no DOM; the scan path (boot, `rescan()`, the observer, around every call) keeps the full check including the ignore subtree. The microtask timing of the notification path is unchanged, so an authored hook claiming a derived name is still answered before the browser's next `getTools()`.
+- Reconcile splits into two paths: the registry-notification path re-examines only claims (`registry.isClaimed` for each name holding a slot under the cap) and touches no DOM; the scan path (boot, `rescan()`, the observer, around every call) keeps the full check including the ignore subtree. The microtask timing of the notification path is unchanged, so an authored hook claiming a derived name is still answered before the browser's next `getTools()`.
 - Admission under `maxTools` follows a fixed priority instead of discovery order: list, entry (`add_*`), `set_filter`, the per-row tools, then page-level buttons by document order. A page button already holding a slot yields it (`reason: "capped"`) when a structural intent later needs one; the element-keyed name stability of buttons is otherwise unchanged.
 - The archived `auto-derive` design is not edited; this change carries the measured numbers and resolves its open question: every intent still counts against the cap, priority decides which survive it.
 

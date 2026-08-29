@@ -158,7 +158,6 @@ interface Intent {
 interface Withheld {
   name: string;
   kind: AutoIntentKind;
-  reason: "capped" | "gone";
 }
 
 type Body = () => Promise<Args | AutoFailure>;
@@ -200,7 +199,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const intents = new Map<string, Intent>();
   /** Button intents by the element they were derived from, so a renamed control keeps its tool. */
   const buttonIntents = new Map<Element, Intent>();
-  const withheld = new Map<string, Withheld>();
+  /** Candidates the cap held back; rebuilt by every scan. */
+  const withheldCapped = new Map<string, Withheld>();
+  /** Tools released because their control left the page, oldest first. */
+  const withheldGone = new Map<string, Withheld>();
   let buttonKeys = 0;
   let cappedWarned = false;
   let stopped = false;
@@ -689,8 +691,24 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return properties;
   };
 
+  /**
+   * Records a candidate the guard is holding back. A name is held under one
+   * reason at a time, the fresher one winning: a control that comes back only
+   * to meet the cap is capped, not gone. Each record set is bounded by
+   * `maxTools` as well, oldest first, because a page that mounts and drops
+   * named controls forever would otherwise grow `tools()` and the status panel
+   * without end.
+   */
   const withhold = (name: string, kind: AutoIntentKind, reason: "capped" | "gone"): void => {
-    withheld.set(name, { name, kind, reason });
+    const held = reason === "capped" ? withheldCapped : withheldGone;
+    const other = reason === "capped" ? withheldGone : withheldCapped;
+    other.delete(name);
+    held.set(name, { name, kind });
+    while (held.size > maxTools) {
+      const oldest = held.keys().next();
+      if (oldest.done) break;
+      held.delete(oldest.value);
+    }
   };
 
   const addIntent = (
@@ -737,7 +755,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       absent: 0,
     };
     intents.set(key, intent);
-    withheld.delete(intent.name);
+    withheldCapped.delete(intent.name);
+    withheldGone.delete(intent.name);
     return intent;
   };
 
@@ -1135,7 +1154,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
   const learn = (): void => {
     if (stopped) return;
-    for (const [name, entry] of withheld) if (entry.reason === "capped") withheld.delete(name);
+    withheldCapped.clear();
     learnCore();
     ensureFields();
     learnCaps();
@@ -1213,13 +1232,14 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         status: intent.handle ? intent.handle.status : ("released" as ToolStatus),
         reason: intent.reason,
       }));
-      const held: AutoToolInfo[] = [...withheld.values()].map((entry) => ({
-        name: entry.name,
-        kind: entry.kind,
-        status: "released" as ToolStatus,
-        reason: entry.reason,
-      }));
-      return [...live, ...held];
+      const held = (entries: Map<string, Withheld>, reason: "capped" | "gone"): AutoToolInfo[] =>
+        [...entries.values()].map((entry) => ({
+          name: entry.name,
+          kind: entry.kind,
+          status: "released" as ToolStatus,
+          reason,
+        }));
+      return [...live, ...held(withheldCapped, "capped"), ...held(withheldGone, "gone")];
     },
     rescan() {
       if (!stopped) refresh();

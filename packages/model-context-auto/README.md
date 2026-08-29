@@ -98,7 +98,10 @@ to hand the deriver a new tool on every scan. Four rules bound the set:
 - A button tool whose element is gone, and whose name no page-level button
   carries, is released with `reason: "gone"` after two consecutive scans — two,
   so that a re-render replacing the element in one commit costs nothing. The same
-  button coming back registers the same descriptor again.
+  button coming back registers the same descriptor again. `tools()` reports the
+  newest `maxTools` of these released records and no more, so a page whose
+  controls come and went forever (a toast per row, an "Undo delete of …" per
+  deletion) grows neither the tool set nor the report.
 
 ## Authored tools replace derived ones by name
 

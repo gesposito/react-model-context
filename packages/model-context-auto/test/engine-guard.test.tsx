@@ -150,6 +150,68 @@ describe("Bounded growth", () => {
       warn.mockRestore();
     }
   });
+
+  it("bounds the records it keeps for controls that came and went", async () => {
+    const h = await setup();
+    const controller = start(h, { maxTools: 3 });
+    await h.fake.settle();
+
+    // A toast per name: each one registers a tool, then leaves the page for
+    // good. Nothing shares a slug, so the digit fold never merges two of them.
+    const names = ["ada", "bo", "cy", "dee", "eve", "fay", "gil", "hal", "ivy", "jo", "kit", "lou"];
+    for (const name of names) {
+      await h.render(<Buttons labels={[`Undo delete of ${name}`]} />);
+      controller.rescan();
+      await h.render(<Buttons labels={[]} />);
+      controller.rescan();
+      controller.rescan();
+    }
+    await h.fake.settle();
+
+    expect(h.names()).toEqual([]);
+    // The reported set is bounded by maxTools too, and holds the newest releases.
+    expect(controller.tools()).toEqual([
+      { name: "undo_delete_of_jo", kind: "button", status: "released", reason: "gone" },
+      { name: "undo_delete_of_kit", kind: "button", status: "released", reason: "gone" },
+      { name: "undo_delete_of_lou", kind: "button", status: "released", reason: "gone" },
+    ]);
+  });
+
+  it("reports a control that came back into a full cap once, as capped", async () => {
+    const h = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await h.render(<Buttons labels={["Undo"]} />);
+      const controller = start(h, { maxTools: 1 });
+      await h.fake.settle();
+      expect(h.names()).toEqual(["undo"]);
+
+      // "Undo" leaves and "Redo" takes the one slot the cap allows.
+      await h.render(<Buttons labels={["Redo"]} />);
+      controller.rescan();
+      controller.rescan();
+      controller.rescan();
+      await h.fake.settle();
+      expect(h.names()).toEqual(["redo"]);
+      expect(controller.tools()).toEqual([
+        { name: "redo", kind: "button", status: "registered", reason: null },
+        { name: "undo", kind: "button", status: "released", reason: "gone" },
+      ]);
+
+      // "Undo" comes back with nothing free: one record for it, the fresher one.
+      await h.render(<Buttons labels={["Redo", "Undo"]} />);
+      controller.rescan();
+      await h.fake.settle();
+
+      expect(h.names()).toEqual(["redo"]);
+      expect(controller.tools()).toEqual([
+        { name: "redo", kind: "button", status: "registered", reason: null },
+        { name: "undo", kind: "button", status: "released", reason: "capped" },
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe("Tools of controls that are gone are released", () => {

@@ -37,6 +37,6 @@ export default defineConfig({
   splitting: true,
   treeshake: false,
   target: "es2022",
-  external: ["react", "react-dom", "react/jsx-runtime", "model-context"],
+  external: ["react", "react-dom", "react/jsx-runtime", "model-context", "model-context/testing"],
   plugins: [useClientDirective],
 });

@@ -1,6 +1,6 @@
-// The tool-set panel: the live count and the client line, the change budget
-// and the tools grouped with their badges and states, as a drop-in for any
-// React tree. <AgentPanel> portals into
+// The tool-set panel: the live count and the client line, the change budget,
+// the tools grouped with their badges and states and a console that runs
+// them, as a drop-in for any React tree. <AgentPanel> portals into
 // the open shadow root of a <rmc-agent-panel> host appended to document.body,
 // so React context reaches it (the nearest <ModelContextProvider>'s registry
 // or the module default) while the page's CSS does not and the panel's stays
@@ -21,15 +21,22 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import type { AgentActivityEntry, AgentPresence, ConfirmationRequest, Registry, ToolStatus } from "model-context";
+import type {
+  AgentActivityEntry,
+  AgentPresence,
+  ConfirmationRequest,
+  RegisteredToolLike,
+  Registry,
+  ToolStatus,
+} from "model-context";
 import { AgentContext, useRegistryActivity, useRegistryPresence } from "../agent/provider";
 import { useRegistry } from "../context";
 import { summarizeCauses, useChangeBudget } from "./budget";
-import { duration, relative, splitToolName } from "./format";
+import { duration, ellipsis, relative, splitToolName } from "./format";
 import { formatHotkey, hasCommandModifier, isApplePlatform, isTypingTarget, matchesHotkey, parseHotkey } from "./hotkey";
 import { HOST_TAG, hostStyle, STYLE } from "./styles";
-import { matchesMedia, NARROW_QUERY, useNarrow, useNow } from "./use-media";
-import { describeClient, useClientKind, useToolsView, type ToolsView, type ToolView } from "./view";
+import { matchesMedia, NARROW_QUERY, useNarrow, useNow, useTall } from "./use-media";
+import { describeClient, executeRegisteredTool, useClientKind, useToolsView, type ToolsView, type ToolView } from "./view";
 
 export type PanelBadge = "read-only" | "asks-you" | "destructive" | "form";
 
@@ -86,6 +93,9 @@ export interface AgentPanelProps {
   catalog?: PanelCatalog;
   /** Milliseconds the sheet stays visible after the live count changes below 1200px; 0 disables the peek. Default 2500. */
   peekOnChange?: number;
+  showConsole?: boolean;
+  /** A readable line for a console result (`2 items added`), consulted before the generic JSON summary; undefined falls back. */
+  describeResult?: (tool: string, result: unknown) => string | undefined;
 }
 
 const DEFAULT_TITLE = "What the agent can see";
@@ -127,6 +137,8 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
     title = DEFAULT_TITLE,
     catalog,
     peekOnChange = DEFAULT_PEEK_MS,
+    showConsole = true,
+    describeResult,
   } = props;
   const registry = useRegistry();
   const view = useToolsView(registry);
@@ -321,6 +333,7 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
               onCollapse={() => setOpen(false)}
             />
             <ToolList view={view} index={index} presence={presence} activity={activity} />
+            {showConsole ? <Console registry={registry} view={view} index={index} describeResult={describeResult} /> : null}
           </section>
         </div>
       </div>
@@ -739,6 +752,198 @@ function ToolList({
           </svg>
         </button>
       ) : null}
+    </div>
+  );
+}
+
+// ---- console -------------------------------------------------------------------
+
+interface ConsoleResult {
+  ok: boolean;
+  text: string;
+}
+
+/**
+ * Arguments for a tool the catalog does not name: each required property of
+ * its browser descriptor's schema as an empty string. Chrome lists the schema
+ * as a JSON string, the ChatGPT shim as an object.
+ */
+function requiredArgs(raw: RegisteredToolLike | null): Record<string, string> {
+  const schema: unknown = raw?.inputSchema;
+  let parsed: unknown = schema;
+  if (typeof schema === "string") {
+    try {
+      parsed = JSON.parse(schema);
+    } catch {
+      return {};
+    }
+  }
+  const required = (parsed as { required?: unknown } | null)?.required;
+  if (!Array.isArray(required)) return {};
+  return Object.fromEntries(required.filter((key): key is string => typeof key === "string").map((key) => [key, ""]));
+}
+
+const sampleArgs = (tool: ToolView, index: CatalogIndex): string =>
+  JSON.stringify(index.entries.get(tool.name)?.sample ?? requiredArgs(tool.raw), null, 1).replace(/\n\s*/g, " ");
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** `→ ok · {"removed":3} · 12 ms` (or `described` in place of the JSON), or the failure's code and reason. */
+const summarize = (result: unknown, ms: number, described?: string): ConsoleResult => {
+  if (isRecord(result) && result.ok === false) {
+    const error = isRecord(result.error) ? result.error : {};
+    const reason = typeof error.reason === "string" ? ` · ${error.reason}` : "";
+    return { ok: false, text: `→ ${String(error.code ?? "error")}${reason} · ${duration(ms)}` };
+  }
+  let what = described ?? "";
+  if (!what && isRecord(result)) {
+    const { ok: _ok, ...rest } = result;
+    if (Object.keys(rest).length > 0) what = ellipsis(JSON.stringify(rest), 60);
+  } else if (!what && result !== undefined && result !== null) {
+    what = ellipsis(JSON.stringify(result), 60);
+  }
+  return { ok: true, text: `→ ok${what ? ` · ${what}` : ""} · ${duration(ms)}` };
+};
+
+function Console({
+  registry,
+  view,
+  index,
+  describeResult,
+}: {
+  registry: Registry;
+  view: ToolsView;
+  index: CatalogIndex;
+  describeResult: AgentPanelProps["describeResult"];
+}) {
+  const client = useClientKind(registry);
+  const tall = useTall();
+  // The page's own tools that are live and enabled; a sticky tool that is off would only answer SCOPE_INACTIVE.
+  const live = useMemo(() => view.tools.filter((tool) => tool.live && tool.enabled && tool.source !== "browser"), [view.tools]);
+  // Open by choice, else on a tall viewport (the tool list still fits) or when the polyfill offer is all there is.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const noClient = client === "none";
+  const open = choice ?? (tall || noClient);
+  const [selected, setSelected] = useState("");
+  // The typed arguments, kept per tool; a tool without an edit shows its catalog sample, or its required fields.
+  const [edited, setEdited] = useState<{ tool: string; text: string } | null>(null);
+  const [result, setResult] = useState<ConsoleResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [installing, setInstalling] = useState(false);
+
+  const current = live.find((tool) => tool.name === selected) ?? live[0] ?? null;
+  const args = edited && current && edited.tool === current.name ? edited.text : current ? sampleArgs(current, index) : "";
+  const setArgs = (text: string) => {
+    if (current) setEdited({ tool: current.name, text });
+  };
+
+  const run = async () => {
+    const context = registry.getModelContext();
+    if (!current?.raw || !context) return;
+    let parsed: Record<string, unknown>;
+    try {
+      const value: unknown = args.trim() === "" ? {} : JSON.parse(args);
+      if (!isRecord(value)) throw new Error("not an object");
+      parsed = value;
+    } catch {
+      setResult({ ok: false, text: "→ args must be a JSON object" });
+      return;
+    }
+    setBusy(true);
+    const started = performance.now();
+    try {
+      const value = await executeRegisteredTool(context, current.raw, parsed);
+      setResult(summarize(value, performance.now() - started, describeResult?.(current.name, value)));
+    } catch (error) {
+      const name = error instanceof Error ? error.name : "Error";
+      const message = error instanceof Error ? error.message : String(error);
+      setResult({ ok: false, text: `→ ${name} · ${message}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const installPolyfill = async () => {
+    setInstalling(true);
+    try {
+      const { createFakeModelContext } = await import("model-context/testing");
+      createFakeModelContext({ preset: "chrome152" }).install();
+      registry.support.check();
+    } finally {
+      setInstalling(false);
+    }
+  };
+
+  return (
+    <div className={`rmc-section rmc-console ${open ? "rmc-console-open" : ""}`}>
+      <button
+        type="button"
+        className="rmc-console-head"
+        onClick={() => setChoice(!open)}
+        aria-expanded={open}
+        aria-controls="rmc-console-form"
+      >
+        <span className="rmc-console-title-wrap">
+          <span className="rmc-console-title">Run a tool yourself</span>
+          <span className="rmc-sub">Same path the agent uses, no agent needed.</span>
+        </span>
+        <span className="rmc-console-chevron">
+          <Chevron d={open ? "M6 9l6 6 6-6" : "M18 15l-6-6-6 6"} />
+        </span>
+      </button>
+      <div className="rmc-console-form" id="rmc-console-form" hidden={!open}>
+        {noClient ? (
+          <>
+            <div className="rmc-sub">
+              No WebMCP client on this page yet. Chrome 152+ with the flag, the ChatGPT desktop browser, or the library’s
+              testing fake as a stand-in:
+            </div>
+            <button type="button" className="rmc-btn rmc-btn-ghost" onClick={installPolyfill} disabled={installing}>
+              Use the in-page polyfill
+            </button>
+          </>
+        ) : (
+          <>
+            <select
+              className="rmc-console-select"
+              aria-label="Tool to run"
+              value={current?.name ?? ""}
+              onChange={(event) => {
+                setSelected(event.target.value);
+                setResult(null);
+              }}
+            >
+              {live.map((tool) => (
+                <option key={tool.name} value={tool.name}>
+                  {tool.name}
+                </option>
+              ))}
+            </select>
+            <textarea
+              className="rmc-console-args"
+              aria-label="Arguments (JSON)"
+              value={args}
+              onChange={(event) => setArgs(event.target.value)}
+              spellCheck={false}
+            />
+            <div className="rmc-console-actions">
+              <button type="button" className="rmc-btn rmc-btn-primary" onClick={run} disabled={busy || !current}>
+                Run
+              </button>
+              {result ? (
+                <span
+                  className={`rmc-console-result ${result.ok ? "" : "rmc-console-result-err"}`}
+                  title={result.text}
+                  aria-live="polite"
+                >
+                  {result.text}
+                </span>
+              ) : null}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

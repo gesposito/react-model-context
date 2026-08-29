@@ -1,6 +1,5 @@
 // Public surface of the framework-free core. The testing fake lives behind the
 // `model-context/testing` subpath so it stays out of an application bundle.
-export const VERSION = "0.0.0";
 
 export { TOOL_NAME_PATTERN } from "./types";
 export type {

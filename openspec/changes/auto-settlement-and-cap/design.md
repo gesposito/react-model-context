@@ -31,7 +31,7 @@ Measured on Chrome for Testing 153 (`--enable-features=WebMCP`, synthetic pages,
 
 - [A subtree ignored between scans is not honoured until the next scan] → already true today for the DOM part; the observer's `data-webmcp` attribute filter triggers that scan in the same task, so the window is one `setTimeout(0)`.
 - [A button flickers out when a list mounts late] → intended and reported as `capped`; the list, entry and row tools are the reason derived mode exists.
-- [Order of buttons changes which ones survive] → document order is the stable, explainable rule; the previous behaviour was discovery order, which was the same for buttons.
+- [Order of buttons changes which ones survive] → document order is the stable, explainable rule, and it matches the previous discovery order for buttons until the cap binds. Under a full cap the two differ, and the difference is churn an incumbent used to be spared: measured with `maxTools: 2` holding `bravo` and `charlie`, prepending a button releases `charlie` as capped and acquires `alpha` — one tool-set change on the change-budget client — and removing that button again costs a second, where discovery order kept the incumbents, capped the newcomer and spent nothing. A page that prepends a page-level control per render pays that on every scan.
 
 ## Deviation
 

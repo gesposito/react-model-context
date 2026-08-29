@@ -150,6 +150,8 @@ interface Intent {
   reason: AutoToolReason;
   /** Whether the last scan gave the intent one of the `maxTools` slots. */
   admitted: boolean;
+  /** Whether `tools()` lists it: everything holding a slot, and the candidates nearest the cut. */
+  reported: boolean;
   /** Whether the target sat in a `data-webmcp="ignore"` subtree at the last scan; only a scan sets it. */
   ignored: boolean;
   /** Whether the target left the page: the intent keeps its descriptor, gives its slot back and reports `gone`. */
@@ -789,6 +791,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       handle: null,
       reason,
       admitted: false,
+      reported: true,
       ignored: false,
       missing: false,
       label,
@@ -1241,6 +1244,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     if (collected.length <= maxTools) {
       for (const intent of collected) {
         intent.admitted = !intent.missing;
+        intent.reported = true;
         if (intent.admitted) admitted.push(intent);
       }
       return;
@@ -1259,16 +1263,27 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       return discovered.get(first)! - discovered.get(second)!;
     });
     let slots = maxTools;
+    // The capped candidates `tools()` lists are the ones nearest the cut, and
+    // `maxTools` of them at most: a page of hundreds of buttons is hundreds of
+    // candidates, and a line each in the report and in the status panel is a
+    // list nobody reads.
+    let reports = maxTools;
     for (const intent of ranked) {
       if (intent.missing) {
         intent.admitted = false;
+        intent.reported = true;
         continue;
       }
       intent.admitted = slots > 0;
+      intent.reported = true;
       if (intent.admitted) {
         slots -= 1;
         admitted.push(intent);
-      } else if (!cappedWarned) {
+        continue;
+      }
+      intent.reported = reports > 0;
+      if (intent.reported) reports -= 1;
+      if (!cappedWarned) {
         cappedWarned = true;
         console.warn(
           `[model-context-auto] ${maxTools} derived tools is the cap (maxTools); further controls are reported as capped in tools() and not registered`,
@@ -1375,12 +1390,16 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
     },
     tools() {
-      const live: AutoToolInfo[] = [...intents.values()].map((intent) => ({
-        name: intent.name,
-        kind: intent.kind,
-        status: intent.handle ? intent.handle.status : ("released" as ToolStatus),
-        reason: intent.reason,
-      }));
+      const live: AutoToolInfo[] = [];
+      for (const intent of intents.values()) {
+        if (!intent.reported) continue;
+        live.push({
+          name: intent.name,
+          kind: intent.kind,
+          status: intent.handle ? intent.handle.status : ("released" as ToolStatus),
+          reason: intent.reason,
+        });
+      }
       const gone: AutoToolInfo[] = [...withheldGone.values()].map((entry) => ({
         name: entry.name,
         kind: entry.kind,

@@ -97,10 +97,11 @@ to hand the deriver a new tool on every scan. Four rules bound the set:
   `set_filter`, the per-row tools, then page-level buttons in document order — so
   a page of hundreds of buttons still gets the tools that make derived mode worth
   having. Candidates that find no slot are reported by `tools()` as
-  `{ status: "released", reason: "capped" }` and one warning is written to the
-  console. A button holding a slot yields it when a list, an entry field or a
-  per-row tool appears in a later scan, and is acquired again with the same
-  descriptor once a slot frees.
+  `{ status: "released", reason: "capped" }` — the `maxTools` nearest the cut, so
+  a page of hundreds of buttons does not put a line each in the report and in the
+  status panel — and one warning is written to the console. A button holding a
+  slot yields it when a list, an entry field or a per-row tool appears in a later
+  scan, and is acquired again with the same descriptor once a slot frees.
 - A button tool whose element is gone, and whose name no page-level button
   carries, is released with `reason: "gone"` after two consecutive scans — two,
   so that a re-render replacing the element in one commit costs nothing. The same

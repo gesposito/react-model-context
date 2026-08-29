@@ -26,7 +26,7 @@ On a registry notification the engine SHALL re-examine only the claims on the na
 ## MODIFIED Requirements
 
 ### Requirement: Bounded growth
-A scan SHALL NOT register a button tool whose slug differs from an existing derived button tool's slug only in digits; the number of tools the engine holds SHALL never exceed `maxTools` (default 64), and reaching it SHALL warn once on the console and report further candidates in `tools()` with `status: "released", reason: "capped"`. Slots under the cap SHALL be admitted in a fixed priority regardless of discovery order: the list tool, the entry tool, `set_filter`, the per-row tools (`set_*`, `edit_*`, `delete_*`), then page-level buttons in document order; a page-level button holding a slot SHALL yield it (`reason: "capped"`) when a higher-priority intent appears in a later scan, and SHALL be acquired again with the same descriptor when a slot frees.
+A scan SHALL NOT register a button tool whose slug differs from an existing derived button tool's slug only in digits; the number of tools the engine holds SHALL never exceed `maxTools` (default 64), and reaching it SHALL warn once on the console and report further candidates in `tools()` with `status: "released", reason: "capped"` — the `maxTools` of them nearest the cut and no more, so the report does not grow with the page. Slots under the cap SHALL be admitted in a fixed priority regardless of discovery order: the list tool, the entry tool, `set_filter`, the per-row tools (`set_*`, `edit_*`, `delete_*`), then page-level buttons in document order; a page-level button holding a slot SHALL yield it (`reason: "capped"`) when a higher-priority intent appears in a later scan, and SHALL be acquired again with the same descriptor when a slot frees.
 
 #### Scenario: Digits-only variant is not a new tool
 - **GIVEN** a derived `page_1_of_5` tool
@@ -37,6 +37,11 @@ A scan SHALL NOT register a button tool whose slug differs from an existing deri
 - **GIVEN** `maxTools: 3`
 - **WHEN** five distinct buttons render
 - **THEN** three tools register, one console warning is emitted and `tools()` lists two entries as capped
+
+#### Scenario: The report stays bounded
+- **GIVEN** `maxTools: 3`
+- **WHEN** twelve distinct buttons render
+- **THEN** three tools register and `tools()` lists three capped entries, the three next in document order
 
 #### Scenario: Structure outranks buttons
 - **GIVEN** `maxTools: 8` and a page with a two-row todo list, an entry field, three filter links and ten distinct page-level buttons

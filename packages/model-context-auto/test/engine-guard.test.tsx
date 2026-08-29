@@ -197,6 +197,30 @@ describe("Bounded growth", () => {
     }
   });
 
+  it("reports the capped candidates nearest the cut and no more of them", async () => {
+    const h = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // Twelve buttons against three slots: nine of them find no slot, and the
+      // report a status panel renders stays bounded by the cap.
+      await h.render(<Buttons labels={["One", "Two", "Three", "Four", ...NINE]} />);
+      const controller = start(h, { maxTools: 3 });
+      await h.fake.settle();
+
+      expect(h.names()).toEqual(["one", "three", "two"]);
+      expect(controller.tools()).toEqual([
+        { name: "one", kind: "button", status: "registered", reason: null },
+        { name: "two", kind: "button", status: "registered", reason: null },
+        { name: "three", kind: "button", status: "registered", reason: null },
+        { name: "four", kind: "button", status: "released", reason: "capped" },
+        { name: "alpha", kind: "button", status: "released", reason: "capped" },
+        { name: "bravo", kind: "button", status: "released", reason: "capped" },
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("gives the structural tools their slots before the page-level buttons", async () => {
     const h = await setup();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

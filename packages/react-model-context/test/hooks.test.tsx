@@ -2,10 +2,11 @@
 // costs, re-render stability, closure freshness, scope switches, Activity,
 // Suspense, useId-derived names and server rendering / hydration.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { StrictMode, useState, type ReactNode } from "react";
+import { Activity, StrictMode, Suspense, useState, type ReactNode } from "react";
 import { createRegistry, defineSchema, type Registry, type ToolFailure } from "model-context";
 import { createFakeModelContext, FAKE_PRESETS, type FakeModelContext, type FakePreset } from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Tool, ToolScope } from "../src/components";
 import { ModelContextProvider } from "../src/context";
 import { useWebMCPTool, type ToolExecuteContext, type WebMCPToolDefinition, type WebMCPToolOptions } from "../src/hooks";
 
@@ -27,6 +28,8 @@ const SCHEMA = defineSchema<{ value?: string }>({
 
 /** Chrome <= 152 rejects a page-side caller whose tool unregisters before the result is committed. */
 const CANCELS_PENDING: FakePreset[] = ["chrome150", "chrome152"];
+
+const EXPOSED_TO = ["https://placeholder.example"];
 
 interface EchoProps extends WebMCPToolOptions {
   name: string;
@@ -307,6 +310,163 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
         },
         decision: { confirmed: false, reason: "awaiting_user_confirmation" },
       });
+    });
+  });
+  describe("Tool scopes", () => {
+    it("registers the name joined from every enclosing scope", async () => {
+      mount(
+        <ToolScope prefix="board">
+          <ToolScope prefix="notes">
+            <Tool name="add" description="placeholder" execute={() => "ok"} />
+          </ToolScope>
+        </ToolScope>,
+        { strict: true },
+      );
+      await settle();
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["board.notes.add"]);
+      await expect(execute("board.notes.add")).resolves.toBe("ok");
+    });
+
+    it("releases a disabled scope on Chrome and answers SCOPE_INACTIVE on the sticky ChatGPT shim", async () => {
+      const sticky = preset === "chatgpt";
+      const Tree = ({ enabled }: { enabled: boolean }) => (
+        <ToolScope prefix="board" enabled={enabled}>
+          <Echo name="move" value="moved" />
+        </ToolScope>
+      );
+      const view = mount(<Tree enabled />, { strict: true });
+      await settle();
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["board.move"]);
+      expect(screen.getByTestId("status-move").dataset.name).toBe("board.move");
+
+      rerender(view, <Tree enabled={false} />, { strict: true });
+      await settle();
+      expect(screen.getByTestId("status-move").textContent).toBe(sticky ? "registered" : "disabled");
+      if (sticky) {
+        expect(counts()).toEqual({ register: 1, abort: 0 });
+        const result = (await execute("board.move")) as ToolFailure;
+        expect(result.ok).toBe(false);
+        expect(result.error.code).toBe("SCOPE_INACTIVE");
+      } else {
+        expect(counts()).toEqual({ register: 1, abort: 1 });
+        expect(fake.tools()).toEqual([]);
+      }
+
+      rerender(view, <Tree enabled />, { strict: true });
+      await settle();
+      expect(counts()).toEqual(sticky ? { register: 1, abort: 0 } : { register: 2, abort: 1 });
+      await expect(execute("board.move")).resolves.toEqual({ value: "moved", args: {} });
+    });
+
+    it("keeps a tool registered under an explicitly sticky disabled scope", async () => {
+      const Tree = ({ enabled }: { enabled: boolean }) => (
+        <ToolScope sticky enabled={enabled}>
+          <Echo name="placeholder_sticky" value="moved" />
+        </ToolScope>
+      );
+      const view = mount(<Tree enabled />);
+      await settle();
+      rerender(view, <Tree enabled={false} />);
+      await settle();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+      expect(screen.getByTestId("status-placeholder_sticky").textContent).toBe("registered");
+      const result = (await execute("placeholder_sticky")) as ToolFailure;
+      expect(result.error.code).toBe("SCOPE_INACTIVE");
+    });
+
+    it("passes exposedTo down as the default of the tools below", async () => {
+      mount(
+        <ToolScope exposedTo={EXPOSED_TO}>
+          <Echo name="placeholder_exposed" />
+        </ToolScope>,
+      );
+      await settle();
+      expect(fake.calls.register[0]!.options?.exposedTo).toEqual(EXPOSED_TO);
+    });
+  });
+
+  describe("Hidden and suspended trees", () => {
+    it("releases a tool hidden by Activity and registers it again when shown", async () => {
+      const Tree = ({ mode }: { mode: "visible" | "hidden" }) => (
+        <Activity mode={mode}>
+          <Echo name="placeholder_activity" />
+        </Activity>
+      );
+      const view = mount(<Tree mode="visible" />, { strict: true });
+      await settle();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+
+      rerender(view, <Tree mode="hidden" />, { strict: true });
+      await settle();
+      expect(counts()).toEqual({ register: 1, abort: 1 });
+      expect(fake.tools()).toEqual([]);
+
+      rerender(view, <Tree mode="visible" />, { strict: true });
+      await settle();
+      expect(counts()).toEqual({ register: 2, abort: 1 });
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_activity"]);
+    });
+
+    it("keeps the registration when a Suspense boundary re-suspends", async () => {
+      const gate = deferred();
+      let settled = false;
+      function MaybeSuspend({ suspend }: { suspend: boolean }) {
+        if (suspend && !settled) throw gate.promise;
+        return <span>content</span>;
+      }
+      function Tree() {
+        const [suspend, setSuspend] = useState(false);
+        return (
+          <>
+            <button type="button" onClick={() => setSuspend(true)}>
+              suspend
+            </button>
+            <Suspense fallback={<span>fallback</span>}>
+              <Echo name="placeholder_suspense" />
+              <MaybeSuspend suspend={suspend} />
+            </Suspense>
+          </>
+        );
+      }
+      const view = mount(<Tree />, { strict: true });
+      await settle();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+
+      await act(async () => {
+        fireEvent.click(screen.getByText("suspend"));
+      });
+      await settle();
+      expect(screen.getByText("fallback")).toBeTruthy();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+
+      await act(async () => {
+        settled = true;
+        gate.resolve();
+        await gate.promise;
+      });
+      await settle();
+      expect(screen.getByText("content")).toBeTruthy();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+
+      view.unmount();
+      await settle();
+      expect(counts()).toEqual({ register: 1, abort: 1 });
+    });
+  });
+
+  describe("Tool component", () => {
+    it("registers the tool given as props and renders nothing", async () => {
+      const view = mount(
+        <div data-testid="host">
+          <Tool name="ping" description="Pings" execute={() => "pong"} />
+        </div>,
+      );
+      await settle();
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["ping"]);
+      expect(screen.getByTestId("host").innerHTML).toBe("");
+      await expect(execute("ping")).resolves.toBe("pong");
+      view.unmount();
+      await settle();
     });
   });
 });

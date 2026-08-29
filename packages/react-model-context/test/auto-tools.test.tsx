@@ -3,9 +3,22 @@
 // fixture and the harness are the engine package's, so both sides of the
 // subpath are exercised against the same TodoMVC.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
-import { App, FULL, setup, teardown } from "../../model-context-auto/test/support/todomvc";
+import { App, CORE, FULL, setup, sleep, teardown } from "../../model-context-auto/test/support/todomvc";
 import { AutoTools, SCOPE_ATTRIBUTE, startAutoTools } from "../src/auto/index";
+import { ModelContextProvider, getDefaultRegistry, useWebMCPTool } from "../src/index";
+
+/** An application tool claiming a name the deriver produces for the fixture. */
+function AuthoredAdd() {
+  useWebMCPTool({
+    name: "add_todo",
+    description: "placeholder authored add tool",
+    inputSchema: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false },
+    execute: () => ({ ok: true, authored: true }),
+  });
+  return null;
+}
 
 beforeEach(() => {
   location.hash = "";
@@ -166,5 +179,138 @@ describe("Props follow the engine", () => {
     await h.fake.settle();
     expect(second).toEqual(["set:set_todo_completed", "edit:edit_todo", "delete:delete_todo"]);
     expect(first).toHaveLength(4);
+  });
+});
+
+describe("Registry resolution and overrides", () => {
+  it("registers through the provider's registry and hands a name to a hook of the same name", async () => {
+    const h = await setup();
+    await h.render(
+      <ModelContextProvider registry={h.registry}>
+        <AutoTools>
+          <App>
+            <AuthoredAdd />
+          </App>
+        </AutoTools>
+      </ModelContextProvider>,
+    );
+    await h.fake.settle();
+
+    expect(h.names()).toEqual(CORE);
+    expect(h.fake.tools().filter((tool) => tool.name === "add_todo")).toHaveLength(1);
+    expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toBe("placeholder authored add tool");
+    expect(h.registry.claims("add_todo")).toEqual([{ owner: "", source: "app", status: "registered" }]);
+    expect(h.fake.calls.register.filter((call) => call.name === "add_todo")).toHaveLength(1);
+    await expect(h.call("add_todo", { text: "x" })).resolves.toEqual({ ok: true, authored: true });
+    expect(h.titles()).toEqual([]);
+
+    await h.render(
+      <ModelContextProvider registry={h.registry}>
+        <AutoTools>
+          <App />
+        </AutoTools>
+      </ModelContextProvider>,
+    );
+    await h.fake.settle();
+    expect(h.names()).toEqual(CORE);
+    expect(h.registry.claims("add_todo")).toEqual([{ owner: "AutoTools", source: "auto", status: "registered" }]);
+    expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toContain("New Todo Input");
+    await expect(h.call("add_todo", { text: "Derived" })).resolves.toMatchObject({ ok: true });
+    expect(h.titles().map((todo) => todo.title)).toEqual(["Derived"]);
+  });
+
+  it("shares the module default registry with the hooks when there is no provider", async () => {
+    const h = await setup();
+    const uninstall = h.fake.install();
+    try {
+      await h.render(
+        <AutoTools>
+          <App>
+            <AuthoredAdd />
+          </App>
+        </AutoTools>,
+      );
+      await h.fake.settle();
+
+      expect(h.names()).toEqual(CORE);
+      expect(getDefaultRegistry().isClaimed("add_todo", "app")).toBe(true);
+      expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toBe("placeholder authored add tool");
+      await expect(h.call("add_todo", { text: "x" })).resolves.toEqual({ ok: true, authored: true });
+
+      await h.render(<App />);
+      await h.fake.settle();
+      expect(h.names()).toEqual([]);
+    } finally {
+      uninstall();
+    }
+  });
+
+  it("records a derived call in the registry's activity feed", async () => {
+    const h = await setup();
+    await h.render(
+      <ModelContextProvider registry={h.registry}>
+        <AutoTools>
+          <App />
+        </AutoTools>
+      </ModelContextProvider>,
+    );
+    await h.fake.settle();
+    expect(h.names()).toEqual(CORE);
+
+    const added = await h.call("add_todo", { text: "Buy milk" });
+    expect(added.ok).toBe(true);
+    await h.fake.settle();
+
+    const feed = h.registry.activity.getSnapshot();
+    expect(feed).toHaveLength(1);
+    expect(feed[0]).toMatchObject({ tool: "add_todo", args: '{"text":"Buy milk"}', status: "ok" });
+  });
+});
+
+describe("StrictMode costs one registration", () => {
+  it("ends with one registerTool per derived tool and no churn", async () => {
+    const h = await setup();
+    await h.render(
+      <StrictMode>
+        <App initial={[{ id: "a", title: "One", completed: false }]}>
+          <AutoTools registry={h.registry} root={h.container} />
+        </App>
+      </StrictMode>,
+    );
+    await h.fake.settle();
+
+    expect(h.names()).toEqual(FULL);
+    expect(h.fake.calls.register).toHaveLength(7);
+    expect(h.fake.calls.abort).toHaveLength(0);
+    const result = await h.call("set_todo_completed", { id: "a" });
+    expect(result.ok).toBe(true);
+    expect(h.titles()).toEqual([{ title: "One", completed: true }]);
+
+    await h.render(
+      <StrictMode>
+        <App initial={[]} />
+      </StrictMode>,
+    );
+    await h.fake.settle();
+    expect(h.names()).toEqual([]);
+  });
+
+  it("starts the engine only in an effect, so the deriver never runs during render", async () => {
+    const h = await setup();
+    let derivedDuringRender = 0;
+    function Probe() {
+      derivedDuringRender += h.fake.calls.register.length;
+      return null;
+    }
+    await h.render(
+      <AutoTools registry={h.registry} root={h.container}>
+        <App />
+        <Probe />
+      </AutoTools>,
+    );
+    await sleep(0);
+    expect(derivedDuringRender).toBe(0);
+    await h.fake.settle();
+    expect(h.names()).toEqual(CORE);
   });
 });

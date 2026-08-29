@@ -22,7 +22,7 @@ Estimate: 14 h
 ## 4. React wrapper
 
 - [x] 4.1 Port `<AutoTools>` (children unchanged, `subtree`, `root`, `prefix`, `discover`, `maxResultItems`, `onTool` read live, `registry` resolution) and verify test/auto-tools.test.tsx covers no-wrapper render, subtree precedence over root, prop restarts and the server render emitting children only
-- [ ] 4.2 Verify overrides and sharing in test/auto-tools.test.tsx: a `useWebMCPTool` of the same name wins and hands back on unmount, the default registry is shared without a provider, StrictMode counts one registration per tool, and a derived call lands in the registry's activity feed
+- [x] 4.2 Verify overrides and sharing in test/auto-tools.test.tsx: a `useWebMCPTool` of the same name wins and hands back on unmount, the default registry is shared without a provider, StrictMode counts one registration per tool, and a derived call lands in the registry's activity feed
 
 ## 5. HUD and standalone
 

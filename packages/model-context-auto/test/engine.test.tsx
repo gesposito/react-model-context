@@ -699,6 +699,21 @@ describe('Opt-out with data-webmcp="ignore"', () => {
     expect(h.fake.calls.register).toHaveLength(0);
   });
 
+  it("derives a control marked derive inside an ignored subtree", async () => {
+    const h = await setup();
+    await h.render(
+      <div data-webmcp="ignore">
+        <App initial={[{ id: "a", title: "One", completed: true }]} />
+      </div>,
+    );
+    h.container.querySelector("button.clear-completed")!.setAttribute("data-webmcp", "derive");
+    start(h);
+    await h.fake.settle();
+
+    // The nearest marker wins, so one button comes back out of the whole app.
+    expect(h.names()).toEqual(["clear_completed"]);
+  });
+
   it("fails with unavailable when the target opts out between the scan and the call", async () => {
     const h = await setup();
     await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);

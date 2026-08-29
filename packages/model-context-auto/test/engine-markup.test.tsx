@@ -120,6 +120,22 @@ function Fields({ fields }: { fields: Array<{ label: string; sensitive?: boolean
   );
 }
 
+/** A form the browser publishes as a tool of its own, and a page-level button beside it. */
+function SprintForm() {
+  return (
+    <div>
+      {/* `toolname` is the browser's declarative attribute, not part of the vocabulary. */}
+      <form {...{ toolname: "sprint.start" }} onSubmit={(event) => event.preventDefault()}>
+        <input aria-label="Sprint name" type="text" onKeyDown={() => {}} />
+        <button type="submit" onClick={() => {}}>
+          Start sprint
+        </button>
+      </form>
+      <button onClick={() => {}}>Show help</button>
+    </div>
+  );
+}
+
 /** Page-level buttons, each with the markup the test wants on it. */
 function Buttons({ labels }: { labels: Array<{ label: string; name?: string }> }) {
   return (
@@ -231,6 +247,26 @@ describe("Markup names and describes a derived tool", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe("Controls of a declarative tool form are left to the browser", () => {
+  it("derives neither the entry field nor the submit button of a form[toolname]", async () => {
+    const h = await setup();
+    await h.render(<SprintForm />);
+    start(h);
+    await h.fake.settle();
+
+    // The button outside the form is derived; nothing inside it is.
+    expect(h.names()).toEqual(["show_help"]);
+
+    // Opt-in mode does not let a marker inside the form back in either.
+    const marked = await setup();
+    await marked.render(<SprintForm />);
+    marked.container.querySelector("form")!.setAttribute("data-webmcp", "derive");
+    start(marked, { mode: "opt-in" });
+    await marked.fake.settle();
+    expect(marked.names()).toEqual([]);
   });
 });
 

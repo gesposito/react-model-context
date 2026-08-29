@@ -497,6 +497,21 @@ describe("hud prop", () => {
     expect(h.names()).toEqual(CORE);
   });
 
+  it("says in its header which mode the deriver runs in", async () => {
+    const h = await setup();
+    await h.render(
+      <AutoTools registry={h.registry} root={h.container} mode="opt-in" hud>
+        <App />
+      </AutoTools>,
+    );
+    await h.fake.settle();
+
+    expect(hudText()).toContain("opt-in");
+    // Opt-in with nothing marked: the panel is the only thing on the page saying so.
+    expect(h.names()).toEqual([]);
+    expect(hudText()).toContain("0 tools registered");
+  });
+
   it("warns once when the page refuses the panel and registers the tools all the same", async () => {
     let context: unknown;
     const h = await setup("chrome152", {

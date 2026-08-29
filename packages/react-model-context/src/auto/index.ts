@@ -124,9 +124,9 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
     // One host for the component's lifetime: the panel itself swaps the
     // unsupported message for the tool list when a model context arrives, so
     // the mount is attempted once and a page that refuses it is warned once.
-    const panel: HudController | null = mountHudFor(registry, tools, LOG_PREFIX);
+    const panel: HudController | null = mountHudFor(registry, tools, LOG_PREFIX, mode);
     return () => panel?.remove();
-  }, [registry, hud]);
+  }, [registry, hud, mode]);
 
   if (subtree) return createElement("div", { ref: scopeRef, style: SCOPE_STYLE, [SCOPE_ATTRIBUTE]: "" }, children);
   return children ?? null;

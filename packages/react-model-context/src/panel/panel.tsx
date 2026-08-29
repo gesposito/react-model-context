@@ -1,6 +1,6 @@
 // The tool-set panel: the live count and the client line, the change budget,
-// the tools grouped with their badges and states and a console that runs
-// them, as a drop-in for any React tree. <AgentPanel> portals into
+// the tools grouped with their badges and states, a console that runs them
+// and the agent's activity, as a drop-in for any React tree. <AgentPanel> portals into
 // the open shadow root of a <rmc-agent-panel> host appended to document.body,
 // so React context reaches it (the nearest <ModelContextProvider>'s registry
 // or the module default) while the page's CSS does not and the panel's stays
@@ -94,6 +94,8 @@ export interface AgentPanelProps {
   /** Milliseconds the sheet stays visible after the live count changes below 1200px; 0 disables the peek. Default 2500. */
   peekOnChange?: number;
   showConsole?: boolean;
+  /** The activity list and presence line, from the registry's feed: every hook or derived call. */
+  showActivity?: boolean;
   /** A readable line for a console result (`2 items added`), consulted before the generic JSON summary; undefined falls back. */
   describeResult?: (tool: string, result: unknown) => string | undefined;
 }
@@ -107,6 +109,8 @@ const NEW_MS = 30_000;
 const FRESH_MS = 60_000;
 /** How long the last budget segment stays highlighted. */
 const LAST_SEGMENT_MS = 4000;
+/** Calls listed in the activity section, newest first. */
+const RECENT_ACTIVITY = 8;
 
 interface Mount {
   host: HTMLElement;
@@ -138,6 +142,7 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
     catalog,
     peekOnChange = DEFAULT_PEEK_MS,
     showConsole = true,
+    showActivity = true,
     describeResult,
   } = props;
   const registry = useRegistry();
@@ -333,6 +338,7 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
               onCollapse={() => setOpen(false)}
             />
             <ToolList view={view} index={index} presence={presence} activity={activity} />
+            {showActivity ? <Activity activity={activity} presence={presence} /> : null}
             {showConsole ? <Console registry={registry} view={view} index={index} describeResult={describeResult} /> : null}
           </section>
         </div>
@@ -752,6 +758,50 @@ function ToolList({
           </svg>
         </button>
       ) : null}
+    </div>
+  );
+}
+
+// ---- activity ------------------------------------------------------------------
+
+function describeOutcome(entry: AgentActivityEntry, now: number): string {
+  if (entry.status === "running") {
+    if (entry.confirmation === "pending") return "asking you";
+    return now > 0 ? duration(now - entry.startedAt) : "running";
+  }
+  const took = entry.durationMs === null ? "" : ` · ${duration(entry.durationMs)}`;
+  if (entry.status === "ok") return `ok${entry.confirmation === "confirmed" ? " · confirmed" : ""}${took}`;
+  if (entry.code === "DECLINED") return `declined${took}`;
+  return `${entry.code ?? "error"}${took}`;
+}
+
+function Activity({ activity, presence }: { activity: readonly AgentActivityEntry[]; presence: AgentPresence }) {
+  const now = useNow(presence.status === "working" ? 100 : 1000, activity.length > 0);
+  const recent = activity.slice(-RECENT_ACTIVITY).reverse();
+  return (
+    <div className="rmc-section rmc-activity">
+      <div className="rmc-activity-head">
+        <span className="rmc-activity-title">Agent activity</span>
+        <span className="rmc-presence" data-status={presence.status}>
+          {presence.status === "working" ? `running ${presence.tool}` : "idle"}
+        </span>
+      </div>
+      {recent.length === 0 ? (
+        <div className="rmc-sub">No calls yet.</div>
+      ) : (
+        <ul className="rmc-activity-list">
+          {recent.map((entry) => (
+            <li key={entry.id} className="rmc-act" data-status={entry.status} title={entry.args}>
+              <i className="rmc-act-dot" aria-hidden="true" />
+              <span className="rmc-act-tool">
+                <em>{splitToolName(entry.tool).namespace}</em>
+                {splitToolName(entry.tool).method}
+              </span>
+              <span className="rmc-act-out rmc-num">{describeOutcome(entry, now)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

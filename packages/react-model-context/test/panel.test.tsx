@@ -28,6 +28,14 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 const SCHEMA = defineSchema<{ text?: string }>({
   type: "object",
   properties: { text: { type: "string" } },
@@ -521,6 +529,172 @@ describe("AgentPanel", () => {
     fireEvent.click(q(".rmc-btn-primary"));
     await waitFor(() => expect(q(".rmc-console-result").textContent).toMatch(/^→ ok · added hi · \d+ ms$/));
     expect(describeResult).toHaveBeenCalledWith("notes.add", { ok: true, added: "hi" });
+  });
+
+  it("lists the registry's calls in the activity section without an AgentProvider, and with one", async () => {
+    const gate = deferred<{ ok: true }>();
+    mount(
+      <>
+        <Tool name="notes.add" />
+        <Tool name="notes.slow" execute={() => gate.promise} />
+      </>,
+    );
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("2"));
+    expect(q(".rmc-presence").textContent).toBe("idle");
+    expect(q(".rmc-activity .rmc-sub").textContent).toBe("No calls yet.");
+    await act(async () => {
+      await fake.executeTool("notes.add", { text: "x" });
+      await fake.settle();
+    });
+    await waitFor(() => expect(qa(".rmc-act-tool")).toEqual(["notes.add"]));
+    expect(q(".rmc-act").getAttribute("data-status")).toBe("ok");
+    expect(q(".rmc-act-out").textContent).toMatch(/^ok · \d+ ms$/);
+
+    // The presence line follows a call in flight; the newest call is listed first.
+    let call!: Promise<unknown>;
+    await act(async () => {
+      call = fake.executeTool("notes.slow", {});
+      await fake.settle();
+    });
+    await waitFor(() => expect(q(".rmc-presence").textContent).toBe("running notes.slow"));
+    expect(q(".rmc-presence").getAttribute("data-status")).toBe("working");
+    expect(qa(".rmc-act-tool")).toEqual(["notes.slow", "notes.add"]);
+    expect(q(".rmc-act").getAttribute("data-status")).toBe("running");
+    await act(async () => {
+      gate.resolve({ ok: true });
+      await call;
+      await fake.settle();
+    });
+    await waitFor(() => expect(q(".rmc-presence").textContent).toBe("idle"));
+    expect(q(".rmc-act").getAttribute("data-status")).toBe("ok");
+
+    // A call the registry refused before execute is listed with its code.
+    await act(async () => {
+      await fake.executeTool("notes.add", { text: 1 });
+      await fake.settle();
+    });
+    await waitFor(() => expect(qa(".rmc-act-out")[0]).toMatch(/^INVALID_INPUT · \d+ ms$/));
+    expect(q(".rmc-act").getAttribute("data-status")).toBe("error");
+    cleanup();
+
+    // Each block registers under a new name: the previous registry's abort is a microtask away on the same fake.
+    render(
+      <AgentProvider modelContext={fake.modelContext} dev={false}>
+        <Tool name="notes.save" />
+        <AgentPanel />
+      </AgentProvider>,
+    );
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    expect(q(".rmc-presence").textContent).toBe("idle");
+    expect(q(".rmc-activity .rmc-sub").textContent).toBe("No calls yet.");
+    await act(async () => {
+      await fake.executeTool("notes.save", { text: "x" });
+      await fake.settle();
+    });
+    await waitFor(() => expect(qa(".rmc-act-tool")).toEqual(["notes.save"]));
+    expect(q(".rmc-act").getAttribute("data-status")).toBe("ok");
+    expect(q(".rmc-act-out").textContent).toMatch(/^ok · \d+ ms$/);
+    cleanup();
+
+    render(
+      <AgentProvider modelContext={fake.modelContext} dev={false}>
+        <Tool name="notes.list" />
+        <AgentPanel showActivity={false} />
+      </AgentProvider>,
+    );
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    expect(root().querySelector(".rmc-activity")).toBeNull();
+    cleanup();
+
+    mount(<Tool name="notes.count" />, { showActivity: false });
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    expect(root().querySelector(".rmc-activity")).toBeNull();
+  });
+
+  it("keeps the last eight calls, newest first", async () => {
+    mount(<Tool name="notes.add" />);
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    for (let i = 0; i < 10; i += 1) {
+      await act(async () => {
+        await fake.executeTool("notes.add", { text: `n${i}` });
+        await fake.settle();
+      });
+    }
+    await waitFor(() => expect(root().querySelectorAll(".rmc-act")).toHaveLength(8));
+    expect(qa(".rmc-act")[0]).toContain("notes.add");
+    expect([...root().querySelectorAll(".rmc-act")].map((el) => el.getAttribute("title"))).toEqual([
+      '{"text":"n9"}',
+      '{"text":"n8"}',
+      '{"text":"n7"}',
+      '{"text":"n6"}',
+      '{"text":"n5"}',
+      '{"text":"n4"}',
+      '{"text":"n3"}',
+      '{"text":"n2"}',
+    ]);
+  });
+
+  it("lists a call to a derived tool (source auto) acquired on the registry directly", async () => {
+    const registry = createRegistry({ modelContext: fake.modelContext, dev: false });
+    registry.acquire(
+      {
+        name: "add_todo",
+        description: "placeholder derived description",
+        inputSchema: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false },
+        execute: ({ text }: { text?: string }) => ({ ok: true, added: text }),
+      },
+      { source: "auto", owner: "AutoTools" },
+    );
+    render(
+      <ModelContextProvider registry={registry}>
+        <AgentPanel />
+      </ModelContextProvider>,
+    );
+    await waitFor(() => expect(toolNames()).toEqual(["add_todo"]));
+    await act(async () => {
+      await fake.executeTool("add_todo", { text: "milk" });
+      await fake.settle();
+    });
+    await waitFor(() => expect(qa(".rmc-act-tool")).toEqual(["add_todo"]));
+    expect(q(".rmc-act").getAttribute("title")).toBe('{"text":"milk"}');
+    expect(q(".rmc-act-out").textContent).toMatch(/^ok · \d+ ms$/);
+    registry.dispose();
+  });
+
+  it("shows a confirmation on an entry only under an AgentProvider", async () => {
+    mount(<Asking name="notes.clear" />);
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    await act(async () => {
+      await fake.executeTool("notes.clear", {});
+      await fake.settle();
+    });
+    await waitFor(() => expect(qa(".rmc-act-tool")).toEqual(["notes.clear"]));
+    // Without a provider `ctx.confirm` declines at once: no "asking you", the row reads declined.
+    expect(q(".rmc-act-out").textContent).toMatch(/^declined · \d+ ms$/);
+    cleanup();
+
+    render(
+      <AgentProvider modelContext={fake.modelContext} dev={false}>
+        <Asking name="notes.wipe" />
+        <ConfirmationHost />
+        <AgentPanel />
+      </AgentProvider>,
+    );
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    let call!: Promise<unknown>;
+    await act(async () => {
+      call = fake.executeTool("notes.wipe", {});
+      await fake.settle();
+    });
+    await waitFor(() => expect(q(".rmc-act-out").textContent).toBe("asking you"));
+    // The dialog is the page's own; the panel shows the outcome and opens nothing.
+    expect(root().querySelector("dialog")).toBeNull();
+    await act(async () => {
+      fireEvent.click(document.querySelector<HTMLButtonElement>("dialog button[type=submit]")!);
+      await call;
+      await fake.settle();
+    });
+    await waitFor(() => expect(q(".rmc-act-out").textContent).toMatch(/^ok · confirmed · \d+ ms$/));
   });
 
   it("peeks below 1200px when the live count changes, then hides again, and not again for the same change", async () => {

@@ -11,7 +11,7 @@ Estimate: 5 h
 
 ## 3. Browser shell and CLI
 
-- [ ] 3.1 Implement `launch(url, options)` around `puppeteer-core` (`--chrome`/`CHROME_PATH`, WebMCP feature flag, fresh profile, viewport) and the `mcd` commands with exit codes and stderr progress, and verify test/cli.test.ts runs the CLI against the stub through an injected launcher (exit 0/1/2, stdout is the transcript, watch streams lines)
+- [x] 3.1 Implement `launch(url, options)` around `puppeteer-core` (`--chrome`/`CHROME_PATH`, WebMCP feature flag, fresh profile, viewport) and the `mcd` commands with exit codes and stderr progress, and verify test/cli.test.ts runs the CLI against the stub through an injected launcher (exit 0/1/2, stdout is the transcript, watch streams lines)
 - [ ] 3.2 Run `mcd list` and `mcd call` against a local page on Chrome for Testing 152 and 153 and record the two transcripts in `docs/machine-agents.md` (manual verification; the doc names the browser versions)
 
 ## 4. Docs and proof

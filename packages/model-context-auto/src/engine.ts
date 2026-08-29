@@ -16,6 +16,7 @@
 // scan), when application code claims its name, when the cap hands its slot to
 // a higher-priority intent, or on stop(). Drain-before-abort comes from the
 // registry.
+import { TOOL_NAME_PATTERN } from "model-context";
 import type { JsonSchema, Registry, ToolDefinition, ToolHandle, ToolStatus } from "model-context";
 import {
   capitalize,
@@ -23,7 +24,10 @@ import {
   isIgnored,
   isSensitive,
   isShown,
+  markupOf,
   nameOf,
+  overridesOf,
+  pluralise,
   pressKey,
   setValue,
   singular,
@@ -32,6 +36,7 @@ import {
   tick,
   until,
   type AutoMode,
+  type MarkupOverrides,
 } from "./dom";
 import { collectionOf, fiberOf, ownerOf, propsOf, recordOf, renderingComponentOf, type Collection } from "./react-internals";
 
@@ -164,6 +169,10 @@ interface Intent {
   /** Buttons: the accessible name the tool was derived from, and that name with its digit runs folded. */
   label: string | null;
   normalized: string | null;
+  /** Whether `data-webmcp-name` gave the tool its name: no digit folding, and a slot before the unnamed. */
+  explicit: boolean;
+  /** The `data-webmcp*` attributes of the element at the last scan, so a scan tells a change from a re-render. */
+  markup: string;
   /** Consecutive scans in which no control carried this intent. */
   absent: number;
 }
@@ -173,6 +182,14 @@ interface Withheld {
   name: string;
   kind: AutoIntentKind;
 }
+
+/** What the markup of the element behind an intent says, as the scan read it. */
+interface Marks {
+  signature: string;
+  explicit: boolean;
+}
+
+const NO_MARKS: Marks = { signature: "", explicit: false };
 
 type Body = () => Promise<Args | AutoFailure>;
 
@@ -249,9 +266,33 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   let cappedWarned = false;
   let stopped = false;
 
-  const plural = (): string => (model.prop ? slug(model.prop) : "") || "items";
-  const noun = (): string => singular(plural()) || "item";
+  /** The singular the list family is named after when the list carries `data-webmcp-item`. */
+  const markedItem = (): string | null => (model.list ? slug(overridesOf(model.list).item) || null : null);
+  const plural = (): string => {
+    const marked = markedItem();
+    if (marked) return pluralise(marked);
+    return (model.prop ? slug(model.prop) : "") || "items";
+  };
+  const noun = (): string => markedItem() ?? (singular(plural()) || "item");
   const fullName = (name: string): string => prefix + name;
+  /** Elements whose `data-webmcp-name` was rejected; one warning each, however many scans read it. */
+  const warned = new WeakSet<Element>();
+  /**
+   * The name `data-webmcp-name` asks for, or null when the element carries none
+   * and when what it carries is not a tool name — which warns once and leaves
+   * the derived slug in place.
+   */
+  const markupName = (element: Element | null, wanted: string | null): string | null => {
+    if (!element || wanted === null) return null;
+    if (TOOL_NAME_PATTERN.test(wanted)) return wanted;
+    if (!warned.has(element)) {
+      warned.add(element);
+      console.warn(
+        `[model-context-auto] data-webmcp-name ${JSON.stringify(wanted)} is not a tool name (${TOOL_NAME_PATTERN}); deriving the name from the control instead`,
+      );
+    }
+    return null;
+  };
   const nameOfKind = (kind: AutoIntentKind): string | null => {
     for (const intent of intents.values()) if (intent.kind === kind) return intent.name;
     return null;
@@ -776,6 +817,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     def: ToolDefinition<any>,
     anchor: Element | null,
     resolve: () => Element | null,
+    marks: Marks = NO_MARKS,
   ): Intent => {
     const existing = intents.get(key);
     if (existing) {
@@ -804,7 +846,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       ignored: false,
       missing: false,
       label,
-      normalized: kind === "button" ? foldDigits(final.name) : null,
+      // A name the markup chose is the author's, digits and all; only a derived
+      // slug is folded, and only a folded slug can swallow a later candidate.
+      normalized: kind === "button" && !marks.explicit ? foldDigits(final.name) : null,
+      explicit: marks.explicit,
+      markup: marks.signature,
       absent: 0,
     };
     intents.set(key, intent);
@@ -831,6 +877,36 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     intent.anchor = element;
     buttonIntents.set(element, intent);
   };
+
+  /**
+   * The definition of a page-level button tool. `label` is the accessible name
+   * the tool was derived under, which stays put when the control renames itself;
+   * the markup on the element can replace the name and the description.
+   */
+  const buttonDefinition = (
+    key: string,
+    label: string,
+    name: string,
+    overrides: MarkupOverrides,
+    resolve: () => Element | null,
+  ): ToolDefinition<any> => ({
+    name,
+    description:
+      overrides.description ??
+      `Click the page-level "${label}" button (outside the list). Returns the list diff it caused (diff.removed/changed/added) and the updated list. Fails with error.code "unavailable" while the app hides the button.`,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { untrustedContentHint: true, consequentialHint: true },
+    execute: (args: unknown) =>
+      execute(key, name, () => async () => {
+        const element = resolve();
+        if (!isShown(element, mode)) {
+          return fail("unavailable", `the "${label}" button is hidden by the app right now`);
+        }
+        (element as HTMLElement).click();
+        await tick();
+        return {};
+      })(args),
+  });
 
   /** The tools that come off the page model: the list, the entry field, the buttons, the filters. */
   const learnCore = (): void => {
@@ -876,7 +952,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       const entry = model.entry;
       const entryName = nameOf(entry);
       const strategy = model.entryStrategy;
-      const name = fullName(`add_${noun()}`);
+      const overrides = overridesOf(entry);
+      const authored = markupName(entry, overrides.name);
+      const name = fullName(authored ?? `add_${noun()}`);
       const existing = intents.get("add");
       if (!existing || existing.name !== name) {
         const resolve = (): Element | null => model.entry;
@@ -885,7 +963,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
           "add",
           {
             name,
-            description: `Add a ${noun()}: types text into the "${entryName}" field and ${strategy === "submit" ? "submits the form" : "presses Enter"}. Returns the created ${noun()} (diff.added, with its id) and the updated list. Per-${noun()} tools appear once the list has at least one ${noun()}.`,
+            description:
+              overrides.description ??
+              `Add a ${noun()}: types text into the "${entryName}" field and ${strategy === "submit" ? "submits the form" : "presses Enter"}. Returns the created ${noun()} (diff.added, with its id) and the updated list. Per-${noun()} tools appear once the list has at least one ${noun()}.`,
             inputSchema: {
               type: "object",
               properties: { text: { type: "string", minLength: 1, description: "text to enter" } },
@@ -917,6 +997,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
           },
           entry,
           resolve,
+          { signature: markupOf(entry), explicit: authored !== null },
         );
       }
     }
@@ -933,15 +1014,19 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         continue;
       }
       const label = nameOf(button);
-      const name = fullName(slug(label) || "button");
-      const variant = variants.get(foldDigits(name));
-      if (variant) {
-        // Same control, renumbered: it takes over the intent when the element
-        // it was derived from is gone, and is otherwise skipped.
-        if (!(variant.anchor && variant.anchor.isConnected)) rebind(variant, button);
-        variant.absent = 0;
-        seen.add(variant);
-        continue;
+      const overrides = overridesOf(button);
+      const authored = markupName(button, overrides.name);
+      const name = fullName(authored ?? (slug(label) || "button"));
+      if (authored === null) {
+        const variant = variants.get(foldDigits(name));
+        if (variant) {
+          // Same control, renumbered: it takes over the intent when the element
+          // it was derived from is gone, and is otherwise skipped.
+          if (!(variant.anchor && variant.anchor.isConnected)) rebind(variant, button);
+          variant.absent = 0;
+          seen.add(variant);
+          continue;
+        }
       }
       if (named.has(name)) continue;
       const key = `button:${(buttonKeys += 1)}`;
@@ -950,28 +1035,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         if (anchor && anchor.isConnected) return anchor;
         return model.buttons.find((candidate) => nameOf(candidate) === label) ?? null;
       };
-      const created = addIntent(
-        key,
-        "button",
-        {
-          name,
-          description: `Click the page-level "${label}" button (outside the list). Returns the list diff it caused (diff.removed/changed/added) and the updated list. Fails with error.code "unavailable" while the app hides the button.`,
-          inputSchema: { type: "object", properties: {}, additionalProperties: false },
-          annotations: { untrustedContentHint: true, consequentialHint: true },
-          execute: (args: unknown) =>
-            execute(key, name, () => async () => {
-              const element = resolve();
-              if (!isShown(element, mode)) {
-                return fail("unavailable", `the "${label}" button is hidden by the app right now`);
-              }
-              (element as HTMLElement).click();
-              await tick();
-              return {};
-            })(args),
-        },
-        button,
-        resolve,
-      );
+      const created = addIntent(key, "button", buttonDefinition(key, label, name, overrides, resolve), button, resolve, {
+        signature: markupOf(button),
+        explicit: authored !== null,
+      });
       buttonIntents.set(button, created);
       seen.add(created);
     }
@@ -1000,7 +1067,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
     if (model.filters.length > 0 && !intents.has("filter")) {
       const links = model.filters;
-      const name = fullName("set_filter");
+      const first = links[0]!;
+      const overrides = overridesOf(first);
+      const authored = markupName(first, overrides.name);
+      const name = fullName(authored ?? "set_filter");
       const optionsList = links.map((a) => slug(textOf(a)));
       const labels = links.map(textOf).join(" / ");
       const resolve = (): Element | null => {
@@ -1012,7 +1082,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         "filter",
         {
           name,
-          description: `Switch which ${plural()} are shown by clicking one of the filter links (${labels}). Returns the filter in effect and the list with visible flags.`,
+          description:
+            overrides.description ??
+            `Switch which ${plural()} are shown by clicking one of the filter links (${labels}). Returns the filter in effect and the list with visible flags.`,
           inputSchema: {
             type: "object",
             properties: { filter: { type: "string", enum: optionsList } },
@@ -1032,8 +1104,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
               return ok ? {} : fail("no_effect", "the filter did not change");
             })(args),
         },
-        links[0]!,
+        first,
         resolve,
+        { signature: markupOf(first), explicit: authored !== null },
       );
     }
   };
@@ -1268,6 +1341,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     const ranked = collected.slice().sort((first, second) => {
       const byKind = PRIORITY[first.kind] - PRIORITY[second.kind];
       if (byKind !== 0) return byKind;
+      // A button the page named in markup is one its author asked for, so it
+      // takes a slot before the buttons the scan named on its own.
+      const byExplicit = (first.explicit ? 0 : 1) - (second.explicit ? 0 : 1);
+      if (byExplicit !== 0) return byExplicit;
       const byDocument = (inDocument.get(first) ?? OFF_PAGE) - (inDocument.get(second) ?? OFF_PAGE);
       if (byDocument !== 0) return byDocument;
       return discovered.get(first)! - discovered.get(second)!;

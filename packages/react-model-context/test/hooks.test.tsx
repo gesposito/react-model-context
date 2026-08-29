@@ -6,8 +6,10 @@ import { Activity, StrictMode, Suspense, useState, type ReactNode } from "react"
 import { createRegistry, defineSchema, TOOL_NAME_PATTERN, type Registry, type ToolFailure } from "model-context";
 import { createFakeModelContext, FAKE_PRESETS, type FakeModelContext, type FakePreset } from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { Tool, ToolScope } from "../src/components";
-import { ModelContextProvider } from "../src/context";
+import { getDefaultRegistry, ModelContextProvider, useRegistry } from "../src/context";
 import {
   sanitizeToolName,
   useModelContextSupport,
@@ -605,6 +607,159 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       } finally {
         delete prototype.respondWith;
       }
+    });
+  });
+});
+
+describe("hooks without a provider and on the server", () => {
+  let fake: FakeModelContext;
+  let uninstall: (() => void) | null = null;
+
+  beforeEach(() => {
+    fake = createFakeModelContext({ preset: "chrome152" });
+  });
+
+  afterEach(() => {
+    cleanup();
+    uninstall?.();
+    uninstall = null;
+  });
+
+  describe("Hooks work without a provider", () => {
+    it("registers through the default registry and document.modelContext", async () => {
+      uninstall = fake.install();
+      function Bare() {
+        const registry = useRegistry();
+        const { status } = useWebMCPTool({
+          name: "placeholder_bare",
+          description: "placeholder",
+          execute: async (_args, ctx: ToolExecuteContext) => {
+            await ctx.commit();
+            return registry.client;
+          },
+        });
+        return <span data-testid="bare">{status}</span>;
+      }
+      const view = render(
+        <StrictMode>
+          <Bare />
+        </StrictMode>,
+      );
+      await act(async () => fake.settle());
+      expect(fake.calls.register).toHaveLength(1);
+      expect(fake.calls.abort).toHaveLength(0);
+      expect(screen.getByTestId("bare").textContent).toBe("registered");
+      expect(getDefaultRegistry().getSnapshot().map((entry) => entry.name)).toContain("placeholder_bare");
+
+      let result: unknown;
+      await act(async () => {
+        result = await fake.executeTool("placeholder_bare");
+      });
+      expect(result).toBe("chrome-native");
+
+      view.unmount();
+      await act(async () => fake.settle());
+      expect(fake.calls.abort).toHaveLength(1);
+    });
+  });
+
+  describe("Server render and hydration", () => {
+    it("renders to a string without warnings, calls nothing on the browser and reads unknown", () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        function App() {
+          const tool = useWebMCPTool({ name: "placeholder_ssr", description: "placeholder", execute: () => null });
+          const support = useModelContextSupport();
+          const many = useWebMCPTools([{ name: "placeholder_ssr_b", description: "placeholder", execute: () => null }]);
+          return <p>{`${tool.status} ${support.status} ${many.status}`}</p>;
+        }
+        const html = renderToString(
+          <ModelContextProvider modelContext={fake.modelContext}>
+            <ToolScope prefix="page">
+              <App />
+              <Tool name="declared" description="placeholder" execute={() => null} />
+            </ToolScope>
+          </ModelContextProvider>,
+        );
+        expect(html).toContain("unknown unknown unknown");
+        expect(fake.calls.register).toHaveLength(0);
+        expect(error).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        error.mockRestore();
+        warn.mockRestore();
+      }
+    });
+
+    it("hydrates without a mismatch: unknown during hydration, registered and available after mount", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const seen: string[] = [];
+        function App() {
+          const support = useModelContextSupport();
+          const tool = useWebMCPTool(
+            { name: "placeholder_hydrate", description: "placeholder", execute: () => null },
+            { unique: true },
+          );
+          seen.push(`${support.status}/${tool.status}`);
+          return <p>{`${support.status} ${tool.status}`}</p>;
+        }
+        const app = (
+          <ModelContextProvider modelContext={fake.modelContext}>
+            <App />
+          </ModelContextProvider>
+        );
+        const html = renderToString(app);
+        expect(html).toContain("unknown unknown");
+        seen.length = 0;
+
+        const host = document.createElement("div");
+        host.innerHTML = html;
+        document.body.appendChild(host);
+        let root!: ReturnType<typeof hydrateRoot>;
+        await act(async () => {
+          root = hydrateRoot(host, app);
+        });
+        await act(async () => fake.settle());
+        expect(seen[0]).toBe("unknown/unknown");
+        expect(seen[seen.length - 1]).toBe("available/registered");
+        expect(host.textContent).toBe("available registered");
+        expect(fake.calls.register).toHaveLength(1);
+        expect(fake.tools()).toHaveLength(1);
+        expect(fake.tools()[0]!.name).toMatch(TOOL_NAME_PATTERN);
+        expect(error).not.toHaveBeenCalled();
+
+        await act(async () => {
+          root.unmount();
+        });
+        host.remove();
+      } finally {
+        error.mockRestore();
+      }
+    });
+
+    it("reads unknown on the first client render under createRoot, then available", async () => {
+      const seen: string[] = [];
+      function App() {
+        seen.push(useModelContextSupport().status);
+        return null;
+      }
+      const host = document.createElement("div");
+      let root!: ReturnType<typeof createRoot>;
+      await act(async () => {
+        root = createRoot(host);
+        root.render(
+          <ModelContextProvider modelContext={fake.modelContext}>
+            <App />
+          </ModelContextProvider>,
+        );
+      });
+      expect(seen[0]).toBe("unknown");
+      expect(seen[seen.length - 1]).toBe("available");
+      await act(async () => {
+        root.unmount();
+      });
     });
   });
 });

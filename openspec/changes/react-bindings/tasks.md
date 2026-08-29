@@ -18,7 +18,7 @@ Estimate: 16 h
 
 ## 4. Server, hydration and timing
 
-- [ ] 4.1 Port the "hooks without a provider and on the server" block (`renderToString`, `hydrateRoot`, `createRoot`) into `test/hooks.test.tsx`; verify it passes with no console warnings
+- [x] 4.1 Port the "hooks without a provider and on the server" block (`renderToString`, `hydrateRoot`, `createRoot`) into `test/hooks.test.tsx`; verify it passes with no console warnings
 - [ ] 4.2 Port `test/hooks-timing.test.tsx` (lane timing, same-commit swap order, StrictMode, useId format, `getServerSnapshot` under hydrateRoot); verify it passes on react-dom 19.2.8 and names the version in its describe title
 
 ## 5. Declarative forms

@@ -182,6 +182,30 @@ describe("tool-schema: Validation", () => {
     expect(bad.issues).toContainEqual(expect.objectContaining({ path: "/a", code: "type" }));
   });
 
+  it.each(["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"])(
+    "rejects an extra property named %s, an Object.prototype member",
+    (key) => {
+      const args = JSON.parse(`{"id":"x",${JSON.stringify(key)}:1}`);
+      const result = validate(schema, args);
+      expect(result.ok).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({ path: `/${key}`, code: "additionalProperties" }),
+      );
+    },
+  );
+
+  it("reads a property named after an Object.prototype member from the input alone", () => {
+    const named = {
+      type: "object",
+      properties: { toString: { type: "string" } },
+      required: ["toString"],
+    };
+    const missing = validate(named, {});
+    expect(missing.ok).toBe(false);
+    expect(missing.issues).toEqual([expect.objectContaining({ path: "/toString", code: "required" })]);
+    expect(validate(named, { toString: "x" })).toEqual({ ok: true });
+  });
+
   it("accepts everything without a schema and ignores unknown keywords", () => {
     expect(validate(undefined, 42)).toEqual({ ok: true });
     expect(validate({ type: "object", pattern: "x", format: "uuid" }, {})).toEqual({ ok: true });

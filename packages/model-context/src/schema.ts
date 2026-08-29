@@ -163,6 +163,13 @@ export type ValidationResult = { ok: true; issues?: undefined } | { ok: false; i
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+/**
+ * Own-property test. `in` answers for every `Object.prototype` member as well,
+ * so an argument named `constructor` or `__proto__` would read as a declared
+ * property and walk past `additionalProperties: false`.
+ */
+const hasOwn = (target: object, key: string): boolean => Object.prototype.hasOwnProperty.call(target, key);
+
 const matchesType = (type: string, value: unknown): boolean => {
   switch (type) {
     case "object":
@@ -241,7 +248,7 @@ function check(schema: JsonSchema, value: unknown, path: string, issues: Validat
     const properties = isPlainObject(schema.properties) ? schema.properties : {};
     if (Array.isArray(schema.required)) {
       for (const key of schema.required) {
-        if (typeof key === "string" && !(key in value)) {
+        if (typeof key === "string" && !hasOwn(value, key)) {
           issues.push({
             path: `${path}/${key}`,
             code: "required",
@@ -251,14 +258,14 @@ function check(schema: JsonSchema, value: unknown, path: string, issues: Validat
       }
     }
     for (const [key, propertySchema] of Object.entries(properties)) {
-      if (key in value && isPlainObject(propertySchema)) {
+      if (hasOwn(value, key) && isPlainObject(propertySchema)) {
         check(propertySchema, value[key], `${path}/${key}`, issues);
       }
     }
     const additional = schema.additionalProperties;
     if (additional === false || isPlainObject(additional)) {
       for (const key of Object.keys(value)) {
-        if (key in properties) continue;
+        if (hasOwn(properties, key)) continue;
         if (additional === false) {
           issues.push({
             path: `${path}/${key}`,

@@ -1,0 +1,63 @@
+schema: spec-driven
+
+context: |
+  Monorepo of WebMCP packages: Bun 1.4 workspaces, TypeScript 5.9, tsup for builds,
+  vitest 4 + jsdom + @testing-library/react for tests. Nothing is published to npm yet;
+  consumers install with `bun link` or a packed tarball (`npm pack`). MIT license.
+
+  Packages (all under packages/):
+  - model-context: framework-free core. Registry (register/acquire/release with
+    reference counts, same-commit handoff, drain-before-abort), execute wrapper,
+    activity feed, change budget, client adapters (chrome-native, chatgpt-shim,
+    polyfill), schema helpers, testing fakes (subpath ./testing).
+  - react-model-context: React 19 bindings. Provider, hooks, <Tool>, <ToolScope>,
+    snapshot tool, declarative forms (./jsx), collaboration layer (AgentProvider:
+    confirm, touched, linking; activity/presence hooks), agent panel (./panel),
+    auto-mode wrapper (./auto).
+  - model-context-auto: derives tools from the live DOM (accessible names, React
+    internals), standalone IIFE with a Shadow-DOM HUD, bookmarklet, window.__webmcpAuto.
+
+  An earlier prototype proved the design (657 passing tests against four real
+  clients); it is not part of this repository. What each change ports from it is listed
+  in the change's untracked reference.md (git-ignored); tracked files never name that
+  source or its files and call it "the prototype". Port only what a spec requires. Every
+  requirement in a spec is covered by at least one vitest test that names the
+  requirement in its title.
+
+  Platform facts the specs rely on:
+  - document.modelContext ships in Chrome 152/153 behind
+    chrome://flags/#enable-webmcp-testing or an origin trial (meta tag or
+    Origin-Trial response header) plus Permissions-Policy: tools=(self).
+  - Chrome 152 getTools() returns inputSchema as a JSON string; page-side
+    executeTool takes the RegisteredTool object and returns a JSON string.
+  - A declarative <form toolname> call blocks page JS until a human submits.
+  - ChatGPT desktop shim: at most 10 tool-set changes per agent turn (warn at 6),
+    scopes are sticky, calls are capped near 20 s, descriptors are capped at 64 KB.
+  - Machine agents reach the page through Puppeteer page.webmcp (Chrome 151+) and
+    chrome-devtools-mcp --categoryExperimentalWebmcp; both are QA paths, not deps.
+
+  Wording rules for docs and descriptions: say "one import and one wrapper, no other
+  app code" (never "no code" or "any React app"); say "shared in the tab by every
+  caller of its tools" (never "real-time" or "multi-user"). Comments describe the
+  code, not the diff. Never add Co-Authored-By trailers.
+
+rules:
+  proposal:
+    - Include a "Non-goals" section; keep what the change ports from in an untracked reference.md beside the proposal, never in tracked files
+    - Keep it under 500 words
+  specs:
+    - Use GIVEN/WHEN/THEN scenarios; every requirement must be checkable by a vitest test in jsdom or by the testing fake
+    - Name the Chrome/ChatGPT client behaviour a requirement depends on
+  design:
+    - State the public API surface (exports and types) the change adds or changes
+    - Name which package each module lives in and why
+  tasks:
+    - Each task names the test file that proves it
+    - Order tasks so the package builds and its tests pass after every task
+    - Keep tasks under two hours each
+
+operations:
+  apply:
+    guidance:
+      - Run `bun run test` and `bun run typecheck` for the touched package before marking a task done
+      - Do not copy files wholesale from the prototype (see the change's untracked reference.md); port function by function against the spec

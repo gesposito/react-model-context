@@ -180,6 +180,9 @@ const foldDigits = (value: string): string => value.replace(/\d+/g, "#");
  * per-row tools — come before the page-level buttons, of which a busy page has
  * hundreds; buttons share the last rank and sort by document order.
  */
+/** Sorts a button the scan did not find behind every button that is on the page. */
+const OFF_PAGE = Number.MAX_SAFE_INTEGER;
+
 const PRIORITY: Record<AutoIntentKind, number> = {
   list: 0,
   add: 1,
@@ -1200,8 +1203,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     const ranked = collected.slice().sort((first, second) => {
       const byKind = PRIORITY[first.kind] - PRIORITY[second.kind];
       if (byKind !== 0) return byKind;
-      const byDocument = (inDocument.get(first) ?? Infinity) - (inDocument.get(second) ?? Infinity);
-      if (byDocument !== 0 && Number.isFinite(byDocument)) return byDocument;
+      const byDocument = (inDocument.get(first) ?? OFF_PAGE) - (inDocument.get(second) ?? OFF_PAGE);
+      if (byDocument !== 0) return byDocument;
       return discovered.get(first)! - discovered.get(second)!;
     });
     let slots = maxTools;

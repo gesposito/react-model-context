@@ -152,7 +152,7 @@ interface Intent {
   admitted: boolean;
   /** Whether `tools()` lists it: everything holding a slot, and the candidates nearest the cut. */
   reported: boolean;
-  /** Whether the target sat in a `data-webmcp="ignore"` subtree at the last scan; only a scan sets it. */
+  /** Whether the target of a slot-holding intent sat in a `data-webmcp="ignore"` subtree at the last scan; only a scan sets it. */
   ignored: boolean;
   /** Whether the target left the page: the intent keeps its descriptor, gives its slot back and reports `gone`. */
   missing: boolean;
@@ -235,7 +235,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    */
   const named = new Map<string, number>();
   const variants = new Map<string, Intent>();
-  /** The intents holding a slot, in the order the slots went out. */
+  /** The intents holding a slot, in the order the slots went out; `admit` rebuilds it on every scan. */
   let admitted: Intent[] = [];
   /** Tools released because their control left the page, oldest first. */
   const withheldGone = new Map<string, Withheld>();
@@ -1207,12 +1207,12 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   };
 
   /**
-   * Ages the intents a page-level button does not carry. The list, the entry
-   * field and the filter links resolve to one element each, and the button loop
-   * above has no say over them; a tool that outlives its element answers for
-   * something the page no longer renders and holds a slot a live control needs.
-   * Two scans of grace, the same a button gets, so an element replaced in one
-   * commit costs nothing.
+   * Ages the intents a page-level button does not carry, which `learnCore`'s
+   * absent loop never sees: the list, the entry field and the filter links
+   * resolve to one element each, and a tool that outlives its element answers
+   * for something the page no longer renders while holding a slot a live
+   * control needs. Two scans of grace, the same a button gets, so an element
+   * replaced in one commit costs nothing.
    */
   const ageStructure = (): void => {
     for (const intent of intents.values()) {
@@ -1275,9 +1275,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         continue;
       }
       intent.admitted = slots > 0;
-      intent.reported = true;
       if (intent.admitted) {
         slots -= 1;
+        intent.reported = true;
         admitted.push(intent);
         continue;
       }
@@ -1323,7 +1323,6 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     if (stopped) return;
     for (const intent of full ? [...intents.values()] : admitted) {
       if (intent.reason === "vetoed") continue;
-      if (!full && intents.get(intent.key) !== intent) continue;
       if (full) intent.ignored = intent.admitted && ignoredNow(intent);
       const overridden = registry.isClaimed(intent.name, "app");
       const ignored = !overridden && intent.ignored;

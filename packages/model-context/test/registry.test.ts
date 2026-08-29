@@ -133,6 +133,110 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
     });
   });
 
+  describe("registry: Drain before abort", () => {
+    it("aborts in a macrotask after the last in-flight execution settles", async () => {
+      setup();
+      const started = deferred();
+      const finish = deferred<unknown>();
+      const handle = registry.acquire(
+        defineTool("placeholder_drain", {
+          execute: () => {
+            started.resolve();
+            return finish.promise;
+          },
+        }),
+      );
+      await fake.settle();
+      const call = fake.executeTool("placeholder_drain", { value: "v" });
+      await started.promise;
+      handle.release();
+      await microtasks();
+      await macrotask();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+      expect(fake.tools()).toHaveLength(1);
+      finish.resolve({ done: true });
+      await expect(call).resolves.toEqual({ done: true });
+      await microtasks();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+      await macrotask();
+      expect(counts()).toEqual({ register: 1, abort: 1 });
+      expect(fake.tools()).toEqual([]);
+      await fake.settle();
+    });
+
+    it("still answers the caller of a self-releasing execute", async () => {
+      setup();
+      const handle = registry.acquire(
+        defineTool("placeholder_self", {
+          execute: () => {
+            handle.release();
+            return { released: true };
+          },
+        }),
+      );
+      await fake.settle();
+      await expect(fake.executeTool("placeholder_self")).resolves.toEqual({ released: true });
+      expect(fake.log).not.toContain("caller-rejected placeholder_self UnknownError");
+      await fake.settle();
+      expect(counts()).toEqual({ register: 1, abort: 1 });
+    });
+
+    it("keeps the registration when an equal holder re-acquires during the drain", async () => {
+      setup();
+      const finish = deferred<unknown>();
+      const first = registry.acquire(defineTool("placeholder_redrain", { execute: () => finish.promise }));
+      await fake.settle();
+      const call = fake.executeTool("placeholder_redrain");
+      await microtasks();
+      first.release();
+      finish.resolve("ok");
+      await expect(call).resolves.toBe("ok");
+      const second = registry.acquire(defineTool("placeholder_redrain", { execute: () => "second" }));
+      await fake.settle();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+      expect(second.status).toBe("registered");
+      await expect(fake.executeTool("placeholder_redrain")).resolves.toBe("second");
+    });
+
+    it("answers TOOL_RELEASED to a call arriving in the drain window without extending it", async () => {
+      setup();
+      const handle = registry.acquire(defineTool("placeholder_window", { execute: () => "live" }));
+      await fake.settle();
+      const descriptor = fake.calls.register.find((c) => c.name === "placeholder_window")!.tool;
+      handle.release();
+      await expect(descriptor.execute({}, undefined)).resolves.toEqual({
+        ok: false,
+        error: { code: "TOOL_RELEASED", message: expect.stringContaining("placeholder_window") },
+      });
+      await microtasks();
+      expect(counts()).toEqual({ register: 1, abort: 1 });
+      await fake.settle();
+    });
+
+    it("lets the caller resolve when dispose runs during a call", async () => {
+      setup();
+      const started = deferred();
+      const finish = deferred<unknown>();
+      registry.acquire(
+        defineTool("placeholder_dispose_drain", {
+          execute: () => {
+            started.resolve();
+            return finish.promise;
+          },
+        }),
+      );
+      await fake.settle();
+      const call = fake.executeTool("placeholder_dispose_drain");
+      await started.promise;
+      registry.dispose();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+      finish.resolve("landed");
+      await expect(call).resolves.toBe("landed");
+      await fake.settle();
+      expect(counts()).toEqual({ register: 1, abort: 1 });
+    });
+  });
+
   describe("registry: Same-tick handoff between holders", () => {
     it("hands the registration over without a browser call", async () => {
       setup();
@@ -570,6 +674,52 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
     });
   });
 
+  describe("registry: Disabled holders and sticky gating", () => {
+    const stickyByDefault = preset === "chatgpt";
+
+    it("defaults sticky to the client kind and gates execute while disabled", async () => {
+      setup();
+      const handle = registry.acquire(defineTool("placeholder_scope", { execute: () => "live" }), { enabled: false });
+      await fake.settle();
+      if (stickyByDefault) {
+        expect(handle.status).toBe("registered");
+        expect(counts()).toEqual({ register: 1, abort: 0 });
+        await expect(fake.executeTool("placeholder_scope")).resolves.toEqual({
+          ok: false,
+          error: { code: "SCOPE_INACTIVE", message: expect.stringContaining("placeholder_scope") },
+        });
+      } else {
+        expect(handle.status).toBe("disabled");
+        expect(counts()).toEqual({ register: 0, abort: 0 });
+      }
+      handle.update(defineTool("placeholder_scope", { execute: () => "live" }), { enabled: true });
+      await fake.settle();
+      expect(handle.status).toBe("registered");
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+      await expect(fake.executeTool("placeholder_scope")).resolves.toBe("live");
+      handle.update(defineTool("placeholder_scope", { execute: () => "live" }), { enabled: false });
+      await fake.settle();
+      if (stickyByDefault) {
+        expect(handle.status).toBe("registered");
+        expect(counts()).toEqual({ register: 1, abort: 0 });
+      } else {
+        expect(handle.status).toBe("disabled");
+        expect(counts()).toEqual({ register: 1, abort: 1 });
+      }
+    });
+
+    it("honours an explicit sticky flag on every client", async () => {
+      setup();
+      const sticky = registry.acquire(defineTool("placeholder_sticky"), { enabled: false, sticky: true });
+      const plain = registry.acquire(defineTool("placeholder_plain"), { enabled: false, sticky: false });
+      await fake.settle();
+      expect(sticky.status).toBe("registered");
+      expect(plain.status).toBe("disabled");
+      expect(fake.tools().map((t) => t.name)).toEqual(["placeholder_sticky"]);
+      expect(registry.isClaimed("placeholder_plain")).toBe(true);
+    });
+  });
+
   describe("activity-feed: One entry per routed call", () => {
     const feed = () => registry.activity.getSnapshot();
 
@@ -705,6 +855,216 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
     });
   });
 
+  describe("change-budget: One change per macrotask", () => {
+    it("counts one change for a batch of registrations and none for a remount or handoff", async () => {
+      setup();
+      for (let i = 0; i < 5; i += 1) registry.acquire(defineTool(`placeholder_batch_${i}`));
+      await fake.settle();
+      expect(registry.budget.changes).toBe(1);
+
+      const a = registry.acquire(defineTool("placeholder_budget"));
+      a.release();
+      const b = registry.acquire(defineTool("placeholder_budget"));
+      await fake.settle();
+      b.release();
+      registry.acquire(defineTool("placeholder_budget"));
+      await fake.settle();
+      expect(registry.budget.changes).toBe(2);
+      expect(registry.budget.descriptorBytes).toBeGreaterThan(0);
+      fake.observeTools();
+      if (preset === "chatgpt") expect(fake.budget.changes).toBe(1);
+    });
+  });
+
+  describe("change-budget: Warnings on the ChatGPT shim", () => {
+    it("counts tool-set changes like the host and warns at the 6th and the 10th", async () => {
+      setup();
+      // The ChatGPT host counts a change only when an agent turn lists a
+      // different tool set, so each step ends with one observation.
+      const cycle = async (i: number) => {
+        const handle = registry.acquire(defineTool(`placeholder_churn_${i}`));
+        await fake.settle();
+        fake.observeTools();
+        handle.release();
+        await fake.settle();
+        fake.observeTools();
+      };
+      for (let i = 0; i < 3; i += 1) await cycle(i);
+      expect(registry.budget.changes).toBe(6);
+      if (preset === "chatgpt") {
+        expect(fake.budget.changes).toBe(6);
+        expect(warn.mock.calls.filter(([m]) => m.includes("6 tool-set changes"))).toHaveLength(1);
+        for (let i = 3; i < 5; i += 1) await cycle(i);
+        expect(registry.budget.changes).toBe(10);
+        expect(warn.mock.calls.filter(([m]) => m.includes("10 tool-set changes"))).toHaveLength(1);
+        expect(fake.budget.disabled).toBe(false);
+        await cycle(5);
+        expect(fake.budget.disabled).toBe(true);
+        expect(warn.mock.calls.filter(([m]) => m.includes("tool-set changes"))).toHaveLength(2);
+      } else {
+        expect(warn.mock.calls.filter(([m]) => m.includes("tool-set changes"))).toHaveLength(0);
+      }
+    });
+
+    it("warns when the descriptors exceed the ChatGPT byte limit", async () => {
+      setup();
+      registry.acquire(defineTool("placeholder_huge", { description: "x".repeat(70_000) }));
+      await fake.settle();
+      const byteWarnings = warn.mock.calls.filter(([m]) => m.includes("bytes"));
+      expect(byteWarnings).toHaveLength(preset === "chatgpt" ? 1 : 0);
+    });
+  });
+
+  describe("change-budget: Sticky toggles spend nothing", () => {
+    it("costs one change for a sticky holder and twelve for a non-sticky one", async () => {
+      setup();
+      const sticky = registry.acquire(defineTool("placeholder_toggle_sticky"), { sticky: true });
+      await fake.settle();
+      for (let i = 0; i < 11; i += 1) {
+        sticky.update(defineTool("placeholder_toggle_sticky"), { enabled: false });
+        await fake.settle();
+        sticky.update(defineTool("placeholder_toggle_sticky"), { enabled: true });
+        await fake.settle();
+      }
+      expect(fake.calls.register.filter((c) => c.name === "placeholder_toggle_sticky")).toHaveLength(1);
+      expect(registry.budget.changes).toBe(1);
+      sticky.release();
+      await fake.settle();
+
+      const before = registry.budget.changes;
+      const plain = registry.acquire(defineTool("placeholder_toggle_plain"), { sticky: false });
+      await fake.settle();
+      fake.observeTools();
+      for (let i = 0; i < 11; i += 1) {
+        plain.update(defineTool("placeholder_toggle_plain"), { enabled: i % 2 === 1 });
+        await fake.settle();
+        fake.observeTools();
+      }
+      // One change for the registration plus one per toggle.
+      expect(registry.budget.changes - before).toBe(12);
+      expect(fake.calls.register.filter((c) => c.name === "placeholder_toggle_plain").length).toBeGreaterThan(1);
+      if (preset === "chatgpt") {
+        expect(warn.mock.calls.filter(([m]) => m.includes("tool-set changes"))).toHaveLength(2);
+        expect(fake.budget.disabled).toBe(true);
+      }
+    });
+  });
+
+  describe("change-budget: A scope that empties from inside its own execution costs one change", () => {
+    it("lands the joined aborts in one task", async () => {
+      setup();
+      const finish = deferred<unknown>();
+      const a = registry.acquire(defineTool("placeholder_scope_a"));
+      const b = registry.acquire(defineTool("placeholder_scope_b", { execute: () => finish.promise }));
+      await fake.settle();
+      expect(registry.budget.changes).toBe(1);
+      const call = fake.executeTool("placeholder_scope_b");
+      await microtasks();
+      // Both released while b still answers: a's abort joins b's drain instead of running in its microtask.
+      a.release();
+      b.release();
+      await microtasks();
+      await macrotask();
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_scope_a", "placeholder_scope_b"]);
+      expect(registry.budget.changes).toBe(1);
+      finish.resolve("done");
+      await expect(call).resolves.toBe("done");
+      await fake.settle();
+      expect(fake.tools()).toEqual([]);
+      expect(counts()).toEqual({ register: 2, abort: 2 });
+      expect(registry.budget.changes).toBe(2);
+      // The executeTool above was the first observation; the next agent turn sees the empty set.
+      fake.observeTools();
+      if (preset === "chatgpt") expect(fake.budget.changes).toBe(2);
+    });
+
+    it("keeps a joined sibling that is re-acquired before the drain ends", async () => {
+      setup();
+      const finish = deferred<unknown>();
+      const a = registry.acquire(defineTool("placeholder_join_a"));
+      const b = registry.acquire(defineTool("placeholder_join_b", { execute: () => finish.promise }));
+      await fake.settle();
+      const call = fake.executeTool("placeholder_join_b");
+      await microtasks();
+      a.release();
+      b.release();
+      await microtasks();
+      const again = registry.acquire(defineTool("placeholder_join_a"));
+      expect(again.status).toBe("registered");
+      finish.resolve("done");
+      await expect(call).resolves.toBe("done");
+      await fake.settle();
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_join_a"]);
+      expect(counts()).toEqual({ register: 2, abort: 1 });
+      expect(registry.budget.changes).toBe(2);
+    });
+
+    it("runs the joined aborts when the drain ends in a re-acquire", async () => {
+      setup();
+      const finish = deferred<unknown>();
+      const a = registry.acquire(defineTool("placeholder_rejoin_a"));
+      const b = registry.acquire(defineTool("placeholder_rejoin_b", { execute: () => finish.promise }));
+      await fake.settle();
+      const call = fake.executeTool("placeholder_rejoin_b");
+      await microtasks();
+      a.release();
+      b.release();
+      await microtasks();
+      await macrotask();
+      expect(fake.tools()).toHaveLength(2);
+      registry.acquire(defineTool("placeholder_rejoin_b", { execute: () => finish.promise }));
+      await fake.settle();
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_rejoin_b"]);
+      finish.resolve("done");
+      await expect(call).resolves.toBe("done");
+      await fake.settle();
+      expect(counts()).toEqual({ register: 2, abort: 1 });
+      expect(registry.budget.changes).toBe(2);
+    });
+
+    it("runs the joined aborts on their own after 2 s when the drain never settles", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+      setup();
+      const started = deferred();
+      const finish = deferred<unknown>();
+      const a = registry.acquire(defineTool("placeholder_stuck_a"));
+      const b = registry.acquire(
+        defineTool("placeholder_stuck_b", {
+          execute: () => {
+            started.resolve();
+            return finish.promise;
+          },
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(10);
+      void fake.executeTool("placeholder_stuck_b");
+      await vi.advanceTimersByTimeAsync(10);
+      await started.promise;
+      a.release();
+      b.release();
+      await microtasks();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(fake.tools()).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_stuck_b"]);
+      expect(counts()).toEqual({ register: 2, abort: 1 });
+      finish.resolve("done");
+      await vi.advanceTimersByTimeAsync(10);
+    });
+  });
+
+  describe("change-budget: Budget is readable", () => {
+    it("returns a copy carrying the exported constants", async () => {
+      setup();
+      registry.acquire(defineTool("placeholder_copy"));
+      await fake.settle();
+      const budget = registry.budget;
+      expect(budget).toMatchObject({ warnAt: 6, limit: 10, byteLimit: 65_536, changes: 1 });
+      expect(CHANGE_BUDGET).toEqual({ warnAt: 6, limit: 10, byteLimit: 65_536 });
+      budget.changes = 999;
+      expect(registry.budget.changes).toBe(1);
+    });
+  });
 });
 
 /** A context whose registerTool never settles, for the pending-ack case. */

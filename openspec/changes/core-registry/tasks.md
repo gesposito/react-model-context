@@ -29,7 +29,7 @@ Estimate: 24 h
 - [x] 6.1 Port `src/registry.ts` holders, registrations, `acquire`, `place`, `register` with ack handling, `detach` with microtask deferral, same-tick handoff and the name queue; verify the first half of `test/registry.test.ts` (register, StrictMode, release, handoff, queue, cancelOnUnmount, ctx.signal)
 - [x] 6.2 Port the execute wrapper (feed entry, `TOOL_RELEASED`, `SCOPE_INACTIVE`, validation, `onError`, failure mapping) and `update`; verify the failure, validation, update and "activity feed" blocks of `test/registry.test.ts` and the `activity-feed` scenarios that need a registry (`activityId`, registry-answered failures)
 - [x] 6.3 Port drain-before-abort, joined aborts with the 2 s flush, sticky gating and the change budget with its warnings; verify the "enabled / sticky" and "change budget" blocks of `test/registry.test.ts`
-- [ ] 6.4 Port parking on the support store, `adapter` handling, `claims`/`isClaimed`, `getSnapshot`/`subscribe`, `dispose`; verify "registry without a context" in `test/registry.test.ts`
+- [x] 6.4 Port parking on the support store, `adapter` handling, `claims`/`isClaimed`, `getSnapshot`/`subscribe`, `dispose`; verify "registry without a context" in `test/registry.test.ts`
 - [ ] 6.5 Port `test/registry-breaker.test.ts` (drain edge cases, pending-ack cases, 200-acquire scaling, sticky/non-sticky toggles, sync-throwing `registerTool`, support-store parking) and fix whatever it finds; verify all of it passes on every preset it enumerates
 
 ## 7. Surface and docs

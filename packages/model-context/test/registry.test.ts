@@ -656,6 +656,61 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
     });
   });
 
+  describe("registry: Claims expose holders by source", () => {
+    it("lists live holders oldest first and narrows by source", async () => {
+      setup();
+      registry.acquire(defineTool("placeholder_claim"), { owner: "App", source: "app" });
+      const auto = registry.acquire(defineTool("placeholder_claim", { description: "auto" }), {
+        owner: "Auto",
+        source: "auto",
+      });
+      await fake.settle();
+      expect(registry.claims("placeholder_claim").map((c) => [c.owner, c.source, c.status])).toEqual([
+        ["App", "app", "registered"],
+        ["Auto", "auto", "blocked"],
+      ]);
+      expect(registry.isClaimed("placeholder_claim")).toBe(true);
+      expect(registry.isClaimed("placeholder_claim", "auto")).toBe(true);
+      auto.release();
+      expect(registry.isClaimed("placeholder_claim", "app")).toBe(true);
+      expect(registry.isClaimed("placeholder_claim", "auto")).toBe(false);
+      expect(registry.isClaimed("placeholder_none")).toBe(false);
+      await fake.settle();
+    });
+  });
+
+  describe("registry: Snapshot mirrors the live holders", () => {
+    it("is frozen, stable between changes and sorted by name", async () => {
+      setup();
+      const a = registry.acquire(defineTool("placeholder_snap_b"), { owner: "B" });
+      registry.acquire(defineTool("placeholder_snap_a"), { owner: "A", source: "auto" });
+      await fake.settle();
+      const first = registry.getSnapshot();
+      const second = registry.getSnapshot();
+      expect(first).toBe(second);
+      expect(Object.isFrozen(first)).toBe(true);
+      expect(first.map((e) => e.name)).toEqual(["placeholder_snap_a", "placeholder_snap_b"]);
+      expect(first[0]).toEqual({
+        name: "placeholder_snap_a",
+        status: "registered",
+        description: "placeholder description for placeholder_snap_a",
+        readOnly: true,
+        enabled: true,
+        owner: "A",
+        source: "auto",
+      });
+      const notified = vi.fn();
+      registry.subscribe(notified);
+      a.release();
+      expect(notified).toHaveBeenCalled();
+      const third = registry.getSnapshot();
+      expect(third).not.toBe(first);
+      expect(third.map((e) => e.name)).toEqual(["placeholder_snap_a"]);
+      await fake.settle();
+      expect(fake.tools().map((t) => t.name)).toEqual(third.map((e) => e.name));
+    });
+  });
+
   describe("registry: Release is idempotent and stale handles are inert", () => {
     it("leaves a successor untouched when a stale handle is released or updated", async () => {
       setup();
@@ -671,6 +726,24 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       expect(b.status).toBe("registered");
       expect(counts()).toEqual({ register: 1, abort: 0 });
       await expect(fake.executeTool("placeholder_stale")).resolves.toBe("b");
+    });
+  });
+
+  describe("registry: Dispose releases everything", () => {
+    it("aborts every registration, clears the feed and hands out released handles", async () => {
+      setup();
+      registry.acquire(defineTool("placeholder_d1"));
+      registry.acquire(defineTool("placeholder_d2"));
+      registry.acquire(defineTool("placeholder_d3"));
+      await fake.settle();
+      await fake.executeTool("placeholder_d1");
+      expect(registry.activity.getSnapshot()).toHaveLength(1);
+      registry.dispose();
+      await fake.settle();
+      expect(fake.tools()).toEqual([]);
+      expect(counts()).toEqual({ register: 3, abort: 3 });
+      expect(registry.activity.getSnapshot()).toEqual([]);
+      expect(registry.acquire(defineTool("placeholder_d4")).status).toBe("released");
     });
   });
 
@@ -1075,3 +1148,149 @@ function fakeContextWithHangingRegister(): ModelContextLike {
     executeTool: async () => null,
   };
 }
+
+describe("registry without a context", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe("registry: Holders wait for a context", () => {
+    it("parks holders as unsupported, polls, and registers them when the context appears", async () => {
+      vi.useFakeTimers();
+      let context: ModelContextLike | undefined;
+      const registry = createRegistry({ modelContext: () => context, dev: true, warn: () => {} });
+      expect(registry.client).toBe("none");
+      expect(registry.support.getSnapshot().status).toBe("unknown");
+      const handle = registry.acquire(defineTool("placeholder_late"));
+      expect(handle.status).toBe("unsupported");
+      expect(registry.support.getServerSnapshot().status).toBe("unknown");
+      vi.advanceTimersByTime(500 * 2);
+      expect(handle.status).toBe("unsupported");
+      const fake = createFakeModelContext({ preset: "chrome153" });
+      context = fake.modelContext;
+      vi.advanceTimersByTime(500);
+      expect(registry.support.getSnapshot()).toEqual({ status: "available", client: "chrome-native", supported: true });
+      expect(registry.client).toBe("chrome-native");
+      expect(fake.calls.register.map((c) => c.name)).toEqual(["placeholder_late"]);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(handle.status).toBe("registered");
+      expect(vi.getTimerCount()).toBe(0);
+      registry.dispose();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+
+    it("stops the poll when the last parked holder leaves", () => {
+      vi.useFakeTimers();
+      const registry = createRegistry({ modelContext: () => undefined, dev: true, warn: () => {} });
+      const a = registry.acquire(defineTool("placeholder_parked_a"));
+      const b = registry.acquire(defineTool("placeholder_parked_b"));
+      expect(vi.getTimerCount()).toBe(1);
+      a.release();
+      expect(vi.getTimerCount()).toBe(1);
+      b.release();
+      expect(vi.getTimerCount()).toBe(0);
+      registry.dispose();
+    });
+
+    it("does not register a parked holder that was disabled before the context arrived", async () => {
+      vi.useFakeTimers();
+      let context: ModelContextLike | undefined;
+      const registry = createRegistry({ modelContext: () => context, dev: true, warn: () => {} });
+      const handle = registry.acquire(defineTool("placeholder_parked_off"));
+      handle.update(defineTool("placeholder_parked_off"), { enabled: false });
+      const fake = createFakeModelContext({ preset: "chrome152" });
+      context = fake.modelContext;
+      vi.advanceTimersByTime(500);
+      expect(fake.calls.register).toEqual([]);
+      handle.update(defineTool("placeholder_parked_off"), { enabled: true });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fake.calls.register.map((c) => c.name)).toEqual(["placeholder_parked_off"]);
+      expect(handle.status).toBe("registered");
+      registry.dispose();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+
+    it("settles on unavailable after the poll is exhausted and keeps holders unsupported", () => {
+      vi.useFakeTimers();
+      const registry = createRegistry({ modelContext: () => undefined, dev: true, warn: () => {} });
+      const handle = registry.acquire(defineTool("placeholder_never"));
+      vi.advanceTimersByTime(500 * 20);
+      expect(registry.support.getSnapshot().status).toBe("unavailable");
+      expect(handle.status).toBe("unsupported");
+      expect(vi.getTimerCount()).toBe(0);
+      registry.dispose();
+    });
+  });
+
+  describe("client-adapters: Adapter option", () => {
+    it("disables registration under adapter none even when a context exists", () => {
+      const fake = createFakeModelContext({ preset: "chrome152" });
+      const registry = createRegistry({ modelContext: fake.modelContext, adapter: "none", dev: true, warn: () => {} });
+      expect(registry.client).toBe("none");
+      expect(registry.acquire(defineTool("placeholder_off")).status).toBe("unsupported");
+      expect(fake.calls.register).toEqual([]);
+      expect(registry.getModelContext()).toBeUndefined();
+      registry.dispose();
+    });
+
+    it("reports a forced adapter kind and applies its defaults", async () => {
+      const fake = createFakeModelContext({ preset: "chrome153" });
+      const warn = vi.fn<(message: string) => void>();
+      const registry = createRegistry({ modelContext: fake.modelContext, adapter: "chatgpt-shim", dev: true, warn });
+      expect(registry.client).toBe("chatgpt-shim");
+      const handle = registry.acquire(defineTool("placeholder_forced"), { enabled: false });
+      await fake.settle();
+      expect(handle.status).toBe("registered");
+      registry.dispose();
+      await fake.settle();
+    });
+
+    it("finds an installed document.modelContext by default", async () => {
+      const fake = createFakeModelContext({ preset: "chrome152" });
+      fake.install();
+      const registry = createRegistry({ dev: true, warn: () => {} });
+      const handle = registry.acquire(defineTool("placeholder_doc"));
+      await fake.settle();
+      expect(handle.status).toBe("registered");
+      expect(registry.getModelContext()).toBe(fake.modelContext);
+      registry.dispose();
+      await fake.settle();
+      fake.uninstall();
+    });
+  });
+
+  describe("client-adapters: ChatGPT shim facts the registry applies", () => {
+    it("defaults holders to sticky and answers SCOPE_INACTIVE while disabled", async () => {
+      const fake = createFakeModelContext({ preset: "chatgpt" });
+      const registry = createRegistry({ modelContext: fake.modelContext, dev: true, warn: () => {} });
+      const handle = registry.acquire(defineTool("placeholder_shim_sticky", { execute: () => "live" }));
+      await fake.settle();
+      handle.update(defineTool("placeholder_shim_sticky", { execute: () => "live" }), { enabled: false });
+      await fake.settle();
+      expect(handle.status).toBe("registered");
+      expect(fake.tools().map((t) => t.name)).toEqual(["placeholder_shim_sticky"]);
+      await expect(fake.executeTool("placeholder_shim_sticky")).resolves.toMatchObject({
+        ok: false,
+        error: { code: "SCOPE_INACTIVE" },
+      });
+      registry.dispose();
+      await fake.settle();
+    });
+
+    it("does not budget the Chrome presets", async () => {
+      const fake = createFakeModelContext({ preset: "chrome152" });
+      const warn = vi.fn<(message: string) => void>();
+      const registry = createRegistry({ modelContext: fake.modelContext, dev: true, warn });
+      for (let i = 0; i < 11; i += 1) {
+        const handle = registry.acquire(defineTool(`placeholder_chrome_churn_${i}`));
+        await fake.settle();
+        handle.release();
+        await fake.settle();
+      }
+      expect(registry.budget.changes).toBeGreaterThan(10);
+      expect(warn.mock.calls.filter(([m]) => m.includes("tool-set changes"))).toEqual([]);
+      registry.dispose();
+      await fake.settle();
+    });
+  });
+});

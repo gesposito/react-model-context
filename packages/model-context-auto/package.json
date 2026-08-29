@@ -1,0 +1,48 @@
+{
+  "name": "model-context-auto",
+  "version": "0.0.0",
+  "description": "Derives a WebMCP tool set from what a React page renders: a DOM and fiber deriver over the model-context registry, a status HUD and a standalone script-tag bundle.",
+  "keywords": [
+    "webmcp",
+    "model-context",
+    "mcp",
+    "agents",
+    "tools",
+    "dom"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup && bun run build:standalone",
+    "build:standalone": "bun build src/standalone.ts --format iife --minify --target browser --outfile dist/standalone.global.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "model-context": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "jsdom": "^27.0.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

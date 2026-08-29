@@ -19,6 +19,23 @@
         "vitest": "^4.0.0",
       },
     },
+    "packages/model-context-auto": {
+      "name": "model-context-auto",
+      "version": "0.0.0",
+      "dependencies": {
+        "model-context": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/react": "^19.2.0",
+        "@types/react-dom": "^19.2.0",
+        "jsdom": "^27.0.0",
+        "react": "19.2.8",
+        "react-dom": "19.2.8",
+        "tsup": "^8.5.0",
+        "typescript": "^5.9.0",
+        "vitest": "^4.0.0",
+      },
+    },
     "packages/react-model-context": {
       "name": "react-model-context",
       "version": "0.0.0",
@@ -376,6 +393,8 @@
     "mlly": ["mlly@1.8.2", "", { "dependencies": { "acorn": "^8.16.0", "pathe": "^2.0.3", "pkg-types": "^1.3.1", "ufo": "^1.6.3" } }, "sha512-d+ObxMQFmbt10sretNDytwt85VrbkhhUA/JBGm1MPaWJ65Cl4wOgLaB1NYvJSZ0Ef03MMEU/0xpPMXUIQ29UfA=="],
 
     "model-context": ["model-context@workspace:packages/model-context"],
+
+    "model-context-auto": ["model-context-auto@workspace:packages/model-context-auto"],
 
     "ms": ["ms@2.1.3", "", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
 

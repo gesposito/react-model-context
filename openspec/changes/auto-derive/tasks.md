@@ -2,7 +2,7 @@ Estimate: 14 h
 
 ## 1. Package scaffold
 
-- [ ] 1.1 Create `packages/model-context-auto` (package.json with workspace dep on `model-context`, tsup config, vitest + jsdom config, `build:standalone` script) and verify `bun run build` produces `dist/index.js`, `dist/index.d.ts` and `dist/standalone.global.js` (test/build.test.ts reads the files and checks the IIFE has no `import`)
+- [x] 1.1 Create `packages/model-context-auto` (package.json with workspace dep on `model-context`, tsup config, vitest + jsdom config, `build:standalone` script) and verify `bun run build` produces `dist/index.js`, `dist/index.d.ts` and `dist/standalone.global.js` (test/build.test.ts reads the files and checks the IIFE has no `import`)
 - [ ] 1.2 Add the `./auto` subpath to `packages/react-model-context` (exports map, tsup entry, workspace dep on `model-context-auto`) and verify `bun run typecheck` passes across the workspace
 
 ## 2. DOM and React internals helpers

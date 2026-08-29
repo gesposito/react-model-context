@@ -391,6 +391,35 @@ describe("Typed failures, never exceptions", () => {
     await expect(h.call("list_todos")).resolves.toMatchObject({ ok: true, total: 1 });
   });
 
+  it("answers internal when the read-only list tool cannot read the page", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "1", title: "Only", completed: false }]} />);
+    start(h);
+    await h.fake.settle();
+
+    // The list tool re-scans and re-learns before it answers; a page that
+    // throws while it does owes the same typed failure as an action tool.
+    const queryAll = Element.prototype.querySelectorAll;
+    Element.prototype.querySelectorAll = function throwing(): never {
+      throw new Error("placeholder: the page threw during the scan");
+    };
+    let result: Record<string, any>;
+    try {
+      result = await h.call("list_todos");
+    } finally {
+      Element.prototype.querySelectorAll = queryAll;
+    }
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "internal", message: "placeholder: the page threw during the scan" },
+      counts: { total: 1 },
+      filter: "all",
+      total: 1,
+    });
+    expect(result.todos).toHaveLength(1);
+    await expect(h.call("list_todos")).resolves.toMatchObject({ ok: true, total: 1 });
+  });
+
   it("keeps the page working when an app click handler throws", async () => {
     const h = await setup();
     const errors: string[] = [];

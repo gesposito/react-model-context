@@ -554,19 +554,36 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     };
   };
 
+  /**
+   * A failure carries the snapshot of the moment, so an agent reading it knows
+   * the state its call left behind. Reading the page can itself throw — the
+   * failure is worth more than the fields.
+   */
+  const failing = (code: AutoErrorCode, message: string): AutoFailure => {
+    const failure = fail(code, message);
+    try {
+      return { ...failure, ...snapshotFields() };
+    } catch {
+      return failure;
+    }
+  };
+
+  /** The typed answer to anything a tool body throws: the one code that is not a page state. */
+  const internal = (error: unknown): AutoFailure =>
+    failing("internal", error instanceof Error ? error.message : String(error));
+
   /** Wraps a tool body: serialised, exception-safe, and bound to the intent that owns it at call time. */
   const execute =
     (key: string, action: string, body: (args: Args) => Body) =>
     (args: unknown): Promise<unknown> =>
       serial(async () => {
-        const intent = intents.get(key);
-        if (!intent) return fail("unavailable", `"${action}" is no longer derived from the page`);
         try {
+          const intent = intents.get(key);
+          if (!intent) return failing("unavailable", `"${action}" is no longer derived from the page`);
           const input = args && typeof args === "object" ? (args as Args) : {};
           return await act(intent, action, body(input));
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          return fail("internal", message);
+          return internal(error);
         }
       });
 
@@ -789,16 +806,23 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
             description: `Read-only snapshot of the ${plural()} list: every ${noun()} with its stable id and fields (including ones hidden by the current filter, marked visible:false), counts, and the current filter. Call it to get ids; action tools already return the same snapshot.`,
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
             annotations: { readOnlyHint: true, untrustedContentHint: true },
+            // The read-only tool answers from the page model instead of acting
+            // on it, so it does not go through `execute`; it owes the same typed
+            // failure for anything the scan, the page or `onTool` throws.
             execute: () =>
               serial(async () => {
-                const self = intents.get("list");
-                if (!self) return fail("unavailable", "the list is no longer derived from the page");
-                scan();
-                if (ignoredNow(self)) {
-                  return fail("unavailable", `"${self.name}" is opted out (data-webmcp="ignore") right now`);
+                try {
+                  const self = intents.get("list");
+                  if (!self) return failing("unavailable", "the list is no longer derived from the page");
+                  scan();
+                  if (ignoredNow(self)) {
+                    return failing("unavailable", `"${self.name}" is opted out (data-webmcp="ignore") right now`);
+                  }
+                  learn();
+                  return { ok: true, ...snapshotFields() };
+                } catch (error) {
+                  return internal(error);
                 }
-                learn();
-                return { ok: true, ...snapshotFields() };
               }),
           },
           list,

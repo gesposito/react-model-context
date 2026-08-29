@@ -28,13 +28,14 @@ Then, in the consuming project:
 bun link react-model-context     # or: bun pm pack here and install the tarball
 ```
 
-Three entry points; `./auto` arrives with a later change.
+Four entry points.
 
 | Import | Contents |
 | --- | --- |
 | `react-model-context` | provider, hooks, `<Tool>`, `<ToolScope>`, `useSnapshotTool`, the collaboration layer, plus every export of `model-context` |
 | `react-model-context/jsx` | the `toolname` attribute types for declarative forms and `useAgentSubmit` |
 | `react-model-context/panel` | `<AgentPanel>`, `mountAgentPanel`, `useToolsView` and the catalog types |
+| `react-model-context/auto` | `<AutoTools>`, plus the engine surface of [`model-context-auto`](../model-context-auto) |
 
 ## Quick start
 

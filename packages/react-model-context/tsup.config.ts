@@ -3,11 +3,12 @@ import { defineConfig, type Options } from "tsup";
 const HOOKS_ENTRY = "src/index.ts";
 const JSX_ENTRY = "src/jsx/index.ts";
 const PANEL_ENTRY = "src/panel/index.ts";
+const AUTO_ENTRY = "src/auto/index.ts";
 
 // Every entry of this package exports React hooks, components or the JSX
 // attribute types, so all of them carry the 'use client' directive in the
 // published bundle.
-const CLIENT_ENTRIES = [HOOKS_ENTRY, JSX_ENTRY, PANEL_ENTRY];
+const CLIENT_ENTRIES = [HOOKS_ENTRY, JSX_ENTRY, PANEL_ENTRY, AUTO_ENTRY];
 
 // esbuild drops the 'use client' directive of a bundled entry, so the client
 // chunks get it back here. A per-chunk plugin keeps this a single build (tsup
@@ -29,6 +30,7 @@ export default defineConfig({
     index: HOOKS_ENTRY,
     "jsx/index": JSX_ENTRY,
     "panel/index": PANEL_ENTRY,
+    "auto/index": AUTO_ENTRY,
   },
   format: ["esm"],
   dts: true,
@@ -37,6 +39,14 @@ export default defineConfig({
   splitting: true,
   treeshake: false,
   target: "es2022",
-  external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "model-context", "model-context/testing"],
+  external: [
+    "react",
+    "react-dom",
+    "react-dom/client",
+    "react/jsx-runtime",
+    "model-context",
+    "model-context/testing",
+    "model-context-auto",
+  ],
   plugins: [useClientDirective],
 });

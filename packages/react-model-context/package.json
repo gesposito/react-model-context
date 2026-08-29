@@ -27,6 +27,10 @@
     "./panel": {
       "types": "./dist/panel/index.d.ts",
       "import": "./dist/panel/index.js"
+    },
+    "./auto": {
+      "types": "./dist/auto/index.d.ts",
+      "import": "./dist/auto/index.js"
     }
   },
   "files": [
@@ -44,7 +48,8 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "model-context": "workspace:*"
+    "model-context": "workspace:*",
+    "model-context-auto": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.0",

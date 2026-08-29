@@ -2,11 +2,12 @@
 // through, and how a hook that claims a derived name takes it over. The page
 // fixture and the harness are the engine package's, so both sides of the
 // subpath are exercised against the same TodoMVC.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { App, CORE, FULL, setup, sleep, teardown } from "../../model-context-auto/test/support/todomvc";
-import { AutoTools, SCOPE_ATTRIBUTE, startAutoTools } from "../src/auto/index";
+import { UNSUPPORTED_MESSAGE } from "model-context-auto";
+import { AutoTools, HUD_TAG, SCOPE_ATTRIBUTE, startAutoTools } from "../src/auto/index";
 import { ModelContextProvider, getDefaultRegistry, useWebMCPTool } from "../src/index";
 
 /** An application tool claiming a name the deriver produces for the fixture. */
@@ -312,5 +313,113 @@ describe("StrictMode costs one registration", () => {
     expect(derivedDuringRender).toBe(0);
     await h.fake.settle();
     expect(h.names()).toEqual(CORE);
+  });
+});
+
+describe("hud prop", () => {
+  const hosts = (): Element[] => [...document.querySelectorAll(HUD_TAG)];
+  const hudText = (): string => hosts()[0]?.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+  const waitFor = async (condition: () => boolean, attempts = 300): Promise<void> => {
+    for (let i = 0; i < attempts && !condition(); i += 1) await sleep(1);
+    expect(condition()).toBe(true);
+  };
+
+  afterEach(() => {
+    for (const host of hosts()) host.remove();
+  });
+
+  it("mounts one panel for the component's lifetime, StrictMode included, and removes it on unmount", async () => {
+    const h = await setup();
+    await h.render(
+      <StrictMode>
+        <AutoTools registry={h.registry} root={h.container} hud>
+          <App />
+        </AutoTools>
+      </StrictMode>,
+    );
+    await h.fake.settle();
+
+    expect(h.names()).toEqual(CORE);
+    expect(hosts()).toHaveLength(1);
+    expect(hosts()[0]!.getAttribute("data-webmcp")).toBe("ignore");
+    expect(hosts()[0]!.parentElement).toBe(document.body);
+    expect(hudText()).toContain("client: Chrome WebMCP");
+    expect(hudText()).toContain("4 tools registered");
+    expect(hudText()).toContain("add_todo add");
+
+    await h.call("add_todo", { text: "One" });
+    await h.fake.settle();
+    expect(hudText()).toContain("7 tools registered");
+    expect(hudText()).toContain("delete_todo delete");
+
+    await h.render(
+      <StrictMode>
+        <AutoTools registry={h.registry} root={h.container}>
+          <App />
+        </AutoTools>
+      </StrictMode>,
+    );
+    await h.fake.settle();
+    expect(hosts()).toHaveLength(0);
+    expect(h.names()).toEqual(FULL);
+  });
+
+  it("says WebMCP is off without a model context and switches to the tool list once one appears", async () => {
+    let context: unknown;
+    const h = await setup("chrome152", {
+      modelContext: () => context as never,
+      pollIntervalMs: 1,
+      pollAttempts: 500,
+    });
+    await h.render(
+      <AutoTools registry={h.registry} root={h.container} hud>
+        <App />
+      </AutoTools>,
+    );
+    await sleep(0);
+
+    expect(hosts()).toHaveLength(1);
+    expect(hudText()).toContain(UNSUPPORTED_MESSAGE);
+    expect(hudText()).not.toContain("registered");
+    expect(h.names()).toEqual([]);
+
+    context = h.fake.modelContext;
+    await waitFor(() => hudText().includes("tools registered"));
+    await h.fake.settle();
+
+    expect(hosts()).toHaveLength(1);
+    expect(hudText()).not.toContain(UNSUPPORTED_MESSAGE);
+    expect(hudText()).toContain("4 tools registered");
+    expect(h.names()).toEqual(CORE);
+  });
+
+  it("warns when the page refuses the panel and registers the tools all the same", async () => {
+    const h = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const attachShadow = vi.spyOn(Element.prototype, "attachShadow").mockImplementation(() => {
+      throw new Error("placeholder: shadow root refused");
+    });
+    try {
+      await h.render(
+        <AutoTools registry={h.registry} root={h.container} hud>
+          <App />
+        </AutoTools>,
+      );
+      await h.fake.settle();
+
+      expect(hosts()).toHaveLength(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("HUD not mounted"), expect.any(Error));
+      expect(h.names()).toEqual(CORE);
+
+      await h.call("add_todo", { text: "One" });
+      await h.fake.settle();
+      expect(h.names()).toEqual(FULL);
+      expect(h.titles().map((todo) => todo.title)).toEqual(["One"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      attachShadow.mockRestore();
+      warn.mockRestore();
+    }
   });
 });

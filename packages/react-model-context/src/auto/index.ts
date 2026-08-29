@@ -8,10 +8,16 @@
 // nothing else, and hydration sees no difference.
 import { createElement, useEffect, useRef, type ReactNode } from "react";
 import type { Registry } from "model-context";
-import { startAutoTools, type AutoToolsController, type StartAutoToolsOptions } from "model-context-auto";
+import {
+  mountHudFor,
+  startAutoTools,
+  type AutoToolsController,
+  type HudController,
+  type StartAutoToolsOptions,
+} from "model-context-auto";
 import { useRegistry } from "../context";
 
-export { startAutoTools } from "model-context-auto";
+export { HUD_TAG, startAutoTools } from "model-context-auto";
 export type {
   AutoDiscover,
   AutoErrorCode,
@@ -39,7 +45,16 @@ export interface AutoToolsProps extends Omit<StartAutoToolsOptions, "registry"> 
    * Takes precedence over `root`.
    */
   subtree?: boolean;
+  /**
+   * Mounts the status panel of the standalone bundle (a `<rmc-auto-hud>` host
+   * with a shadow root in the page's bottom-right corner) for the lifetime of
+   * the component. Without a model context the panel says that WebMCP is off in
+   * this browser and switches to the tool list once one appears.
+   */
+  hud?: boolean;
 }
+
+const LOG_PREFIX = "[react-model-context/auto]";
 
 /** Marks the `subtree` wrapper; `display: contents` keeps it out of layout. */
 export const SCOPE_ATTRIBUTE = "data-rmc-auto-scope";
@@ -62,6 +77,7 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
     onTool,
     children,
     subtree = false,
+    hud = false,
   } = props;
   const contextRegistry = useRegistry();
   const registry = registryProp ?? contextRegistry;
@@ -74,6 +90,8 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
   }, [onTool]);
 
   const scopeRef = useRef<HTMLDivElement>(null);
+  // The panel reads the tool list through this ref, so a restart of the deriver
+  // (a prop change) shows up in the panel without remounting it.
   const controllerRef = useRef<AutoToolsController | null>(null);
 
   useEffect(() => {
@@ -96,6 +114,30 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
       if (controllerRef.current === controller) controllerRef.current = null;
     };
   }, [registry, root, subtree, prefix, discover, maxResultItems, maxTools]);
+
+  useEffect(() => {
+    if (!hud) return;
+    const tools = (): ReturnType<AutoToolsController["tools"]> => controllerRef.current?.tools() ?? [];
+    let panel: HudController | null = null;
+    let supported: boolean | null = null;
+    // One panel for the component's lifetime; a support change (the context
+    // arriving after mount) swaps the message for the list, and a panel the
+    // user dismissed stays dismissed.
+    const mount = (): void => {
+      if (panel !== null && !panel.host.isConnected) return;
+      const present = registry.getModelContext() !== undefined;
+      if (panel !== null && present === supported) return;
+      panel?.remove();
+      supported = present;
+      panel = mountHudFor(registry, tools, LOG_PREFIX);
+    };
+    mount();
+    const unsubscribe = registry.support.subscribe(mount);
+    return () => {
+      unsubscribe();
+      panel?.remove();
+    };
+  }, [registry, hud]);
 
   if (subtree) return createElement("div", { ref: scopeRef, style: SCOPE_STYLE, [SCOPE_ATTRIBUTE]: "" }, children);
   return children ?? null;

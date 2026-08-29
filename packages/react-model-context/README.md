@@ -544,9 +544,10 @@ of a `<form toolname>` are left alone: the browser's declarative API publishes
 that form as a tool already.
 
 `<AutoScope>` is the marker as a component, for a subtree that would rather not
-carry an attribute: it renders a `<div style="display:contents">` with
-`data-webmcp="derive"` or `data-webmcp="ignore"`, on the server as well, and
-flipping the prop moves the marker without remounting the children.
+carry an attribute: given exactly one of `derive` and `ignore` it renders a
+`<div style="display:contents">` with `data-webmcp="derive"` or
+`data-webmcp="ignore"`, on the server as well, and flipping the prop moves the
+marker without remounting the children.
 
 ```tsx
 import { AutoScope, AutoTools } from "react-model-context/auto";

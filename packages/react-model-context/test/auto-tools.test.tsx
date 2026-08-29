@@ -3,7 +3,7 @@
 // fixture and the harness are the engine package's, so both sides of the
 // subpath are exercised against the same TodoMVC.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StrictMode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { App, CORE, FULL, setup, sleep, teardown } from "../../model-context-auto/test/support/todomvc";
 import { UNSUPPORTED_MESSAGE } from "model-context-auto";
@@ -280,6 +280,20 @@ describe("AutoScope marks a subtree", () => {
         </AutoScope>,
       ),
     ).toContain('data-webmcp="ignore"');
+  });
+
+  it("marks nothing when a caller without the types passes neither prop", () => {
+    // The union rejects this at the type level; a JavaScript caller can still
+    // write it, and a scope that says neither is not an opt-out.
+    const Untyped = AutoScope as (props: { children?: ReactNode }) => ReactNode;
+    const html = renderToString(
+      <Untyped>
+        <p>placeholder child</p>
+      </Untyped>,
+    );
+    expect(html).toContain('<div style="display:contents"');
+    expect(html).not.toContain("data-webmcp");
+    expect(html).toContain("<p>placeholder child</p>");
   });
 });
 

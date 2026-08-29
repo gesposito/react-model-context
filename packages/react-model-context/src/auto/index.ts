@@ -147,8 +147,11 @@ export type AutoScopeProps = { children?: ReactNode } & (
  * The wrapper `subtree` uses, carrying the marker instead: a `display: contents`
  * element the browser lays out as if it were not there, emitted by a server
  * render as well, so the markers are in the HTML before any effect runs.
+ * A scope that carries neither prop — which only a caller without the types can
+ * write — marks nothing, and the nearest marker above it keeps deciding.
  */
 export function AutoScope(props: AutoScopeProps): ReactNode {
-  const { children, derive } = props as { children?: ReactNode; derive?: true };
-  return createElement("div", { style: SCOPE_STYLE, "data-webmcp": derive ? "derive" : "ignore" }, children);
+  const { children, derive, ignore } = props as { children?: ReactNode; derive?: boolean; ignore?: boolean };
+  const marker = derive ? "derive" : ignore ? "ignore" : undefined;
+  return createElement("div", { style: SCOPE_STYLE, "data-webmcp": marker }, children);
 }

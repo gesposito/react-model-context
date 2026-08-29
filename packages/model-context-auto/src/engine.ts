@@ -1315,14 +1315,16 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    * The notification pass walks the intents holding a slot and no further: a
    * candidate the cap turned away holds nothing to release and takes nothing
    * back until a scan hands it a slot, so the bill for settling is `maxTools`
-   * claim lookups per notification whatever the page renders.
+   * claim lookups per notification whatever the page renders. The opt-out walk
+   * of a full pass follows the slots for the same reason: `admit` runs first, so
+   * a candidate handed a slot by this scan is walked on this pass.
    */
   const reconcile = (full: boolean): void => {
     if (stopped) return;
     for (const intent of full ? [...intents.values()] : admitted) {
       if (intent.reason === "vetoed") continue;
       if (!full && intents.get(intent.key) !== intent) continue;
-      if (full) intent.ignored = ignoredNow(intent);
+      if (full) intent.ignored = intent.admitted && ignoredNow(intent);
       const overridden = registry.isClaimed(intent.name, "app");
       const ignored = !overridden && intent.ignored;
       const wanted = !overridden && !ignored && intent.admitted;

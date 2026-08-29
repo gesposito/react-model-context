@@ -59,6 +59,12 @@ indexes now — `named`, a count per tool name, and `variants`, the button inten
 per digit-folded slug — and the notification pass walks the slots (`admitted`)
 instead of the candidates, which is what "settlement linear in the number of
 notifications" asked for: at the default cap it costs 64 claim lookups per
-notification whatever the page renders. The spec's "Registry notifications cost
-no DOM work" says the slots rather than "its intents", and D2's collection pass
-is unchanged.
+notification whatever the page renders. A full pass reads the opt-out subtree
+for the slots too — `admit` runs before it, so a candidate handed a slot by this
+scan is walked on this pass, and a candidate the cap turned away reports
+`capped` without a second `closest()` walk of its own. Measured again in jsdom
+at the default cap, medians of five: a boot scan of 500 React buttons costs
+18.4 ms before the change and 19.1 ms after, 2,000 buttons 42.0 ms and 41.3 ms,
+and a rescan of 2,000 buttons 18.6 ms and 11.5 ms. The spec's "Registry
+notifications cost no DOM work" says the slots rather than "its intents", and
+D2's collection pass is unchanged.

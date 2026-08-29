@@ -282,6 +282,177 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
     });
   });
 
+  describe("registry: Failures reach the agent as data", () => {
+    it("maps thrown values to codes and passes results through", async () => {
+      setup();
+      registry.acquire(
+        defineTool("placeholder_range", {
+          execute: () => {
+            throw new RangeError("out of range");
+          },
+        }),
+      );
+      registry.acquire(
+        defineTool("placeholder_string", {
+          execute: () => {
+            throw "just a string";
+          },
+        }),
+      );
+      registry.acquire(
+        defineTool("placeholder_plain", {
+          execute: () => {
+            throw new Error("placeholder failure");
+          },
+        }),
+      );
+      registry.acquire(
+        defineTool("placeholder_named", {
+          execute: () => {
+            throw { name: "Custom", message: "custom failure" };
+          },
+        }),
+      );
+      await fake.settle();
+      await expect(fake.executeTool("placeholder_range")).resolves.toEqual({
+        ok: false,
+        error: { code: "RangeError", message: "out of range" },
+      });
+      await expect(fake.executeTool("placeholder_string")).resolves.toEqual({
+        ok: false,
+        error: { code: "EXECUTE_FAILED", message: "just a string" },
+      });
+      await expect(fake.executeTool("placeholder_plain")).resolves.toEqual({
+        ok: false,
+        error: { code: "EXECUTE_FAILED", message: "placeholder failure" },
+      });
+      await expect(fake.executeTool("placeholder_named")).resolves.toEqual({
+        ok: false,
+        error: { code: "Custom", message: "custom failure" },
+      });
+      expect(fake.log.filter((line) => line.startsWith("execute-failed"))).toEqual([]);
+    });
+
+    it("passes results through, mapping only undefined to null", async () => {
+      setup();
+      const values: [string, unknown, unknown][] = [
+        ["undef", undefined, null],
+        ["null", null, null],
+        ["zero", 0, 0],
+        ["empty", "", ""],
+        ["false", false, false],
+        ["array", [], []],
+      ];
+      for (const [label, produced] of values) {
+        registry.acquire(defineTool(`placeholder_result_${label}`, { execute: () => produced }));
+      }
+      await fake.settle();
+      for (const [label, , expected] of values) {
+        await expect(fake.executeTool(`placeholder_result_${label}`)).resolves.toEqual(expected);
+      }
+    });
+
+    it("returns what onError maps and reports a throwing onError like the original failure", async () => {
+      setup();
+      registry.acquire(defineTool("placeholder_mapped", { execute: () => Promise.reject(new Error("x")) }), {
+        onError: () => ({ ok: false, handled: true }),
+      });
+      registry.acquire(defineTool("placeholder_mapper_throws", { execute: () => Promise.reject(new Error("x")) }), {
+        onError: () => {
+          throw new TypeError("mapper blew up");
+        },
+      });
+      await fake.settle();
+      await expect(fake.executeTool("placeholder_mapped")).resolves.toEqual({ ok: false, handled: true });
+      await expect(fake.executeTool("placeholder_mapper_throws")).resolves.toEqual({
+        ok: false,
+        error: { code: "TypeError", message: "mapper blew up" },
+      });
+    });
+  });
+
+  describe("registry: Input is validated before execute", () => {
+    it("answers INVALID_INPUT with issues and never calls execute", async () => {
+      setup();
+      const execute = vi.fn(() => "ran");
+      registry.acquire(
+        defineTool("placeholder_required", {
+          execute,
+          inputSchema: {
+            type: "object",
+            properties: { id: { type: "string" } },
+            required: ["id"],
+            additionalProperties: false,
+          },
+        }),
+      );
+      registry.acquire(defineTool("placeholder_validate", { execute }));
+      registry.acquire(defineTool("placeholder_unchecked", { execute }), { validateInput: false });
+      await fake.settle();
+      const missing = (await fake.executeTool("placeholder_required", {})) as ToolFailure;
+      expect(missing.ok).toBe(false);
+      expect(missing.error.code).toBe("INVALID_INPUT");
+      expect(missing.error.issues).toEqual([expect.objectContaining({ path: "/id", code: "required" })]);
+      const wrongType = (await fake.executeTool("placeholder_validate", { value: 1 })) as ToolFailure;
+      expect(wrongType.error.issues).toEqual([expect.objectContaining({ path: "/value", code: "type" })]);
+      expect(execute).not.toHaveBeenCalled();
+      await expect(fake.executeTool("placeholder_validate", { value: "ok" })).resolves.toBe("ran");
+      await expect(fake.executeTool("placeholder_unchecked", { value: 1 })).resolves.toBe("ran");
+    });
+  });
+
+  describe("registry: Update repoints or re-registers", () => {
+    it("repoints execute for an equal fingerprint and re-registers for a different one", async () => {
+      setup();
+      const handle = registry.acquire(defineTool("placeholder_update", { execute: () => "v1" }));
+      await fake.settle();
+      handle.update(defineTool("placeholder_update", { execute: () => "v2" }));
+      await fake.settle();
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+      await expect(fake.executeTool("placeholder_update")).resolves.toBe("v2");
+      handle.update(defineTool("placeholder_update", { description: "changed", execute: () => "v3" }));
+      expect(counts()).toEqual({ register: 2, abort: 1 });
+      await fake.settle();
+      expect(handle.status).toBe("registered");
+      expect(fake.tools().map((t) => t.description)).toEqual(["changed"]);
+      await expect(fake.executeTool("placeholder_update")).resolves.toBe("v3");
+    });
+
+    it("waits for a drain in progress before aborting and registering anew", async () => {
+      setup();
+      const finish = deferred<unknown>();
+      const handle = registry.acquire(defineTool("placeholder_update_drain", { execute: () => finish.promise }));
+      await fake.settle();
+      const call = fake.executeTool("placeholder_update_drain");
+      await microtasks();
+      handle.update(defineTool("placeholder_update_drain", { description: "next", execute: () => "next" }));
+      expect(handle.status).toBe("pending");
+      expect(counts()).toEqual({ register: 1, abort: 0 });
+      finish.resolve("old");
+      await expect(call).resolves.toBe("old");
+      await fake.settle();
+      expect(counts()).toEqual({ register: 2, abort: 1 });
+      expect(handle.status).toBe("registered");
+      await expect(fake.executeTool("placeholder_update_drain")).resolves.toBe("next");
+    });
+
+    it("does not re-issue registerTool for an unchanged descriptor on a refused holder", async () => {
+      fake = createFakeModelContext({ preset, policy: "deny" });
+      warn = vi.fn<(message: string) => void>();
+      registry = createRegistry({ modelContext: fake.modelContext, dev: true, warn });
+      const handle = registry.acquire(defineTool("placeholder_refused"));
+      await fake.settle();
+      expect(handle.status).toBe("blocked");
+      const registers = fake.calls.register.length;
+      handle.update(defineTool("placeholder_refused"));
+      await fake.settle();
+      expect(fake.calls.register).toHaveLength(registers);
+      handle.update(defineTool("placeholder_refused", { description: "different" }));
+      await fake.settle();
+      expect(fake.calls.register.length).toBe(registers + 1);
+    });
+  });
+
   describe("registry: Registration failures are reported, never thrown", () => {
     it("marks a NotAllowedError blocked and warns about Permissions-Policy", async () => {
       fake = createFakeModelContext({ preset, policy: "deny" });
@@ -396,6 +567,141 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       expect(b.status).toBe("registered");
       expect(counts()).toEqual({ register: 1, abort: 0 });
       await expect(fake.executeTool("placeholder_stale")).resolves.toBe("b");
+    });
+  });
+
+  describe("activity-feed: One entry per routed call", () => {
+    const feed = () => registry.activity.getSnapshot();
+
+    it("opens a running entry when a call starts and settles it with the result", async () => {
+      setup();
+      const started = deferred();
+      const finish = deferred<unknown>();
+      registry.acquire(
+        defineTool("placeholder_feed", {
+          execute: () => {
+            started.resolve();
+            return finish.promise;
+          },
+        }),
+      );
+      await fake.settle();
+      const notified = vi.fn();
+      const unsubscribe = registry.activity.subscribe(notified);
+      expect(feed()).toEqual([]);
+      const call = fake.executeTool("placeholder_feed", { value: "v" });
+      await started.promise;
+      expect(feed()).toHaveLength(1);
+      expect(feed()[0]).toMatchObject({
+        tool: "placeholder_feed",
+        args: '{"value":"v"}',
+        status: "running",
+        invocationId: null,
+        code: null,
+        endedAt: null,
+        touched: [],
+        confirmation: null,
+      });
+      expect(feed()[0]!.id).toMatch(/^act_\d+$/);
+      expect(registry.activity.getPresence()).toEqual({ status: "working", tool: "placeholder_feed", inFlight: 1 });
+      finish.resolve({ ok: true, echoed: "v" });
+      await expect(call).resolves.toEqual({ ok: true, echoed: "v" });
+      expect(feed()[0]).toMatchObject({ status: "ok", code: null, message: null });
+      expect(typeof feed()[0]!.durationMs).toBe("number");
+      expect(feed()[0]!.endedAt!).toBeGreaterThanOrEqual(feed()[0]!.startedAt);
+      expect(registry.activity.getPresence()).toEqual({ status: "idle", tool: null, inFlight: 0 });
+      expect(notified).toHaveBeenCalledTimes(2);
+      unsubscribe();
+    });
+
+    it("settles a validation rejection, a gated call and a call after release with the failure returned", async () => {
+      setup();
+      const execute = vi.fn(() => "ran");
+      registry.acquire(defineTool("placeholder_feed_invalid", { execute }));
+      registry.acquire(defineTool("placeholder_feed_off", { execute }), { enabled: false, sticky: true });
+      const released = registry.acquire(defineTool("placeholder_feed_gone", { execute }));
+      await fake.settle();
+      await expect(fake.executeTool("placeholder_feed_invalid", { value: 1 })).resolves.toMatchObject({
+        ok: false,
+        error: { code: "INVALID_INPUT" },
+      });
+      await expect(fake.executeTool("placeholder_feed_off")).resolves.toMatchObject({
+        ok: false,
+        error: { code: "SCOPE_INACTIVE" },
+      });
+      // The descriptor the browser holds, called after its holder released (the drain window on Chrome 152).
+      const descriptor = fake.calls.register.find((c) => c.name === "placeholder_feed_gone")!.tool;
+      released.release();
+      await expect(descriptor.execute({}, undefined)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "TOOL_RELEASED" },
+      });
+      expect(execute).not.toHaveBeenCalled();
+      expect(feed().map((entry) => [entry.tool, entry.status, entry.code])).toEqual([
+        ["placeholder_feed_invalid", "error", "INVALID_INPUT"],
+        ["placeholder_feed_off", "error", "SCOPE_INACTIVE"],
+        ["placeholder_feed_gone", "error", "TOOL_RELEASED"],
+      ]);
+      expect(feed().every((entry) => entry.endedAt !== null)).toBe(true);
+      await fake.settle();
+    });
+
+    it("hands execute a ctx.activityId addressing the running entry", async () => {
+      setup();
+      let seen: string | undefined;
+      registry.acquire(
+        defineTool("placeholder_feed_ctx", {
+          execute: (_args: unknown, ctx?: ExecuteContext) => {
+            seen = (ctx as { activityId?: string } | undefined)?.activityId;
+            registry.activity.link(seen!, "inv_1");
+            registry.activity.touched("inv_1", "placeholder_feed_ctx", ["a", "b", "a"]);
+            return "done";
+          },
+        }),
+      );
+      await fake.settle();
+      await fake.executeTool("placeholder_feed_ctx");
+      expect(seen).toBe(feed()[0]!.id);
+      expect(feed()[0]).toMatchObject({ invocationId: "inv_1", touched: ["a", "b"], status: "ok" });
+    });
+
+    it("keeps at most activity.maxEntries settled entries and cuts arguments at maxArgsChars", async () => {
+      setup({ activity: { maxEntries: 2, maxArgsChars: 16 } });
+      registry.acquire(defineTool("placeholder_feed_cap"));
+      await fake.settle();
+      await fake.executeTool("placeholder_feed_cap", { value: "1" });
+      await fake.executeTool("placeholder_feed_cap", { value: "2" });
+      await fake.executeTool("placeholder_feed_cap", { value: "3".repeat(40) });
+      expect(feed().map((entry) => entry.args)).toEqual(['{"value":"2"}', '{"value":"33333…']);
+    });
+  });
+
+  describe("activity-feed: Thrown errors close the entry", () => {
+    const feed = () => registry.activity.getSnapshot();
+
+    it("closes with the thrown error's name whether or not onError maps it", async () => {
+      setup();
+      registry.acquire(
+        defineTool("placeholder_feed_throw", {
+          execute: () => {
+            throw new RangeError("boom");
+          },
+        }),
+      );
+      registry.acquire(
+        defineTool("placeholder_feed_mapped", { execute: () => Promise.reject(new RangeError("boom")) }),
+        { onError: () => ({ ok: true, recovered: true }) },
+      );
+      await fake.settle();
+      await expect(fake.executeTool("placeholder_feed_throw")).resolves.toEqual({
+        ok: false,
+        error: { code: "RangeError", message: "boom" },
+      });
+      await expect(fake.executeTool("placeholder_feed_mapped")).resolves.toEqual({ ok: true, recovered: true });
+      expect(feed().map((entry) => [entry.tool, entry.status, entry.code, entry.message])).toEqual([
+        ["placeholder_feed_throw", "error", "RangeError", "boom"],
+        ["placeholder_feed_mapped", "error", "RangeError", "boom"],
+      ]);
     });
   });
 

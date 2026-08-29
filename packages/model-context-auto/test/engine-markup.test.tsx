@@ -313,6 +313,28 @@ describe("Markup changes are live", () => {
     expect(h.titles()).toEqual([]);
   });
 
+  // A row's remove control sits inside the list, so the delete tool has to read
+  // it on every scan for a hint the page computes from state to reach the tool.
+  it("takes the consequential hint a row's remove control gains after derivation", async () => {
+    const h = await setup("chrome153");
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
+    start(h);
+    await h.fake.settle();
+    const hint = (): unknown =>
+      (h.fake.tools().find((tool) => tool.name === "delete_todo")!.annotations as Record<string, unknown> | undefined)
+        ?.consequentialHint;
+    expect(hint()).toBe(true);
+
+    h.container.querySelector("li button.destroy")!.setAttribute("data-webmcp-consequential", "false");
+    await settleScan();
+    await h.fake.settle();
+
+    expect(hint()).toBe(false);
+    // Still the same tool, bound to the same rows, which the call proves.
+    await expect(h.call("delete_todo", { id: "a" })).resolves.toMatchObject({ ok: true });
+    expect(h.titles()).toEqual([]);
+  });
+
   it("re-scans for every attribute of the vocabulary", async () => {
     const h = await setup();
     await h.render(<Fields fields={[{ label: "Note" }]} />);

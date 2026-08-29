@@ -444,6 +444,17 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return out;
   };
 
+  /** The first rendered row that carries a record: the one whose affordances stand for every row's. */
+  const sampleRow = (): Row | null => {
+    const list = liveList();
+    if (!list) return null;
+    for (const li of listRows(list)) {
+      const rec = rowRecord(li, list);
+      if (rec) return { li, rec };
+    }
+    return null;
+  };
+
   const itemParts = (li: Element): ItemParts => {
     const elements = [...li.querySelectorAll("*")].filter((e) => !isIgnored(e, mode));
     const find = (predicate: (element: Element, props: Args) => boolean): Element | null =>
@@ -598,7 +609,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
   const learnCaps = (): void => {
     if (caps.toggle && caps.editTrigger && caps.remove) return;
-    const sample = rows()[0];
+    const sample = sampleRow();
     if (!sample) return;
     const parts = itemParts(sample.li);
     caps.toggle ||= parts.toggle !== null;
@@ -1327,11 +1338,15 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
     if (caps.remove) {
       const name = fullName(`delete_${noun()}`);
-      if (!intents.has("delete") || intents.get("delete")!.name !== name) {
-        const sample = rows()[0];
-        // The row's remove control is what a delete tool clicks, so its markup
-        // is what says whether the tool is consequential.
-        const remove = sample ? itemParts(sample.li).remove : null;
+      const existing = intents.get("delete");
+      const sample = sampleRow();
+      // The row's remove control is what a delete tool clicks, so its markup is
+      // what says whether the tool is consequential, and a change to it is read
+      // on the next scan. A list showing no row has none to read, and the tool
+      // keeps what the last row said.
+      const remove = sample ? itemParts(sample.li).remove : null;
+      const signature = remove ? markupOf(remove) : (existing?.markup ?? "");
+      if (!existing || existing.name !== name || existing.markup !== signature) {
         const removeLabel = nameOf(remove) || "remove";
         const consequential = overridesOf(remove).consequential ?? true;
         addIntent(
@@ -1361,6 +1376,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
           },
           list,
           resolve,
+          { signature, explicit: false },
         );
       }
     }

@@ -91,3 +91,5 @@ export type {
 } from "./hooks";
 export { Tool, ToolScope } from "./components";
 export type { ToolProps, ToolScopeProps } from "./components";
+export { useSnapshotTool } from "./snapshot";
+export type { SnapshotToolOptions } from "./snapshot";

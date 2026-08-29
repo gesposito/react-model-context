@@ -27,4 +27,4 @@ Estimate: 16 h
 
 ## 6. Surface and docs
 
-- [ ] 6.1 Write `src/index.ts` (own exports plus re-exports of model-context) and `README.md` (install, quick start, lifecycle in plain words, declarative forms; wording rules applied); verify `bun run build`, `bun run typecheck` and `bun run test` pass and every spec requirement name appears in a test title
+- [x] 6.1 Write `src/index.ts` (own exports plus re-exports of model-context) and `README.md` (install, quick start, lifecycle in plain words, declarative forms; wording rules applied); verify `bun run build`, `bun run typecheck` and `bun run test` pass and every spec requirement name appears in a test title

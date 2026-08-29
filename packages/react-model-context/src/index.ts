@@ -1,14 +1,35 @@
-// Public surface of the React bindings. The framework-free core is re-exported
-// here as well, so an application that renders tools imports one package.
+// Public surface of the React bindings: the provider, the hooks, the two
+// render-nothing components and the snapshot tool. The framework-free core is
+// re-exported here as well, so an application that renders tools imports one
+// package; the declarative form attributes live behind `react-model-context/jsx`.
 
-export { AWAITING_USER_CONFIRMATION, CHANGE_BUDGET, confirmWithoutHost, createRegistry, TOOL_NAME_PATTERN } from "model-context";
+export { ModelContextProvider, getDefaultRegistry, joinToolName, useRegistry, useTouched } from "./context";
+export type { ModelContextProviderProps, ScopeValue, ToolHost, TouchedMarker } from "./context";
+
+export { sanitizeToolName, useModelContextSupport, useToolId, useWebMCPTool, useWebMCPTools } from "./hooks";
+export type {
+  ModelContextSupport,
+  ToolExecuteContext,
+  ToolRegistration,
+  ToolsRegistration,
+  WebMCPToolDefinition,
+  WebMCPToolOptions,
+} from "./hooks";
+
+export { Tool, ToolScope } from "./components";
+export type { ToolProps, ToolScopeProps } from "./components";
+
+export { useSnapshotTool } from "./snapshot";
+export type { SnapshotToolOptions } from "./snapshot";
+
+// ---- re-exports of the framework-free core ---------------------------------
+
+export { CHANGE_BUDGET, TOOL_NAME_PATTERN, createRegistry } from "model-context";
 export type {
   AcquireOptions,
   AdapterKind,
   ChangeBudget,
   Claim,
-  ConfirmationInput,
-  ConfirmationResult,
   ExecuteContext,
   ExecuteToolInput,
   ExecuteToolOptions,
@@ -16,12 +37,12 @@ export type {
   JsonSchema,
   JsonValue,
   ModelContextLike,
+  RegisterToolOptions,
   RegisteredToolLike,
   Registry,
   RegistryExecuteContext,
   RegistryOptions,
   RegistrySnapshotEntry,
-  RegisterToolOptions,
   ToolAnnotations,
   ToolDefinition,
   ToolErrorCode,
@@ -30,6 +51,9 @@ export type {
   ToolStatus,
   UpdateOptions,
 } from "model-context";
+
+export { AWAITING_USER_CONFIRMATION, confirmWithoutHost } from "model-context";
+export type { ConfirmationInput, ConfirmationResult } from "model-context";
 
 export {
   SERVER_SUPPORT_SNAPSHOT,
@@ -77,19 +101,3 @@ export type {
   AgentActivityStatus,
   AgentPresence,
 } from "model-context";
-
-export { getDefaultRegistry, joinToolName, ModelContextProvider, useRegistry, useTouched } from "./context";
-export type { ModelContextProviderProps, ScopeValue, ToolHost, TouchedMarker } from "./context";
-export { sanitizeToolName, useModelContextSupport, useToolId, useWebMCPTool, useWebMCPTools } from "./hooks";
-export type {
-  ModelContextSupport,
-  ToolExecuteContext,
-  ToolRegistration,
-  ToolsRegistration,
-  WebMCPToolDefinition,
-  WebMCPToolOptions,
-} from "./hooks";
-export { Tool, ToolScope } from "./components";
-export type { ToolProps, ToolScopeProps } from "./components";
-export { useSnapshotTool } from "./snapshot";
-export type { SnapshotToolOptions } from "./snapshot";

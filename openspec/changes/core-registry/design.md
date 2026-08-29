@@ -79,3 +79,16 @@ Emitted through `options.warn` (default `console.warn`), prefixed `[model-contex
 ## Migration Plan
 
 Greenfield: no migration. The prototype stays untouched and keeps serving the current deployment until the demo repo replaces it.
+
+## Deviations
+
+- **2026-08-29 — the activity feed's `maxEntries` counts settled entries.** The
+  `activity-feed` Retention requirement asks for "at most `maxEntries` entries,
+  dropping the oldest settled ones first and never a running one", while its
+  Overflow scenario asks that a feed with `maxEntries: 3` hold four entries (the
+  running one plus the three newest settled). Both cannot hold at once, so the
+  cap is applied to the settled entries: a running entry is never dropped and
+  never counted against the cap, which satisfies the scenario and keeps the
+  requirement's ordering rule ("oldest settled first, never a running one"). A
+  feed with calls in flight can therefore hold more than `maxEntries` entries
+  for as long as those calls run.

@@ -22,7 +22,7 @@ Estimate: 24 h
 
 ## 5. Activity feed
 
-- [ ] 5.1 Port `src/activity.ts` (`createActivityStore`, `classifyResult`, `classifyThrown`, `summarizeArgs`, retention, links, throwing-subscriber isolation); verify a new `test/activity.test.ts` covers every `activity-feed` requirement that does not need the registry (retention, presence, links, clear, throwing subscriber)
+- [x] 5.1 Port `src/activity.ts` (`createActivityStore`, `classifyResult`, `classifyThrown`, `summarizeArgs`, retention, links, throwing-subscriber isolation); verify a new `test/activity.test.ts` covers every `activity-feed` requirement that does not need the registry (retention, presence, links, clear, throwing subscriber)
 
 ## 6. Registry
 

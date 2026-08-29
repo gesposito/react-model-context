@@ -10,11 +10,17 @@
 // checkbox. Per-row affordances (a toggle checkbox, a double-click edit trigger,
 // a remove button) are read from the first rendered row.
 //
+// Which controls count is the page's to say, through the data-webmcp* markup
+// dom.ts reads: the nearest marker decides, `mode` decides what an unmarked
+// control means, and the per-control overrides name, describe and annotate the
+// tool. A scan re-reads all of it.
+//
 // Budget rules: every intent is registered once with a schema that never
 // enumerates rows; availability is decided inside execute; a tool is released
-// only when its target opts out (data-webmcp="ignore", re-checked on every
-// scan), when application code claims its name, when the cap hands its slot to
-// a higher-priority intent, or on stop(). Drain-before-abort comes from the
+// only when its target opts out (the markers, re-checked on every scan), when
+// application code claims its name, when the cap hands its slot to a
+// higher-priority intent, or on stop(); a changed name or description is an
+// update of the descriptor in place. Drain-before-abort comes from the
 // registry.
 import { TOOL_NAME_PATTERN } from "model-context";
 import type { JsonSchema, Registry, ToolDefinition, ToolHandle, ToolStatus } from "model-context";
@@ -163,7 +169,7 @@ interface Intent {
   admitted: boolean;
   /** Whether `tools()` lists it: everything holding a slot, and the candidates nearest the cut. */
   reported: boolean;
-  /** Whether the target of a slot-holding intent sat in a `data-webmcp="ignore"` subtree at the last scan; only a scan sets it. */
+  /** Whether the markup put the target of a slot-holding intent out of reach at the last scan; only a scan sets it. */
   ignored: boolean;
   /** Whether the target left the page: the intent keeps its descriptor, gives its slot back and reports `gone`. */
   missing: boolean;

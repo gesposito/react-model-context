@@ -244,3 +244,370 @@ describe.each(PROMISE_PRESETS)("testing-fake: Abort semantics around the ack [%s
     expect(fake.tools()).toHaveLength(0);
   });
 });
+
+describe.each(FAKE_PRESETS)("testing-fake: Execution semantics [%s]", (preset) => {
+  let fake: FakeModelContext;
+  afterEach(() => fake?.uninstall());
+
+  it("hands execute parsed arguments and resolves with the client's result shape", async () => {
+    fake = createFakeModelContext({ preset });
+    const seen: unknown[] = [];
+    await register(
+      fake,
+      defineTool("placeholder_exec", {
+        execute: (args: unknown) => {
+          seen.push(args);
+          return { ok: true, value: (args as { value: string }).value };
+        },
+      }),
+    ).settled;
+    const result = await fake.executeTool("placeholder_exec", { value: "placeholder-input" });
+    expect(seen).toEqual([{ value: "placeholder-input" }]);
+    expect(result).toEqual({ ok: true, value: "placeholder-input" });
+    expect(fake.calls.execute).toEqual([{ name: "placeholder_exec", args: { value: "placeholder-input" } }]);
+    const listed = await fake.modelContext.getTools();
+    const handle = listed[0] as RegisteredToolLike;
+    if (preset === "chatgpt") {
+      await expect(fake.modelContext.executeTool(handle, { value: "x" })).resolves.toBe(
+        JSON.stringify({ ok: true, value: "x" }),
+      );
+      await expect(fake.modelContext.executeTool(handle, JSON.stringify({ value: "x" }))).rejects.toThrow(
+        "WebMCP executeTool requires an object input.",
+      );
+    } else {
+      await expect(fake.modelContext.executeTool(handle, JSON.stringify({ value: "x" }))).resolves.toBe(
+        JSON.stringify({ ok: true, value: "x" }),
+      );
+      await expect(fake.modelContext.executeTool(handle, { value: "x" })).rejects.toMatchObject({
+        name: "UnknownError",
+      });
+      await expect(fake.modelContext.executeTool(handle, "not json")).rejects.toMatchObject({
+        name: "UnknownError",
+      });
+    }
+  });
+
+  it("passes the client's second argument to execute", async () => {
+    fake = createFakeModelContext({ preset });
+    let ctx: unknown = "unset";
+    let argc = -1;
+    await register(
+      fake,
+      defineTool("placeholder_ctx", {
+        execute: (...received: unknown[]) => {
+          argc = received.length;
+          ctx = received[1];
+          return null;
+        },
+      }),
+    ).settled;
+    await fake.executeTool("placeholder_ctx", {});
+    if (preset === "chrome153") {
+      expect(argc).toBe(2);
+      expect(ctx).toBeInstanceOf(Object);
+      const signal = (ctx as ExecuteContext).signal;
+      expect(signal.aborted).toBe(false);
+      expect(typeof signal.addEventListener).toBe("function");
+    } else if (preset === "chatgpt") {
+      expect(argc).toBe(2);
+      expect(Object.keys(ctx as object)).toEqual(["requestUserInteraction"]);
+      expect(ctx).not.toHaveProperty("signal");
+      const shim = ctx as { requestUserInteraction(): Promise<never> };
+      await expect(shim.requestUserInteraction()).rejects.toThrow(/not supported/);
+    } else {
+      expect(argc).toBe(1);
+      expect(ctx).toBeUndefined();
+    }
+  });
+
+  it("surfaces a throwing execute as UnknownError on Chrome and as the original error on chatgpt", async () => {
+    fake = createFakeModelContext({ preset });
+    const thrown = new Error("boom");
+    const rejected = new Error("placeholder async failure");
+    await register(
+      fake,
+      defineTool("placeholder_throws", {
+        execute: () => {
+          throw thrown;
+        },
+      }),
+    ).settled;
+    await register(fake, defineTool("placeholder_rejects", { execute: async () => Promise.reject(rejected) })).settled;
+    if (preset === "chatgpt") {
+      await expect(fake.executeTool("placeholder_throws", {})).rejects.toBe(thrown);
+      await expect(fake.executeTool("placeholder_rejects", {})).rejects.toBe(rejected);
+      const handle = (await fake.modelContext.getTools()).find((t) => t.name === "placeholder_throws")!;
+      await expect(fake.modelContext.executeTool(handle, {})).rejects.toThrow("boom");
+      await expect(fake.modelContext.executeTool(handle, {})).rejects.not.toBeInstanceOf(DOMException);
+    } else {
+      await expect(fake.executeTool("placeholder_throws", {})).rejects.toMatchObject({ name: "UnknownError" });
+      await expect(fake.executeTool("placeholder_rejects", {})).rejects.toMatchObject({ name: "UnknownError" });
+    }
+    expect(fake.log).toContain("execute-failed placeholder_throws Error");
+  });
+
+  it("maps an undefined result to null and keeps arbitrary JSON values", async () => {
+    fake = createFakeModelContext({ preset });
+    await register(fake, defineTool("placeholder_void", { execute: () => undefined })).settled;
+    await register(fake, defineTool("placeholder_text", { execute: () => "plain text" })).settled;
+    expect(await fake.executeTool("placeholder_void", {})).toBeNull();
+    expect(await fake.executeTool("placeholder_text", {})).toBe("plain text");
+  });
+
+  it("rejects a stale handle after abort", async () => {
+    fake = createFakeModelContext({ preset });
+    const controller = new AbortController();
+    await register(fake, defineTool("placeholder_stale"), controller.signal).settled;
+    const handle = (await fake.modelContext.getTools())[0] as RegisteredToolLike;
+    controller.abort();
+    if (preset === "chatgpt") {
+      await expect(fake.modelContext.executeTool(handle, {})).rejects.toThrow(/not found/);
+    } else {
+      await expect(fake.modelContext.executeTool(handle, "{}")).rejects.toMatchObject({ name: "UnknownError" });
+    }
+    expect(fake.calls.execute).toHaveLength(0);
+  });
+});
+
+describe.each(CHROME_PRESETS)("testing-fake: Execution semantics, caller signal [%s]", (preset) => {
+  let fake: FakeModelContext;
+  afterEach(() => fake?.uninstall());
+
+  it("rejects a caller whose own signal aborts with AbortError while execute keeps running", async () => {
+    fake = createFakeModelContext({ preset });
+    let finished = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await register(
+      fake,
+      defineTool("placeholder_caller_abort", {
+        execute: async () => {
+          await gate;
+          finished = true;
+          return { done: true };
+        },
+      }),
+    ).settled;
+    const controller = new AbortController();
+    const call = fake.executeTool("placeholder_caller_abort", {}, { signal: controller.signal });
+    await microtasks();
+    expect(fake.calls.execute).toHaveLength(1);
+    controller.abort();
+    await expect(call).rejects.toMatchObject({ name: "AbortError" });
+    release();
+    await fake.settle();
+    expect(finished).toBe(true);
+  });
+});
+
+describe.each(["chrome150", "chrome152"] as FakePreset[])(
+  "testing-fake: Chrome 152 caller cancellation [%s]",
+  (preset) => {
+    let fake: FakeModelContext;
+    afterEach(() => fake?.uninstall());
+
+    it("rejects a pending page-side caller with UnknownError although execute completes", async () => {
+      fake = createFakeModelContext({ preset });
+      let landed = false;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const controller = new AbortController();
+      await register(
+        fake,
+        defineTool("placeholder_hazard", {
+          execute: async () => {
+            await gate;
+            landed = true;
+            return { landed: true };
+          },
+        }),
+        controller.signal,
+      ).settled;
+      const call = fake.executeTool("placeholder_hazard", {});
+      await microtasks();
+      controller.abort();
+      release();
+      await expect(call).rejects.toMatchObject({ name: "UnknownError" });
+      await fake.settle();
+      expect(landed).toBe(true);
+      expect(fake.log).toContain("executed placeholder_hazard");
+      expect(fake.log.indexOf("caller-rejected placeholder_hazard UnknownError")).toBeLessThan(
+        fake.log.indexOf("executed placeholder_hazard"),
+      );
+    });
+
+    it("rejects the caller when execute aborts its own registration synchronously", async () => {
+      fake = createFakeModelContext({ preset });
+      const controller = new AbortController();
+      await register(
+        fake,
+        defineTool("placeholder_self", {
+          execute: () => {
+            controller.abort();
+            return { done: true };
+          },
+        }),
+        controller.signal,
+      ).settled;
+      await expect(fake.executeTool("placeholder_self", {})).rejects.toMatchObject({ name: "UnknownError" });
+      expect(fake.tools()).toHaveLength(0);
+    });
+
+    it("rejects the caller when the abort lands one microtask after execute settles", async () => {
+      fake = createFakeModelContext({ preset });
+      const controller = new AbortController();
+      await register(
+        fake,
+        defineTool("placeholder_micro", {
+          execute: async () => {
+            queueMicrotask(() => controller.abort());
+            return { done: true };
+          },
+        }),
+        controller.signal,
+      ).settled;
+      await expect(fake.executeTool("placeholder_micro", {})).rejects.toMatchObject({ name: "UnknownError" });
+    });
+
+    it("lets the caller resolve when the abort lands one macrotask after execute settles", async () => {
+      fake = createFakeModelContext({ preset });
+      const controller = new AbortController();
+      await register(
+        fake,
+        defineTool("placeholder_macro", {
+          execute: async () => {
+            setTimeout(() => controller.abort(), 0);
+            return { done: true };
+          },
+        }),
+        controller.signal,
+      ).settled;
+      await expect(fake.executeTool("placeholder_macro", {})).resolves.toEqual({ done: true });
+      await fake.settle();
+      expect(fake.tools()).toHaveLength(0);
+    });
+  },
+);
+
+describe("testing-fake: Chrome 152 caller cancellation, chrome153 keeps in-flight callers", () => {
+  let fake: FakeModelContext;
+  afterEach(() => fake?.uninstall());
+
+  it("resolves the caller after an abort during execute and never aborts ctx.signal", async () => {
+    fake = createFakeModelContext({ preset: "chrome153" });
+    const controller = new AbortController();
+    let ctxSignal: AbortSignal | undefined;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await register(
+      fake,
+      defineTool("placeholder_153", {
+        execute: async (_args: unknown, ctx?: ExecuteContext) => {
+          ctxSignal = ctx?.signal;
+          await gate;
+          return { landed: true };
+        },
+      }),
+      controller.signal,
+    ).settled;
+    const call = fake.executeTool("placeholder_153", {});
+    await microtasks();
+    controller.abort();
+    release();
+    await expect(call).resolves.toEqual({ landed: true });
+    expect(ctxSignal?.aborted).toBe(false);
+    expect(fake.tools()).toHaveLength(0);
+  });
+
+  it("resolves the caller of a synchronous self-unregistration inside execute", async () => {
+    fake = createFakeModelContext({ preset: "chrome153" });
+    const controller = new AbortController();
+    await register(
+      fake,
+      defineTool("placeholder_self_153", {
+        execute: () => {
+          controller.abort();
+          return { done: true };
+        },
+      }),
+      controller.signal,
+    ).settled;
+    await expect(fake.executeTool("placeholder_self_153", {})).resolves.toEqual({ done: true });
+  });
+
+  it("echoes consequentialHint on chrome153 only", async () => {
+    fake = createFakeModelContext({ preset: "chrome153" });
+    await register(fake, defineTool("placeholder_hint", { annotations: { consequentialHint: true } })).settled;
+    expect(fake.tools()[0]!.annotations).toEqual({
+      readOnlyHint: false,
+      untrustedContentHint: false,
+      consequentialHint: true,
+    });
+    fake.uninstall();
+    fake = createFakeModelContext({ preset: "chrome152" });
+    await register(fake, defineTool("placeholder_hint", { annotations: { consequentialHint: true } })).settled;
+    expect(fake.tools()[0]!.annotations).toEqual({ readOnlyHint: false, untrustedContentHint: false });
+  });
+});
+
+describe.each(CHROME_PRESETS)("testing-fake: toolchange [%s]", (preset) => {
+  let fake: FakeModelContext;
+  afterEach(() => fake?.uninstall());
+
+  it("is an EventTarget tagged ModelContext with an ontoolchange handler attribute", () => {
+    fake = createFakeModelContext({ preset });
+    expect(fake.modelContext).toBeInstanceOf(EventTarget);
+    expect(Object.prototype.toString.call(fake.modelContext)).toBe("[object ModelContext]");
+    expect("codexGetTools" in fake.modelContext).toBe(false);
+    expect(fake.modelContext.ontoolchange).toBeNull();
+  });
+
+  it("dispatches toolchange asynchronously, once per mutation, never coalesced", async () => {
+    fake = createFakeModelContext({ preset });
+    const events: string[][] = [];
+    fake.modelContext.addEventListener!("toolchange", () => events.push(fake.tools().map((t) => t.name)));
+    let viaHandler = 0;
+    fake.modelContext.ontoolchange = () => {
+      viaHandler += 1;
+    };
+    const controller = new AbortController();
+    register(fake, defineTool("placeholder_e1"), controller.signal);
+    register(fake, defineTool("placeholder_e2"));
+    register(fake, defineTool("placeholder_e3"));
+    await microtasks();
+    expect(events).toHaveLength(0);
+    await macrotask();
+    expect(events).toHaveLength(3);
+    expect(events[0]).toEqual(["placeholder_e1", "placeholder_e2", "placeholder_e3"]);
+    controller.abort();
+    expect(events).toHaveLength(3);
+    await fake.settle();
+    expect(events).toHaveLength(4);
+    expect(events[3]).toEqual(["placeholder_e2", "placeholder_e3"]);
+    expect(viaHandler).toBe(4);
+    expect(fake.calls.toolchange).toHaveLength(4);
+    expect(fake.calls.toolchange[3]).toEqual({ tools: ["placeholder_e2", "placeholder_e3"] });
+  });
+});
+
+describe("testing-fake: toolchange is never dispatched on chatgpt", () => {
+  let fake: FakeModelContext;
+  afterEach(() => fake?.uninstall());
+
+  it("records no toolchange for a register/abort pair", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    const controller = new AbortController();
+    const { settled } = register(fake, defineTool("placeholder_c1"), controller.signal);
+    controller.abort();
+    await settled.catch(() => {});
+    await fake.settle();
+    expect(fake.calls.toolchange).toHaveLength(0);
+    expect(fake.log.some((line) => line.startsWith("toolchange"))).toBe(false);
+  });
+});

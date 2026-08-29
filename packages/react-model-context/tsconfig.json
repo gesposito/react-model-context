@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "model-context": ["../model-context/src/index.ts"],
+      "model-context/testing": ["../model-context/src/testing/index.ts"]
+    }
+  },
+  "include": ["src", "test", "vitest.config.ts", "tsup.config.ts"]
+}

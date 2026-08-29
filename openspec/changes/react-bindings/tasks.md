@@ -2,7 +2,7 @@ Estimate: 16 h
 
 ## 1. Package skeleton
 
-- [ ] 1.1 Create `packages/react-model-context/package.json` (peer react/react-dom ^19, `workspace:*` on model-context, `exports` for `.` and `./jsx`), `tsconfig.json`, `tsup.config.ts` with the `use-client-directive` plugin, `vitest.config.ts` sharing `test/setup.ts`; verify `bun run build` emits `dist/index.js` starting with `'use client'`
+- [x] 1.1 Create `packages/react-model-context/package.json` (peer react/react-dom ^19, `workspace:*` on model-context, `exports` for `.` and `./jsx`), `tsconfig.json`, `tsup.config.ts` with the `use-client-directive` plugin, `vitest.config.ts` sharing `test/setup.ts`; verify `bun run build` emits `dist/index.js` starting with `'use client'`
 - [ ] 1.2 Add `model-context/src/confirmation.ts` with `ConfirmationInput`, `ConfirmationResult`, `AWAITING_USER_CONFIRMATION`, `confirmWithoutHost`, exported from `model-context`; verify `test/confirmation.test.ts` in model-context covers `confirmWithoutHost` resolving declined with the constant
 
 ## 2. Provider and host

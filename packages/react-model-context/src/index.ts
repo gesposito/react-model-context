@@ -80,3 +80,5 @@ export type {
 
 export { getDefaultRegistry, joinToolName, ModelContextProvider, useRegistry, useTouched } from "./context";
 export type { ModelContextProviderProps, ScopeValue, ToolHost, TouchedMarker } from "./context";
+export { sanitizeToolName, useToolId, useWebMCPTool } from "./hooks";
+export type { ToolExecuteContext, ToolRegistration, WebMCPToolDefinition, WebMCPToolOptions } from "./hooks";

@@ -11,7 +11,7 @@ Estimate: 16 h
 
 ## 3. Hooks
 
-- [ ] 3.1 Port `src/hooks.tsx` `useWebMCPTool` (`useHandleStore`, `enrichedExecute`, the two effects, `sanitizeToolName`, `useToolId`); verify the first half of `test/hooks.test.tsx` (StrictMode, equal re-render, changed description, same-commit handoff, click state, cancelOnUnmount, validation/onError, collisions)
+- [x] 3.1 Port `src/hooks.tsx` `useWebMCPTool` (`useHandleStore`, `enrichedExecute`, the two effects, `sanitizeToolName`, `useToolId`); verify the first half of `test/hooks.test.tsx` (StrictMode, equal re-render, changed description, same-commit handoff, click state, cancelOnUnmount, validation/onError, collisions)
 - [ ] 3.2 Port `src/components.tsx` (`Tool`, `ToolScope`) and the scope behaviour; verify the ToolScope, sticky, Activity-hidden, Suspense and nested-scope cases of `test/hooks.test.tsx`
 - [ ] 3.3 Port `useWebMCPTools` and `useModelContextSupport`; verify the list-diff, unique-suffix and support-detection cases of `test/hooks.test.tsx`
 - [ ] 3.4 Port `src/snapshot.ts` (`useSnapshotTool`); verify `test/snapshot.test.tsx` covers forced hints, stray arguments, live result and no browser call on re-render

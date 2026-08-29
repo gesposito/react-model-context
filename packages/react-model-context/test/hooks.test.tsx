@@ -3,12 +3,21 @@
 // Suspense, useId-derived names and server rendering / hydration.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Activity, StrictMode, Suspense, useState, type ReactNode } from "react";
-import { createRegistry, defineSchema, type Registry, type ToolFailure } from "model-context";
+import { createRegistry, defineSchema, TOOL_NAME_PATTERN, type Registry, type ToolFailure } from "model-context";
 import { createFakeModelContext, FAKE_PRESETS, type FakeModelContext, type FakePreset } from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Tool, ToolScope } from "../src/components";
 import { ModelContextProvider } from "../src/context";
-import { useWebMCPTool, type ToolExecuteContext, type WebMCPToolDefinition, type WebMCPToolOptions } from "../src/hooks";
+import {
+  sanitizeToolName,
+  useModelContextSupport,
+  useToolId,
+  useWebMCPTool,
+  useWebMCPTools,
+  type ToolExecuteContext,
+  type WebMCPToolDefinition,
+  type WebMCPToolOptions,
+} from "../src/hooks";
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -467,6 +476,135 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       await expect(execute("ping")).resolves.toBe("pong");
       view.unmount();
       await settle();
+    });
+  });
+  describe("Lists of tools", () => {
+    it("diffs by name: removals release, descriptor changes re-register, the rest is untouched", async () => {
+      function Many({ defs }: { defs: WebMCPToolDefinition[] }) {
+        const { status, statuses } = useWebMCPTools(defs);
+        return <span data-testid="many">{`${status} ${JSON.stringify(statuses)}`}</span>;
+      }
+      const a: WebMCPToolDefinition = { name: "placeholder_many_a", description: "a", execute: () => "a" };
+      const b: WebMCPToolDefinition = { name: "placeholder_many_b", description: "b", execute: () => "b" };
+      const view = mount(<Many defs={[a, b]} />, { strict: true });
+      await settle();
+      expect(counts()).toEqual({ register: 2, abort: 0 });
+      expect(screen.getByTestId("many").textContent).toBe(
+        `registered ${JSON.stringify({ placeholder_many_a: "registered", placeholder_many_b: "registered" })}`,
+      );
+
+      rerender(view, <Many defs={[{ ...a, description: "a2" }]} />, { strict: true });
+      await settle();
+      expect(counts()).toEqual({ register: 3, abort: 2 });
+      expect(fake.tools().map((tool) => `${tool.name}:${tool.description}`)).toEqual(["placeholder_many_a:a2"]);
+
+      rerender(view, <Many defs={[{ ...a, description: "a2", execute: () => "a-latest" }]} />, { strict: true });
+      await settle();
+      expect(counts()).toEqual({ register: 3, abort: 2 });
+      await expect(execute("placeholder_many_a")).resolves.toBe("a-latest");
+
+      view.unmount();
+      await settle();
+      expect(counts()).toEqual({ register: 3, abort: 3 });
+    });
+
+    it("reports the worst status across the set and lets a later duplicate name replace an earlier one", async () => {
+      function Many({ defs }: { defs: WebMCPToolDefinition[] }) {
+        const { status, statuses } = useWebMCPTools(defs, { owner: "placeholder-list" });
+        return <span data-testid="worst">{`${status} ${Object.keys(statuses).length}`}</span>;
+      }
+      // The blocking holder owns the name first, so the list entry waits.
+      mount(
+        <>
+          <Echo name="placeholder_worst_b" owner="placeholder-blocker" />
+          <Many
+            defs={[
+              { name: "placeholder_worst_a", description: "a", execute: () => "a" },
+              { name: "placeholder_worst_b", description: "b", execute: () => "b" },
+            ]}
+          />
+        </>,
+      );
+      await settle();
+      expect(screen.getByTestId("worst").textContent).toBe("blocked 2");
+
+      const duplicates: WebMCPToolDefinition[] = [
+        { name: "placeholder_twice", description: "first", execute: () => "first" },
+        { name: "placeholder_twice", description: "second", execute: () => "second" },
+      ];
+      mount(<Many defs={duplicates} />);
+      await settle();
+      expect(fake.tools().filter((tool) => tool.name === "placeholder_twice")).toHaveLength(1);
+      await expect(execute("placeholder_twice")).resolves.toBe("second");
+    });
+  });
+
+  describe("Instance-unique names", () => {
+    it("appends a sanitised useId() so two instances of one component coexist", async () => {
+      mount(
+        <>
+          <Echo name="placeholder_picker" unique value={1} />
+          <Echo name="placeholder_picker" unique value={2} />
+        </>,
+        { strict: true },
+      );
+      await settle();
+      const names = fake.tools().map((tool) => tool.name);
+      expect(names).toHaveLength(2);
+      expect(new Set(names).size).toBe(2);
+      for (const name of names) {
+        expect(name).toMatch(TOOL_NAME_PATTERN);
+        expect(name.startsWith("placeholder_picker")).toBe(true);
+      }
+      expect(warn).not.toHaveBeenCalled();
+      expect(counts()).toEqual({ register: 2, abort: 0 });
+    });
+
+    it("rewrites every useId format through sanitizeToolName and returns it from useToolId", async () => {
+      expect(sanitizeToolName("_r_0_")).toBe("_r_0_");
+      expect(sanitizeToolName(":r0:")).toBe("_r0_");
+      expect(sanitizeToolName("«r0»")).toBe("_r0_");
+      expect(sanitizeToolName("app:r1:")).toBe("app_r1_");
+      expect(sanitizeToolName("x".repeat(200))).toHaveLength(128);
+      for (const raw of [":r0:", "«r0»", "app:r1:", "_R_1a_"]) {
+        expect(`tool${sanitizeToolName(raw)}`).toMatch(TOOL_NAME_PATTERN);
+      }
+
+      let toolId = "";
+      function Ids() {
+        toolId = useToolId();
+        return null;
+      }
+      mount(<Ids />);
+      await settle();
+      expect(`tool${toolId}`).toMatch(TOOL_NAME_PATTERN);
+    });
+  });
+
+  describe("Support hook", () => {
+    it("reads unknown on the first client render, then the detected client and declarative forms", async () => {
+      const seen: string[] = [];
+      function Probe() {
+        const support = useModelContextSupport();
+        seen.push(support.status);
+        return <span data-testid="support">{`${support.status} ${support.client} ${support.declarative}`}</span>;
+      }
+      mount(<Probe />);
+      expect(seen[0]).toBe("unknown");
+      await settle();
+      const client = preset === "chatgpt" ? "chatgpt-shim" : "chrome-native";
+      expect(screen.getByTestId("support").textContent).toBe(`available ${client} false`);
+
+      const prototype = SubmitEvent.prototype as { respondWith?: unknown };
+      prototype.respondWith = () => {};
+      try {
+        cleanup();
+        mount(<Probe />);
+        await settle();
+        expect(screen.getByTestId("support").textContent).toBe(`available ${client} true`);
+      } finally {
+        delete prototype.respondWith;
+      }
     });
   });
 });

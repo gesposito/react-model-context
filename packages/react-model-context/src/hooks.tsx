@@ -9,19 +9,21 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSyn
 import {
   confirmWithoutHost,
   fingerprintOf,
+  supportsDeclarativeTools,
   type AcquireOptions,
   type ArgsOf,
   type ConfirmationInput,
   type ConfirmationResult,
   type ExecuteContext,
   type JsonSchema,
+  type SupportSnapshot,
   type ToolAnnotations,
   type ToolDefinition,
   type ToolHandle,
   type ToolStatus,
   type UpdateOptions,
 } from "model-context";
-import { joinToolName, useHost, useScope, type ToolHost } from "./context";
+import { joinToolName, useHost, useRegistry, useScope, type ToolHost } from "./context";
 
 /** Second argument of a hook-registered tool's `execute`. */
 export interface ToolExecuteContext extends ExecuteContext {
@@ -80,6 +82,18 @@ export interface ToolRegistration {
   status: ToolStatus;
   error: unknown;
   registered: boolean;
+}
+
+export interface ToolsRegistration {
+  /** Aggregate: the worst status across the set. */
+  status: ToolStatus;
+  statuses: Readonly<Record<string, ToolStatus>>;
+  errors: Readonly<Record<string, unknown>>;
+}
+
+export interface ModelContextSupport extends SupportSnapshot {
+  /** Chrome's declarative tool forms (`SubmitEvent.prototype.respondWith`). */
+  declarative: boolean;
 }
 
 const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect;
@@ -273,4 +287,184 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
   const status = useSyncExternalStore(subscribe, () => state.handle?.status ?? "unknown", serverStatus);
   const error = useSyncExternalStore(subscribe, () => state.handle?.error ?? null, serverError);
   return { name, status, error, registered: status === "registered" };
+}
+
+// ---- useWebMCPTools --------------------------------------------------------
+
+const STATUS_RANK: Record<ToolStatus, number> = {
+  registered: 0,
+  disabled: 1,
+  released: 2,
+  unknown: 3,
+  pending: 4,
+  unsupported: 5,
+  blocked: 6,
+  error: 7,
+};
+
+interface KeyedDef {
+  name: string;
+  def: WebMCPToolDefinition<any>;
+}
+
+/** The definition a name resolves to when the list repeats it: the last entry wins, as the wanted map does. */
+function definitionFor(keyed: readonly KeyedDef[], name: string): WebMCPToolDefinition<any> | undefined {
+  for (let index = keyed.length - 1; index >= 0; index -= 1) {
+    const entry = keyed[index]!;
+    if (entry.name === name) return entry.def;
+  }
+  return undefined;
+}
+
+interface ToolsEntry {
+  handle: ToolHandle;
+  detach: () => void;
+  execute: Enriched;
+  onError: NonNullable<AcquireOptions["onError"]>;
+}
+
+/**
+ * Registers a list of tools, diffed by (scoped) name across commits: tools
+ * that disappear are released, new ones acquired, and the rest updated, so
+ * only a changed descriptor costs a browser call. Names must be unique in the
+ * list; a later duplicate replaces an earlier one.
+ */
+export function useWebMCPTools(
+  defs: ReadonlyArray<WebMCPToolDefinition<any>>,
+  options: Omit<WebMCPToolOptions, "unique"> = {},
+): ToolsRegistration {
+  const host = useHost();
+  const scope = useScope();
+  const registry = host.registry;
+  const enabled = scope.enabled && options.enabled !== false;
+  const sticky = options.sticky ?? scope.sticky;
+  const cancelOnUnmount = options.cancelOnUnmount === true;
+  const validateInput = options.validateInput !== false;
+  const owner = options.owner;
+
+  const keyed = defs.map((def) => {
+    const name = joinToolName(scope.prefix, def.name);
+    const exposedTo = def.exposedTo ?? scope.exposedTo;
+    return {
+      name,
+      def,
+      exposedTo,
+      hasOnError: typeof def.onError === "function",
+      fingerprint: fingerprintOf({ ...def, name, exposedTo }),
+    };
+  });
+  const key = keyed.map((entry) => `${entry.name} ${entry.fingerprint} ${entry.hasOnError ? 1 : 0}`).join("");
+
+  const latest = useRef({ keyed, enabled, host });
+  useIsomorphicLayoutEffect(() => {
+    latest.current = { keyed, enabled, host };
+  });
+  const hostRef = useRef(host);
+  const entries = useRef(new Map<string, ToolsEntry>());
+  const listeners = useRef(new Set<() => void>());
+  const snapshot = useRef<ToolsRegistration>({ status: "unknown", statuses: {}, errors: {} });
+  const stale = useRef(true);
+
+  const notify = useCallback(() => {
+    stale.current = true;
+    for (const listener of [...listeners.current]) listener();
+  }, []);
+  const subscribe = useCallback((listener: () => void) => {
+    listeners.current.add(listener);
+    return () => {
+      listeners.current.delete(listener);
+    };
+  }, []);
+  const getSnapshot = useCallback((): ToolsRegistration => {
+    if (!stale.current) return snapshot.current;
+    stale.current = false;
+    const statuses: Record<string, ToolStatus> = {};
+    const errors: Record<string, unknown> = {};
+    let worst: ToolStatus = "unknown";
+    let first = true;
+    for (const [name, entry] of entries.current) {
+      statuses[name] = entry.handle.status;
+      if (entry.handle.error !== null && entry.handle.error !== undefined) errors[name] = entry.handle.error;
+      if (first || STATUS_RANK[entry.handle.status] > STATUS_RANK[worst]) worst = entry.handle.status;
+      first = false;
+    }
+    snapshot.current = { status: worst, statuses, errors };
+    return snapshot.current;
+  }, []);
+
+  useEffect(() => {
+    hostRef.current = latest.current.host;
+    const current = latest.current;
+    const wanted = new Map(current.keyed.map((entry) => [entry.name, entry]));
+    for (const [name, entry] of entries.current) {
+      if (wanted.has(name)) continue;
+      entry.detach();
+      entry.handle.release();
+      entries.current.delete(name);
+    }
+    for (const [name, wantedEntry] of wanted) {
+      const existing = entries.current.get(name);
+      if (existing) {
+        existing.handle.update(descriptorFrom(name, wantedEntry.def, existing.execute), {
+          fingerprint: wantedEntry.fingerprint,
+          enabled: current.enabled,
+          exposedTo: wantedEntry.exposedTo,
+          onError: wantedEntry.hasOnError ? existing.onError : undefined,
+        });
+        continue;
+      }
+      const nameRef = { current: name };
+      const execute = enrichedExecute(hostRef, nameRef, () => definitionFor(latest.current.keyed, name));
+      const onError: NonNullable<AcquireOptions["onError"]> = (error, args) =>
+        definitionFor(latest.current.keyed, name)?.onError?.(error, args as Record<string, unknown>);
+      const acquireOptions: AcquireOptions = {
+        fingerprint: wantedEntry.fingerprint,
+        enabled: current.enabled,
+        cancelOnUnmount,
+        validateInput,
+        source: "app",
+      };
+      if (sticky !== undefined) acquireOptions.sticky = sticky;
+      if (wantedEntry.exposedTo !== undefined) acquireOptions.exposedTo = wantedEntry.exposedTo;
+      if (owner !== undefined) acquireOptions.owner = owner;
+      if (wantedEntry.hasOnError) acquireOptions.onError = onError;
+      const handle = registry.acquire(descriptorFrom(name, wantedEntry.def, execute), acquireOptions);
+      const detach = handle.subscribe(notify);
+      entries.current.set(name, { handle, detach, execute, onError });
+    }
+    notify();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` and `enabled` stand for the rendered defs
+  }, [registry, key, enabled, sticky, cancelOnUnmount, validateInput, owner, notify]);
+
+  useEffect(
+    () => () => {
+      for (const entry of entries.current.values()) {
+        entry.detach();
+        entry.handle.release();
+      }
+      entries.current.clear();
+      notify();
+    },
+    [registry, notify],
+  );
+
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+// ---- useModelContextSupport ------------------------------------------------
+
+/**
+ * Whether the page has a model context. `status` is `'unknown'` on the server,
+ * during hydration and on the first client render; detection runs in the
+ * mount effect (with the registry's 500 ms x 20 poll while the context is
+ * absent).
+ */
+export function useModelContextSupport(): ModelContextSupport {
+  const { support } = useRegistry();
+  const snapshot = useSyncExternalStore(support.subscribe, support.getSnapshot, support.getServerSnapshot);
+  useEffect(() => support.start(), [support]);
+  return useMemo(
+    () => ({ ...snapshot, declarative: snapshot.status === "available" && supportsDeclarativeTools() }),
+    [snapshot],
+  );
 }

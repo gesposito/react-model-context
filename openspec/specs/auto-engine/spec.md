@@ -1,0 +1,178 @@
+# auto-engine Specification
+
+## Purpose
+Derives a small, stable WebMCP tool set from what a React page renders, registers it through a registry, and keeps it in step with the page, so an app gets tools before anyone authors them.
+
+## Requirements
+
+### Requirement: List derivation from an array prop
+The engine SHALL recognise a `<ul>`/`<ol>` whose `<li>` rows are rendered by a component receiving a record object (`id`, `_id`, `key` or `uuid`) that is also an element of an array prop on an ancestor component, and SHALL register one read-only `list_<items>` tool named after that prop (singular/plural slugs, lower-case snake_case, at most 40 characters).
+
+#### Scenario: Four tools from an empty list, seven once a row exists
+- **GIVEN** a page rendering an empty keyed list with an entry field, one page-level button and filter links
+- **WHEN** the engine starts
+- **THEN** it registers `list_<items>`, `add_<item>`, one tool for the button and `set_filter`
+- **AND WHEN** one row is rendered with a toggle checkbox, a double-click edit trigger and a remove button
+- **THEN** `set_<item>_<flag>`, `edit_<item>` and `delete_<item>` join, and the descriptors of the first four are byte-identical to before
+
+#### Scenario: A filter that hides every row keeps the list recognised
+- **GIVEN** a list whose current filter renders zero rows
+- **WHEN** the engine scans
+- **THEN** the list tools keep the name derived from the array prop and the snapshot lists every record with `visible: false`
+
+### Requirement: Snapshot results
+The `list_<items>` tool SHALL return `{ ok: true, filter, counts, <items>, truncated, total }` where each item carries its id, its text and boolean fields as inferred from the first row and `visible`; `counts` SHALL carry `total` and, when a boolean field is known, the flagged and remaining counts.
+
+#### Scenario: Snapshot of a list with one flagged row
+- **WHEN** `list_todos` is called on two todos of which one is completed
+- **THEN** the result has `total: 2`, `counts.completed: 1`, `counts.remaining: 1` and two items with `id`, `title`, `completed` and `visible`
+
+### Requirement: Entry field derivation
+The engine SHALL derive `add_<item>` from the first text-like field outside the list that has a React `onKeyDown` handler (Enter strategy) or sits in a form with a React `onSubmit` handler (submit strategy), SHALL type into it the way a user does (native value setter plus `input`) and SHALL report `no_effect` when the app added nothing.
+
+#### Scenario: Add through the Enter strategy
+- **WHEN** `add_todo` is called with `{ text: "Milk" }` on a field with `onKeyDown`
+- **THEN** the field receives the value and an Enter keydown, and the result carries the created record under `diff.added` with its id
+
+#### Scenario: Empty text is rejected
+- **WHEN** `add_todo` is called with `{ text: "  " }`
+- **THEN** the result is `{ ok: false, error: { code: "invalid_args" } }` and nothing was typed
+
+### Requirement: Page-level button derivation
+The engine SHALL register one click tool per distinct accessible name among page-level buttons (`button`, `[role=button]`) outside the list that have a React `onClick` handler; same-named buttons collapse into one tool bound to the first in DOM order; a button without a name yields no tool; the tool carries `consequentialHint`.
+
+#### Scenario: Click tool for a named button
+- **WHEN** a page renders `<button onClick>Clear completed</button>`
+- **THEN** a tool `clear_completed` exists whose call clicks the button and returns the list diff it caused
+
+#### Scenario: Hidden button fails typed
+- **WHEN** the app hides the button and `clear_completed` is called
+- **THEN** the result is `{ ok: false, error: { code: "unavailable" } }`
+
+### Requirement: Filter derivation
+The engine SHALL derive one `set_filter` tool from the hash links (`a[href^="#"]`) with text outside the list, with an enum of their slugs; calling it with the current filter SHALL return `{ noop: true }`; an unknown value SHALL fail with `invalid_args` listing the options.
+
+#### Scenario: Switch the filter
+- **WHEN** `set_filter` is called with `{ filter: "active" }`
+- **THEN** the "Active" link is clicked, the result reports `filter: "active"` and the items carry `visible` flags for that filter
+
+### Requirement: Per-row tools target by id or text
+`set_<item>_<flag>`, `edit_<item>` and `delete_<item>` SHALL accept `id` (from the list tool) or the record's text field; a text that matches several records SHALL fail with `ambiguous` and `candidates`; an unknown target SHALL fail with `not_found`; a row without the affordance SHALL fail with `unsupported`.
+
+#### Scenario: Toggle by text
+- **WHEN** `set_todo_completed` is called with `{ title: "Milk" }`
+- **THEN** the row's checkbox is clicked and `diff.changed` carries before and after
+
+#### Scenario: Ambiguous text
+- **GIVEN** two todos titled "Milk"
+- **WHEN** `delete_todo` is called with `{ title: "Milk" }`
+- **THEN** the result is `{ ok: false, error: { code: "ambiguous" }, candidates: [...] }` and nothing was deleted
+
+#### Scenario: Bulk set through the bulk checkbox
+- **WHEN** `set_todo_completed` is called with `{ all: true }` and every row is shown
+- **THEN** the page's bulk checkbox is clicked once and every record ends flagged
+
+### Requirement: Hidden rows are reached through the filters
+When the target row is not rendered, the engine SHALL switch the filter (the "all" link first) to render it, act, and restore the original filter; the result SHALL carry `filterSwitched`; when no filter renders it the call SHALL fail with `not_rendered`.
+
+#### Scenario: Edit a row hidden by the current filter
+- **GIVEN** the filter "Active" and a completed todo "Milk"
+- **WHEN** `edit_todo` is called with `{ title: "Milk", newTitle: "Oat milk" }`
+- **THEN** the filter is switched, the edit flow (double-click, type, Enter) runs, the filter is restored and the result carries `filterSwitched`
+
+### Requirement: Every action result carries the diff and counts
+Every successful action result SHALL be `{ ok: true, action, diff: { added, removed, changed, truncated }, counts: { before, after }, filter, <items>, truncated, total }`; lists inside a result SHALL be capped at `maxResultItems` (default 50) with `truncated: true` marking a cut.
+
+#### Scenario: Result cap
+- **GIVEN** `maxResultItems: 2` and three todos
+- **WHEN** any action tool is called
+- **THEN** the result's item list has two entries and `truncated: true`
+
+### Requirement: Typed failures, never exceptions
+A derived tool SHALL never throw; failures SHALL be `{ ok: false, error: { code, message } }` with `code` one of `unavailable`, `not_found`, `ambiguous`, `invalid_args`, `no_effect`, `unsupported`, `not_rendered`, `internal`, and SHALL carry the current snapshot fields.
+
+#### Scenario: An app handler that throws
+- **WHEN** the app's click handler throws during a derived call
+- **THEN** the call resolves with `error.code: "internal"` and the page keeps working
+
+### Requirement: Calls are serialised
+Derived tool calls SHALL run one at a time in arrival order, so a call never observes the DOM of another call in flight.
+
+#### Scenario: Two concurrent adds
+- **WHEN** `add_todo` is called twice without awaiting
+- **THEN** both records exist and each result's `diff.added` holds exactly its own record
+
+### Requirement: Annotations and sensitivity
+Every derived tool SHALL carry `untrustedContentHint: true`; the list tool `readOnlyHint: true`; button and delete tools `consequentialHint: true`. Password-like fields (`type=password`, credential autocompletes, names matching password/secret/token/otp/cvv/card/iban/ssn/pin) SHALL never be driven or read.
+
+#### Scenario: A password field is skipped as the entry
+- **GIVEN** a password input before the todo entry in DOM order, both with `onKeyDown`
+- **WHEN** the engine scans
+- **THEN** `add_<item>` binds to the todo entry
+
+### Requirement: Opt-out with data-webmcp="ignore"
+The engine SHALL never derive from an element inside a `data-webmcp="ignore"` subtree; a tool whose target opts out after derivation SHALL be released (`reason: "ignored"`) and re-acquired when the opt-out is lifted; a call on a target that opted out between the scan and the call SHALL fail with `unavailable`.
+
+#### Scenario: Opt-out after derivation
+- **WHEN** the list's ancestor gains `data-webmcp="ignore"`
+- **THEN** the list, set, edit and delete tools are released and `tools()` reports them with `reason: "ignored"`
+- **AND WHEN** the attribute is removed
+- **THEN** they are acquired again with the same descriptors
+
+### Requirement: Authored tools replace derived ones by name
+When application code claims a derived tool's name in the same registry, the derived tool SHALL be released with `reason: "overridden"` and the authored descriptor served; when the claim is released the derived tool SHALL return; a name claimed before the engine started SHALL never be acquired by it.
+
+#### Scenario: Hook takes add_todo
+- **WHEN** an authored `add_todo` registers in the registry
+- **THEN** the browser lists the authored descriptor once and `tools()` shows the derived `add_todo` as released, overridden
+- **AND WHEN** the authored tool unregisters
+- **THEN** the derived `add_todo` registers again
+
+### Requirement: Prefix, onTool and discover
+A `prefix` SHALL be prepended to every derived name; `onTool(def, { kind })` SHALL run before registration, `false` vetoing (`reason: "vetoed"`) and a returned definition replacing; `discover: "controls"` SHALL skip the list and per-row tools and keep the entry, buttons and filters.
+
+#### Scenario: Prefix and veto
+- **GIVEN** `prefix: "todo_"` and `onTool` returning `false` for kind `delete`
+- **THEN** every tool is named `todo_*` and no delete tool registers
+
+### Requirement: Name stability for a control whose accessible name changes
+A control SHALL keep the tool it first produced when its accessible name changes while the element stays connected; the tool's name and descriptor SHALL not change and its call SHALL still act on that element.
+
+#### Scenario: A toggle named after the live count
+- **GIVEN** a button whose label reads "WebMCP on · 21 tools" derived as `webmcp_on_21_tools`
+- **WHEN** the label becomes "WebMCP on · 22 tools" and a scan runs
+- **THEN** the tool set is unchanged: one tool, still `webmcp_on_21_tools`, bound to that button, and the registry counted no tool-set change
+
+### Requirement: Bounded growth
+A scan SHALL NOT register a button tool whose slug differs from an existing derived button tool's slug only in digits; the number of tools the engine holds SHALL never exceed `maxTools` (default 64), and reaching it SHALL warn once on the console and report further candidates in `tools()` with `status: "released", reason: "capped"`.
+
+#### Scenario: Digits-only variant is not a new tool
+- **GIVEN** a derived `page_1_of_5` tool
+- **WHEN** a second button named "Page 2 of 5" appears
+- **THEN** no `page_2_of_5` tool registers
+
+#### Scenario: The cap holds
+- **GIVEN** `maxTools: 3`
+- **WHEN** five distinct buttons render
+- **THEN** three tools register, one console warning is emitted and `tools()` lists two entries as capped
+
+### Requirement: Tools of controls that are gone are released
+A button tool whose element is disconnected and whose accessible name no page-level button carries SHALL be released with `reason: "gone"` after two consecutive scans without it, and SHALL be acquired again with the same descriptor when a button with that name renders.
+
+#### Scenario: A dialog's button
+- **WHEN** the help dialog closes and two scans run
+- **THEN** `got_it` is released, and reopening the dialog registers it again unchanged
+
+### Requirement: Lifecycle
+`startAutoTools` SHALL return a controller with `stop()` (releases every derived tool, disconnects the observer, lets an in-flight call finish through the registry's drain), `tools()` (name, kind, status, reason per intent) and `rescan()`; the engine SHALL re-scan after DOM mutations in the root (coalesced to one scan per task) and after `data-webmcp` attribute changes.
+
+#### Scenario: stop() drains an in-flight call
+- **WHEN** `stop()` is called while `add_todo` is executing
+- **THEN** the call resolves with its result, then every tool is unregistered and `tools()` reports them released
+
+### Requirement: Client parity
+The engine SHALL register the same tool set on the chrome152, chrome153 and chatgpt presets of the testing fake.
+
+#### Scenario: Same names on every preset
+- **WHEN** the same page starts under each preset
+- **THEN** the sorted tool names are identical

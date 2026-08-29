@@ -611,3 +611,356 @@ describe("testing-fake: toolchange is never dispatched on chatgpt", () => {
     expect(fake.log.some((line) => line.startsWith("toolchange"))).toBe(false);
   });
 });
+
+describe("testing-fake: ChatGPT shim preset", () => {
+  let fake: FakeModelContext;
+  afterEach(() => {
+    fake?.uninstall();
+    vi.useRealTimers();
+  });
+
+  it("is a frozen plain object with the codex methods and no events", () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    expect(fake.modelContext).not.toBeInstanceOf(EventTarget);
+    expect(Object.isFrozen(fake.modelContext)).toBe(true);
+    expect(Object.keys(fake.modelContext).sort()).toEqual([
+      "codexExecuteTool",
+      "codexGetTools",
+      "executeTool",
+      "getTools",
+      "registerTool",
+    ]);
+    expect(fake.modelContext.addEventListener).toBeUndefined();
+    expect("ontoolchange" in fake.modelContext).toBe(false);
+  });
+
+  it("carries origin and pageUrl on descriptors and adds registrationId only on codexGetTools()", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    await register(
+      fake,
+      defineTool("placeholder_desc", { title: "Placeholder title", annotations: { readOnlyHint: true } }),
+    ).settled;
+    const [listed] = await fake.modelContext.getTools();
+    expect(Object.keys(listed!).sort()).toEqual([
+      "annotations",
+      "description",
+      "inputSchema",
+      "name",
+      "origin",
+      "pageUrl",
+      "title",
+    ]);
+    expect(listed!.origin).toBe(location.origin);
+    expect(listed!.pageUrl).toBe(location.href);
+    expect(typeof listed!.inputSchema).toBe("string");
+    expect(listed!.annotations).toEqual({ readOnlyHint: true });
+    const [codex] = fake.modelContext.codexGetTools!();
+    expect(Object.keys(codex!).sort()).toEqual([...Object.keys(listed!), "registrationId"].sort());
+    expect(typeof codex!.registrationId).toBe("string");
+    const { registrationId: _id, ...rest } = codex!;
+    expect(rest).toEqual(listed);
+    // Either listing is a usable executeTool handle.
+    await expect(fake.modelContext.executeTool(listed!, { value: "a" })).resolves.toBe(
+      JSON.stringify({ echoed: { value: "a" } }),
+    );
+    await expect(fake.modelContext.executeTool(codex!, { value: "b" })).resolves.toBe(
+      JSON.stringify({ echoed: { value: "b" } }),
+    );
+  });
+
+  it("rejects a stale registrationId with a message telling the caller to fetch the tools again", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    const controller = new AbortController();
+    await register(fake, defineTool("placeholder_reg"), controller.signal).settled;
+    const [listed] = fake.modelContext.codexGetTools!();
+    expect(typeof listed!.registrationId).toBe("string");
+    await expect(
+      fake.modelContext.codexExecuteTool!({ name: "placeholder_reg", registrationId: listed!.registrationId }, "{}"),
+    ).resolves.toBe(JSON.stringify({ echoed: {} }));
+    controller.abort();
+    await register(fake, defineTool("placeholder_reg")).settled;
+    await expect(
+      fake.modelContext.codexExecuteTool!({ name: "placeholder_reg", registrationId: listed!.registrationId }, "{}"),
+    ).rejects.toThrow(/stale.*fetchTools/s);
+    await expect(fake.modelContext.codexExecuteTool!({ name: "placeholder_reg" }, "not json")).rejects.toThrow(
+      /JSON-stringified/,
+    );
+  });
+
+  it("requires an object input on the page-side executeTool", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    await register(fake, defineTool("placeholder_input")).settled;
+    const [listed] = await fake.modelContext.getTools();
+    await expect(fake.modelContext.executeTool(listed!, "{}")).rejects.toThrow(
+      "WebMCP executeTool requires an object input.",
+    );
+    await expect(fake.modelContext.executeTool(listed!, {})).resolves.toBe(JSON.stringify({ echoed: {} }));
+  });
+
+  it('resolves the string "null" for an undefined result; null and objects pass through JSON', async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    await register(fake, defineTool("placeholder_undef", { execute: () => undefined })).settled;
+    await register(fake, defineTool("placeholder_null", { execute: () => null })).settled;
+    await register(fake, defineTool("placeholder_obj", { execute: () => ({ a: [1, "b", null] }) })).settled;
+    const listed = await fake.modelContext.getTools();
+    const handle = (name: string) => listed.find((t) => t.name === name)!;
+    await expect(fake.modelContext.executeTool(handle("placeholder_undef"), {})).resolves.toBe("null");
+    await expect(fake.modelContext.executeTool(handle("placeholder_null"), {})).resolves.toBe("null");
+    await expect(fake.modelContext.executeTool(handle("placeholder_obj"), {})).resolves.toBe(
+      JSON.stringify({ a: [1, "b", null] }),
+    );
+    const [codex] = fake.modelContext.codexGetTools!().filter((t) => t.name === "placeholder_undef");
+    await expect(fake.modelContext.codexExecuteTool!(codex!, "{}")).resolves.toBe("null");
+    await expect(fake.executeTool("placeholder_undef", {})).resolves.toBeNull();
+    expect(fake.log.filter((line) => line.startsWith("execute-failed"))).toEqual([]);
+  });
+
+  it("enforces the name regex at registration", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    await expect(fake.modelContext.registerTool(defineTool("placeholder/slash"))).rejects.toBeInstanceOf(TypeError);
+    await expect(fake.modelContext.registerTool(defineTool("placeholder.dot-ok_1"))).resolves.toBeUndefined();
+  });
+
+  it("rejects a result that is not JSON-serialisable", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    await register(fake, defineTool("placeholder_fn", { execute: () => () => 1 })).settled;
+    await expect(fake.executeTool("placeholder_fn", {})).rejects.toThrow(/not JSON-serializable/);
+  });
+});
+
+describe("testing-fake: ChatGPT budget", () => {
+  let fake: FakeModelContext;
+  afterEach(() => {
+    fake?.uninstall();
+    vi.useRealTimers();
+  });
+
+  it("counts a change only when an observation sees a different tool set: registrations alone cost nothing", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    expect(fake.observeTools()).toEqual([]);
+    expect(fake.budget.changes).toBe(0);
+    register(fake, defineTool("placeholder_t1"));
+    register(fake, defineTool("placeholder_t2"));
+    register(fake, defineTool("placeholder_t3"));
+    await fake.settle();
+    expect(fake.budget.changes).toBe(0);
+    expect(fake.observeTools().map((t) => t.name)).toEqual(["placeholder_t1", "placeholder_t2", "placeholder_t3"]);
+    expect(fake.budget.changes).toBe(1);
+    expect(fake.budget.descriptorBytes).toBeGreaterThan(0);
+    expect(fake.budget.disabled).toBe(false);
+    // The same set seen again is not a change.
+    fake.observeTools();
+    expect(fake.budget.changes).toBe(1);
+
+    // Eleven separate registrations between two observations are one change.
+    for (let i = 0; i < 11; i += 1) {
+      await register(fake, defineTool(`placeholder_sel_${i}`)).settled;
+      await fake.settle();
+    }
+    expect(fake.budget.changes).toBe(1);
+    expect(fake.observeTools()).toHaveLength(14);
+    expect(fake.budget.changes).toBe(2);
+    expect(fake.budget.disabled).toBe(false);
+
+    // A register/abort pair that nets out between two observations is not a change.
+    const transient = new AbortController();
+    await register(fake, defineTool("placeholder_transient"), transient.signal).settled;
+    transient.abort();
+    await fake.settle();
+    fake.observeTools();
+    expect(fake.budget.changes).toBe(2);
+    expect(fake.log.filter((line) => line.startsWith("chatgpt-change"))).toHaveLength(2);
+  });
+
+  it("counts an agent-path executeTool as one implicit observation", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    await register(fake, defineTool("placeholder_a")).settled;
+    await register(fake, defineTool("placeholder_b")).settled;
+    await fake.settle();
+    expect(fake.budget.changes).toBe(0);
+    await expect(fake.executeTool("placeholder_a", {})).resolves.toEqual({ echoed: {} });
+    expect(fake.budget.changes).toBe(1);
+    await fake.executeTool("placeholder_b", {});
+    expect(fake.budget.changes).toBe(1);
+    await register(fake, defineTool("placeholder_c")).settled;
+    await fake.settle();
+    expect(fake.budget.changes).toBe(1);
+    await fake.executeTool("placeholder_c", {});
+    expect(fake.budget.changes).toBe(2);
+    expect(fake.log.filter((line) => line.startsWith("observe "))).toHaveLength(3);
+  });
+
+  it("disables the agent path after more than maxChanges observed changes while the list path keeps answering", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    await register(fake, defineTool("placeholder_t1")).settled;
+    fake.observeTools();
+    expect(fake.budget.changes).toBe(1);
+    let controller = new AbortController();
+    for (let i = 0; i < 10; i += 1) {
+      if (i % 2 === 0) {
+        controller = new AbortController();
+        await register(fake, defineTool("placeholder_toggle"), controller.signal).settled;
+      } else {
+        controller.abort();
+      }
+      await fake.settle();
+      expect(fake.budget.disabled).toBe(false);
+      fake.observeTools();
+    }
+    // 1 (first listing) + 10 observed toggles = 11 > 10.
+    expect(fake.budget.changes).toBe(11);
+    expect(fake.budget.disabled).toBe(true);
+    expect(fake.budget.reason).toMatch(/changes/);
+    expect(fake.log.some((line) => line.startsWith("chatgpt-disabled"))).toBe(true);
+    await expect(fake.executeTool("placeholder_t1", {})).rejects.toThrow(/disabled for this page/);
+    expect(fake.calls.execute).toEqual([]);
+    // The list path and the page-side shim are unaware of the host cut-off.
+    expect(fake.observeTools().map((t) => t.name)).toEqual(["placeholder_t1"]);
+    expect(fake.tools().map((t) => t.name)).toEqual(["placeholder_t1"]);
+    expect(fake.budget.changes).toBe(11);
+    const [handle] = await fake.modelContext.getTools();
+    await expect(fake.modelContext.executeTool(handle!, {})).resolves.toBe(JSON.stringify({ echoed: {} }));
+  });
+
+  it("disables the page when an observation sees more than maxDescriptorBytes bytes", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    await register(fake, defineTool("placeholder_small")).settled;
+    fake.observeTools();
+    expect(fake.budget.disabled).toBe(false);
+    await register(fake, defineTool("placeholder_big", { description: "x".repeat(70_000) })).settled;
+    await fake.settle();
+    expect(fake.budget.disabled).toBe(false);
+    await expect(fake.executeTool("placeholder_small", {})).rejects.toThrow(/disabled for this page/);
+    expect(fake.budget.descriptorBytes).toBeGreaterThan(65_536);
+    expect(fake.budget.disabled).toBe(true);
+    expect(fake.budget.reason).toMatch(/bytes/);
+    expect(fake.budget.changes).toBe(2);
+  });
+
+  it("honours maxChanges and maxDescriptorBytes overrides", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt", chatgpt: { maxChanges: 1 } });
+    await register(fake, defineTool("placeholder_one")).settled;
+    fake.observeTools();
+    expect(fake.budget.disabled).toBe(false);
+    await register(fake, defineTool("placeholder_two")).settled;
+    fake.observeTools();
+    expect(fake.budget).toMatchObject({ changes: 2, disabled: true, reason: expect.stringMatching(/changes/) });
+    fake.uninstall();
+    fake = createFakeModelContext({ preset: "chatgpt", chatgpt: { maxDescriptorBytes: 50 } });
+    await register(fake, defineTool("placeholder_wide")).settled;
+    fake.observeTools();
+    expect(fake.budget).toMatchObject({ changes: 1, disabled: true, reason: expect.stringMatching(/bytes/) });
+  });
+
+  it("caps an agent-side call at callTimeoutMs while the page promise keeps running", async () => {
+    vi.useFakeTimers();
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    let finished = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fake.modelContext.registerTool(
+      defineTool("placeholder_slow", {
+        execute: async () => {
+          await gate;
+          finished = true;
+          return { done: true };
+        },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    let state = "pending";
+    const call = fake.executeTool("placeholder_slow", {});
+    call.then(
+      () => {
+        state = "resolved";
+      },
+      (error: unknown) => {
+        state = `rejected:${(error as Error).name}`;
+      },
+    );
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(state).toBe("pending");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state).toBe("rejected:TimeoutError");
+    release();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(finished).toBe(true);
+  });
+
+  it("honours a shorter callTimeoutMs override", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt", chatgpt: { callTimeoutMs: 50 } });
+    let finished = false;
+    await register(
+      fake,
+      defineTool("placeholder_never", {
+        execute: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          finished = true;
+          return { done: true };
+        },
+      }),
+    ).settled;
+    await expect(fake.executeTool("placeholder_never", {})).rejects.toMatchObject({ name: "TimeoutError" });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(finished).toBe(true);
+  });
+
+  it("leaves the budget untouched when observeTools() runs on a Chrome preset", async () => {
+    fake = createFakeModelContext({ preset: "chrome152" });
+    await register(fake, defineTool("placeholder_chrome")).settled;
+    expect(fake.observeTools().map((t) => t.name)).toEqual(["placeholder_chrome"]);
+    await fake.executeTool("placeholder_chrome", {});
+    expect(fake.budget).toEqual({ changes: 0, descriptorBytes: 0, disabled: false, reason: null });
+    expect(fake.log.some((line) => line.startsWith("observe ") || line.startsWith("chatgpt-"))).toBe(false);
+  });
+});
+
+describe.each(FAKE_PRESETS)("testing-fake: Harness [%s]", (preset) => {
+  let fake: FakeModelContext;
+  afterEach(() => fake?.uninstall());
+
+  it("installs modelContext on the target and restores the previous descriptor", () => {
+    fake = createFakeModelContext({ preset });
+    expect("modelContext" in document).toBe(false);
+    const uninstall = fake.install();
+    expect((document as { modelContext?: unknown }).modelContext).toBe(fake.modelContext);
+    uninstall();
+    expect("modelContext" in document).toBe(false);
+    const target: { modelContext?: unknown } = { modelContext: "placeholder-previous" };
+    fake.install(target);
+    expect(target.modelContext).toBe(fake.modelContext);
+    fake.uninstall();
+    expect(target.modelContext).toBe("placeholder-previous");
+  });
+
+  it("settles acks and events and records an ordered trace in calls and log", async () => {
+    fake = createFakeModelContext({ preset });
+    const controller = new AbortController();
+    const { settled } = register(fake, defineTool("placeholder_log"), controller.signal);
+    controller.abort();
+    await settled.catch(() => {});
+    await fake.settle();
+    if (preset === "chrome150") {
+      expect(fake.log.slice(0, 3)).toEqual([
+        "register placeholder_log",
+        "registered placeholder_log",
+        "abort placeholder_log",
+      ]);
+    } else {
+      expect(fake.log.slice(0, 3)).toEqual([
+        "register placeholder_log",
+        "abort placeholder_log",
+        "register-rejected placeholder_log AbortError",
+      ]);
+    }
+    expect(fake.calls.register.map((c) => c.name)).toEqual(["placeholder_log"]);
+    expect(fake.calls.abort.map((c) => c.name)).toEqual(["placeholder_log"]);
+    if (preset === "chatgpt") {
+      expect(fake.log.some((line) => line.startsWith("toolchange"))).toBe(false);
+    } else {
+      expect(fake.log.filter((line) => line.startsWith("toolchange"))).toHaveLength(2);
+    }
+  });
+});

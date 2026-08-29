@@ -16,4 +16,4 @@ Estimate: 5 h
 
 ## 4. Docs and proof
 
-- [ ] 4.1 Write `docs/machine-agents.md` (Chrome for Testing setup, `mcd` usage, `chrome-devtools-mcp --categoryExperimentalWebmcp --browserUrl` recipe, Claude Code MCP config) and port `scripts/devtools-mcp-proof.mjs` with `--url`/`--chrome`/`--port` flags; verify by running the proof once and pasting its `ok: true` summary into the doc
+- [x] 4.1 Write `docs/machine-agents.md` (Chrome for Testing setup, `mcd` usage, `chrome-devtools-mcp --categoryExperimentalWebmcp --browserUrl` recipe, Claude Code MCP config) and port `scripts/devtools-mcp-proof.mjs` with `--url`/`--chrome`/`--port` flags; verify by running the proof once and pasting its `ok: true` summary into the doc

@@ -23,6 +23,8 @@ bun run spec        # openspec validate --all --strict
 
 The plan lives in `openspec/`: `openspec/config.yaml` carries the project context, `openspec/changes/<name>/` carries one proposal, its delta specs, design and tasks per change. Build order: `core-registry` → `react-bindings` → `agent-collaboration` → `auto-derive` → `agent-panel` → `machine-agent-tooling`. In Claude Code, `/opsx:apply <name>` implements a change against its tasks and `/opsx:archive <name>` folds its delta into `openspec/specs/`.
 
+[`docs/machine-agents.md`](docs/machine-agents.md) covers the other caller of a page's tools: a process outside the tab, through `mcd` or through `chrome-devtools-mcp`.
+
 An earlier prototype proved the design; it is not part of this repository. Each change ports function by function against its spec, never by copying files.
 
 ## License

@@ -29,4 +29,4 @@ Estimate: 11 h
 
 ## 6. Docs
 
-- [ ] 6.1 Write the README "Panel" section (props table, catalog example, theme/layout tables, `data-state`/`data-placement`, `useToolsView`, `mountAgentPanel`) and verify test/readme.test.ts finds the props table rows and the catalog example
+- [x] 6.1 Write the README "Panel" section (props table, catalog example, theme/layout tables, `data-state`/`data-placement`, `useToolsView`, `mountAgentPanel`) and verify test/readme.test.ts finds the props table rows and the catalog example

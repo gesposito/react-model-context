@@ -28,12 +28,13 @@ Then, in the consuming project:
 bun link react-model-context     # or: bun pm pack here and install the tarball
 ```
 
-Two entry points; `./panel` and `./auto` arrive with later changes.
+Three entry points; `./auto` arrives with a later change.
 
 | Import | Contents |
 | --- | --- |
 | `react-model-context` | provider, hooks, `<Tool>`, `<ToolScope>`, `useSnapshotTool`, the collaboration layer, plus every export of `model-context` |
 | `react-model-context/jsx` | the `toolname` attribute types for declarative forms and `useAgentSubmit` |
+| `react-model-context/panel` | `<AgentPanel>`, `mountAgentPanel`, `useToolsView` and the catalog types |
 
 ## Quick start
 
@@ -314,6 +315,153 @@ In-page confirmation is page UI, not a platform trust boundary: the ChatGPT
 client asks the human in chat before a write on its own, whether or not the
 tool sets `consequentialHint` (observed 2026-08-27), so reserve `ctx.confirm`
 for destructive tools to avoid two prompts for one action.
+
+## Panel
+
+```tsx
+import { AgentPanel } from "react-model-context/panel";
+
+<AgentProvider>
+  <App />
+  <AgentPanel />
+</AgentProvider>;
+```
+
+"What the agent can see", packaged: the live tool count and the client line,
+the tool-set change budget with its warn and limit ticks and a provenance
+line (`mount · vote · selection ×2`), the tools grouped with their badges and
+states (live, `not right now` with a reason, `never` for the capabilities the
+page withholds), a console that runs any live tool through
+`document.modelContext.executeTool` the way an agent does, and the agent's
+presence and its last eight calls from the registry's activity feed: every
+hook or derived call, with the confirmation outcomes an `<AgentProvider>`
+links. Drop it into a React tree: it reads the nearest
+`<ModelContextProvider>`'s registry (or the module default) and the nearest
+`<AgentProvider>`'s pending confirmation when there is one. A pending
+confirmation is shown as the outcome on its row; the dialog stays the page's
+own.
+
+It renders into the **open shadow root** of a `<rmc-agent-panel>` host
+appended to `document.body` through a portal, so React context reaches it
+while the page's CSS does not and the panel's stays inside. Server render
+emits nothing; the host is created in a mount effect, so hydration sees no
+difference. From 1200px of viewport width it slides in from the right (or
+left) edge; below, it is a bottom sheet that **peeks** for 2.5 s whenever the
+live count changes, so the count story survives on a laptop. It is toggled by
+a persistent **edge tab** (the eye with the live count, which pops on every
+change even while the panel is collapsed), the **hotkey** (`⌘.` on Apple
+platforms, `Ctrl+.` elsewhere), the collapse button in its head and, below
+1200px, Escape. Opening by hotkey moves focus into the panel; closing returns
+it. Transitions take 240 ms with an ease-out and are off under
+`prefers-reduced-motion`.
+
+| Prop | Default | Meaning |
+| --- | --- | --- |
+| `open` | | Controlled open state; pair with `onOpenChange`. |
+| `defaultOpen` | open at ≥ 1200px, closed below | Initial state when uncontrolled, read once at mount. |
+| `onOpenChange` | | Called with the requested state on every toggle. |
+| `hotkey` | `"mod+."` | `mod` is Command on Apple platforms and Control elsewhere; `"ctrl+shift+a"` style, case-insensitive; `false` disables. A combo without Control/Command is ignored while typing in a field. |
+| `placement` | `"right"` | `"right"` or `"left"`; a bottom sheet below 1200px regardless. |
+| `title` | `"What the agent can see"` | Heading, tab label. |
+| `catalog` | | What the page knows about its tools that the registry does not (below). |
+| `theme` | | `--rmc-*` colour and font overrides (below). |
+| `layout` | 372px, 0, 0, `min(72vh, 680px)` | `{ width, top, bottom, sheetHeight }`: the panel's width, its offsets from the viewport's top and bottom edges (a header, a footer), the sheet's height below 1200px; numbers are pixels. |
+| `peekOnChange` | `2500` | Milliseconds the sheet stays visible after the live count changes below 1200px, once per change; `0` disables. |
+| `showConsole` | `true` | The "Run a tool yourself" console. |
+| `showActivity` | `true` | Presence and recent calls, from the registry's activity feed. |
+| `zIndex` | `2147483000` | Stacking of the host layer. |
+| `registry` | nearest provider's | A registry to read instead. |
+| `describeResult` | | `(tool, result) => string \| undefined`: the console's result line in the page's own words (`2 items added`); `undefined` leaves the JSON summary. |
+
+**Catalog.** Without one, every tool lists under `tools` with the badges the
+browser reports (`read-only` from `readOnlyHint`, `consequential` from
+`consequentialHint` where the client echoes it). With one:
+
+```ts
+const catalog: PanelCatalog = {
+  groups: [
+    { key: "core", title: "core" },
+    { key: "vote", title: "phase · vote", hint: "vote phase" }, // the reason shown while none of its tools is live
+  ],
+  entries: [
+    { name: "board.snapshot", group: "core", badges: ["read-only"], sample: {} },
+    { name: "board.clear", group: "core", badges: ["asks-you", "destructive"], sample: {} },
+    { name: "vote.cast", group: "vote", sample: { id: "n5", delta: 1 } },
+    { name: "vote.tally", group: "vote", badges: ["read-only"], note: "after collecting" }, // per-tool reason
+    { name: "selection.move", group: "selection", tag: "3 notes" }, // a chip ahead of the badges, for state the page knows
+  ],
+  withheld: [{ name: "board.decide", why: "deciding stays human" }],
+  ungroupedTitle: "not in the catalog", // heading for tools the catalog does not name (default: this, or `tools` without entries)
+  withheldNote: undefined, // a line under that heading in place of the withheld list, e.g. for derived tools
+};
+```
+
+Groups render in order, each with its live count (or `appeared 12 s ago`
+while it is new); a group key an entry names but `groups` does not declare
+becomes a group titled after the key, and an entry without one joins the
+ungrouped tools. A group none of whose tools is on folds into `not right
+now`, each tool with its `note`, the group's `hint` or its registry status as
+the reason. A tool whose `enabled` switch is off is off even where the
+browser still lists it (a sticky scope on the ChatGPT client): out of its
+group's count, out of the console, `scope off` as the fallback reason.
+Badges are `read-only`, `asks-you`, `destructive`, `form`; `sample` seeds the
+console (otherwise the schema's required properties, each as an empty
+string). `withheld` lists what the page never registers under `never`;
+`withheldNote` replaces that list with a sentence (derived mode: "nothing is
+withheld: the deriver registers whatever it can click").
+
+**Theme and layout.** Defaults look right on a neutral page in light and
+dark (`prefers-color-scheme` inside the shadow root). Every value of either
+becomes a custom property on the host, so it may reference the page's own
+variables:
+
+```tsx
+<AgentPanel
+  theme={{
+    bg: "var(--bench)", surface: "var(--paper)", ink: "var(--ink)", muted: "var(--muted)", line: "var(--line)",
+    accent: "var(--accent)", agent: "var(--agent)", danger: "var(--decline)",
+    font: "var(--font-body-stack)", mono: "var(--font-mono-stack)", radius: "6px",
+  }}
+  layout={{ top: 64 }} // below a 64px header
+/>
+```
+
+| Key | Property | Role |
+| --- | --- | --- |
+| `bg` `surface` `ink` `muted` `line` | `--rmc-bg` `--rmc-surface` `--rmc-ink` `--rmc-muted` `--rmc-line` | panel background, rows and fields, text, secondary text, hairlines |
+| `accent` `agent` `danger` | `--rmc-accent` `--rmc-agent` `--rmc-danger` | budget segments and ok results; the agent (title icon, tab badge, running row); destructive badge, errors, the limit tick |
+| `font` `mono` `radius` | `--rmc-font` `--rmc-mono` `--rmc-radius` | body and code faces, corner radius of rows and fields |
+| `bg2` `ink2` `line2` `accentInk` `agentInk` `agentTint` `info` `infoTint` `dangerTint` `fontDisplay` `shadow` | `--rmc-bg-2` `--rmc-ink-2` `--rmc-line-2` `--rmc-accent-ink` `--rmc-agent-ink` `--rmc-agent-tint` `--rmc-info` `--rmc-info-tint` `--rmc-danger-tint` `--rmc-font-display` `--rmc-shadow` | secondary tones, derived from the ones above by default (`color-mix`); `info` is the "new tool" and form colour, `fontDisplay` the heading face |
+| `layout.width` `layout.top` `layout.bottom` `layout.sheetHeight` | `--rmc-width` `--rmc-top` `--rmc-bottom` `--rmc-sheet-height` | the panel's box: 372px, 0, 0, `min(72vh, 680px)` |
+
+The host carries `data-state="open" | "closed" | "peek"` and
+`data-placement="right" | "left" | "sheet"` for tests and scripts;
+everything else is inside `document.querySelector("rmc-agent-panel").shadowRoot`,
+under `rmc-` prefixed classes. **`useToolsView(registry?)`** is the view
+model behind it: `{ tools, liveCount, changedAt }`, each tool with `name`,
+`description`, `status` (the registry's, or `registered` for a tool only the
+browser lists), `readOnly`, `consequential`, `enabled` (the registry's
+switch; a sticky tool is listed while it is off), `source` (`app`, `auto`,
+`browser`), `firstSeenAt`, `live` and the browser's descriptor as `raw`, in
+first-sighting order. `describeClient(registry.client)` gives the client line
+(`{ line1, line2, short }`) for a status pill of your own, and
+`executeRegisteredTool(context, tool, input)` is the console's call path (a
+JSON string payload where the descriptor is Chromium's, an object for the
+shim, never retried with the other shape).
+
+**Without a React tree.** A page that has react and react-dom on it but
+renders no component of its own mounts the panel from a script:
+
+```ts
+import { mountAgentPanel } from "react-model-context/panel";
+
+const panel = mountAgentPanel(document.body, { registry, defaultOpen: true });
+panel.update({ registry, placement: "left" }); // re-renders with new options
+panel.unmount(); // takes the panel and its host off the page
+```
+
+`mountAgentPanel(host, options)` takes an element or a selector for one, and
+the props above plus `registry`.
 
 ## Testing
 

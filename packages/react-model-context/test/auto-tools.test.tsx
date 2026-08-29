@@ -7,7 +7,7 @@ import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { App, CORE, FULL, setup, sleep, teardown } from "../../model-context-auto/test/support/todomvc";
 import { UNSUPPORTED_MESSAGE } from "model-context-auto";
-import { AutoTools, HUD_TAG, SCOPE_ATTRIBUTE, startAutoTools } from "../src/auto/index";
+import { AutoScope, AutoTools, HUD_TAG, SCOPE_ATTRIBUTE, startAutoTools } from "../src/auto/index";
 import { ModelContextProvider, getDefaultRegistry, useWebMCPTool } from "../src/index";
 
 /** An application tool claiming a name the deriver produces for the fixture. */
@@ -20,6 +20,23 @@ function AuthoredAdd() {
   });
   return null;
 }
+
+/** Two page-level buttons behind a scope the test flips between derive and ignore. */
+function Toolbar({ scope }: { scope: "derive" | "ignore" }) {
+  const buttons = (
+    <>
+      <button onClick={() => {}}>Undo</button>
+      <button onClick={() => {}}>Redo</button>
+    </>
+  );
+  return scope === "derive" ? <AutoScope derive>{buttons}</AutoScope> : <AutoScope ignore>{buttons}</AutoScope>;
+}
+
+/** The observer's callback is a microtask that schedules the scan on a timer. */
+const settleScan = async (): Promise<void> => {
+  await sleep(0);
+  await sleep(0);
+};
 
 beforeEach(() => {
   location.hash = "";
@@ -147,6 +164,32 @@ describe("Props follow the engine", () => {
     expect(h.names()).toEqual(["todo_add_item", "todo_clear_completed", "todo_delete_todo", "todo_set_filter"]);
   });
 
+  it("restarts into opt-in mode, where an unmarked page derives nothing", async () => {
+    const h = await setup();
+    await h.render(
+      <AutoTools registry={h.registry} root={h.container}>
+        <App initial={[{ id: "a", title: "One", completed: false }]} />
+      </AutoTools>,
+    );
+    await h.fake.settle();
+    expect(h.names()).toEqual(FULL);
+
+    await h.render(
+      <AutoTools registry={h.registry} root={h.container} mode="opt-in">
+        <App initial={[{ id: "a", title: "One", completed: false }]} />
+      </AutoTools>,
+    );
+    await h.fake.settle();
+    expect(h.names()).toEqual([]);
+
+    // Marking the app is all it takes to derive the same set again.
+    h.container.setAttribute("data-webmcp", "derive");
+    await settleScan();
+    await h.fake.settle();
+    expect(h.names()).toEqual(FULL);
+    h.container.removeAttribute("data-webmcp");
+  });
+
   it("reads onTool live, without restarting", async () => {
     const h = await setup();
     const record = (kinds: string[]) => (def: { name: string }, meta: { kind: string }) => {
@@ -180,6 +223,63 @@ describe("Props follow the engine", () => {
     await h.fake.settle();
     expect(second).toEqual(["set:set_todo_completed", "edit:edit_todo", "delete:delete_todo"]);
     expect(first).toHaveLength(4);
+  });
+});
+
+describe("AutoScope marks a subtree", () => {
+  it("derives the marked toolbar in opt-in mode and releases it when the scope flips", async () => {
+    const h = await setup();
+    await h.render(
+      <AutoTools registry={h.registry} root={h.container} mode="opt-in">
+        <App initial={[{ id: "a", title: "One", completed: false }]}>
+          <Toolbar scope="derive" />
+        </App>
+      </AutoTools>,
+    );
+    await h.fake.settle();
+
+    const scope = h.container.querySelector<HTMLElement>("[data-webmcp]")!;
+    expect(scope.tagName).toBe("DIV");
+    expect(scope.style.display).toBe("contents");
+    expect(scope.getAttribute("data-webmcp")).toBe("derive");
+    // The list, the entry field and the filters are outside the scope.
+    expect(h.names()).toEqual(["redo", "undo"]);
+    const undo = scope.querySelector("button")!;
+
+    await h.render(
+      <AutoTools registry={h.registry} root={h.container} mode="opt-in">
+        <App initial={[{ id: "a", title: "One", completed: false }]}>
+          <Toolbar scope="ignore" />
+        </App>
+      </AutoTools>,
+    );
+    await settleScan();
+    await h.fake.settle();
+
+    // The same wrapper and the same buttons, with the marker turned around.
+    expect(h.container.querySelector("[data-webmcp]")).toBe(scope);
+    expect(scope.getAttribute("data-webmcp")).toBe("ignore");
+    expect(scope.querySelector("button")).toBe(undo);
+    expect(h.names()).toEqual([]);
+    expect(h.fake.calls.abort.map((call) => call.name).sort()).toEqual(["redo", "undo"]);
+  });
+
+  it("emits the marked wrapper on the server", () => {
+    const derived = renderToString(
+      <AutoScope derive>
+        <p>placeholder child</p>
+      </AutoScope>,
+    );
+    expect(derived).toContain('<div style="display:contents"');
+    expect(derived).toContain('data-webmcp="derive"');
+    expect(derived).toContain("<p>placeholder child</p>");
+    expect(
+      renderToString(
+        <AutoScope ignore>
+          <p>placeholder child</p>
+        </AutoScope>,
+      ),
+    ).toContain('data-webmcp="ignore"');
   });
 });
 

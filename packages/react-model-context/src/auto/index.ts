@@ -23,6 +23,7 @@ export type {
   AutoErrorCode,
   AutoFailure,
   AutoIntentKind,
+  AutoMode,
   AutoToolInfo,
   AutoToolMeta,
   AutoToolReason,
@@ -72,6 +73,7 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
     root,
     prefix,
     discover,
+    mode,
     maxResultItems,
     maxTools,
     onTool,
@@ -105,6 +107,7 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
     else if (root !== undefined) options.root = root;
     if (prefix !== undefined) options.prefix = prefix;
     if (discover !== undefined) options.discover = discover;
+    if (mode !== undefined) options.mode = mode;
     if (maxResultItems !== undefined) options.maxResultItems = maxResultItems;
     if (maxTools !== undefined) options.maxTools = maxTools;
     const controller = startAutoTools(options);
@@ -113,7 +116,7 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
       controller.stop();
       if (controllerRef.current === controller) controllerRef.current = null;
     };
-  }, [registry, root, subtree, prefix, discover, maxResultItems, maxTools]);
+  }, [registry, root, subtree, prefix, discover, mode, maxResultItems, maxTools]);
 
   useEffect(() => {
     if (!hud) return;
@@ -127,4 +130,25 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
 
   if (subtree) return createElement("div", { ref: scopeRef, style: SCOPE_STYLE, [SCOPE_ATTRIBUTE]: "" }, children);
   return children ?? null;
+}
+
+/**
+ * Marks a subtree for the deriver, for apps that would rather write a component
+ * than an attribute: exactly one of `derive` and `ignore`. The nearest marker
+ * wins, so a `derive` scope inside an `ignore` one is derived from again, and in
+ * `mode="opt-in"` a `derive` scope is what makes its controls candidates at all.
+ */
+export type AutoScopeProps = { children?: ReactNode } & (
+  | { derive: true; ignore?: never }
+  | { ignore: true; derive?: never }
+);
+
+/**
+ * The wrapper `subtree` uses, carrying the marker instead: a `display: contents`
+ * element the browser lays out as if it were not there, emitted by a server
+ * render as well, so the markers are in the HTML before any effect runs.
+ */
+export function AutoScope(props: AutoScopeProps): ReactNode {
+  const { children, derive } = props as { children?: ReactNode; derive?: true };
+  return createElement("div", { style: SCOPE_STYLE, "data-webmcp": derive ? "derive" : "ignore" }, children);
 }

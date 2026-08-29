@@ -1,0 +1,68 @@
+## Context
+
+See proposal.md - Why. The engine is a port of the prototype's engine (its "budget" deriver): DOM queries plus read-only access to react-dom's `__reactFiber$`/`__reactProps$` expandos, one recognised pattern (a keyed list from an array prop and the controls around it), typed failures, before/after diffs, a MutationObserver-driven re-scan, and the registry for registration, claims and drain-before-abort. The prototype's measurement on the current deployment fixed what the guard has to cover: names derived from live labels, sets that only grow, stale tools for hidden controls.
+
+Constraints: no React bundled in the standalone; the engine must not mutate fibers; jsdom has no layout, so visibility means connected, not inside `[hidden]`, not disabled, not opted out; the ChatGPT shim counts every tool-set change, so the guard must not trade a growing set for a churning one.
+
+## Goals / Non-Goals
+
+**Goals:**
+- One engine used three ways (`startAutoTools`, `<AutoTools>`, the IIFE) with byte-identical descriptors for the same page.
+- Growth bounded and names stable across scans without extra registrations on Chrome or the shim.
+- Every requirement in `auto-engine` covered by a jsdom test with hand-made expandos (fast, React-free) or a React fixture (the wrapper, StrictMode, hooks overriding).
+
+**Non-Goals:**
+- Deriving from Shadow DOM, iframes or non-React pages.
+- A public `deriveTools()` that returns definitions without registering (the intents are stateful; `onTool` is the inspection hook).
+
+## Decisions
+
+### Package layout
+- `packages/model-context-auto` (deps: `model-context` workspace): `src/engine.ts`, `src/dom.ts`, `src/react-internals.ts`, `src/hud.ts`, `src/standalone.ts`, `src/index.ts`. Built by tsup (ESM + d.ts) and `bun build src/standalone.ts --format iife --minify --target browser --outfile dist/standalone.global.js`.
+- `packages/react-model-context/src/auto/index.ts` → subpath `react-model-context/auto`: `<AutoTools>` plus re-exports. It depends on `model-context-auto` (workspace) so the engine has one home. Alternative considered: keep the engine inside `react-model-context` as in the prototype - rejected because the standalone bundle and the demo's non-React pages need it without React types on the import path.
+
+### Exports
+
+| Export | Kind | Package / subpath |
+| --- | --- | --- |
+| `startAutoTools(options)` | function → `AutoToolsController` | `model-context-auto` |
+| `StartAutoToolsOptions` | `{ registry, root?, prefix?, discover?, maxResultItems?, maxTools?, onTool? }` | `model-context-auto` |
+| `AutoToolsController` | `{ stop(), tools(), rescan() }` | `model-context-auto` |
+| `AutoToolInfo` | `{ name, kind, status: ToolStatus, reason }` | `model-context-auto` |
+| `AutoToolReason` | `"ignored" \| "overridden" \| "vetoed" \| "capped" \| "gone" \| null` | `model-context-auto` |
+| `AutoDiscover`, `AutoIntentKind`, `AutoErrorCode`, `AutoFailure`, `AutoToolMeta` | types | `model-context-auto` |
+| `mountHud(options)`, `mountHudFor(registry, tools, logPrefix)` | functions → `HudController` | `model-context-auto` |
+| `HUD_TAG`, `UNSUPPORTED_MESSAGE` | constants | `model-context-auto` |
+| `StandaloneApi` | `{ alive, reinjections, version, tools(), stop(), registry }` | `model-context-auto` (type only; runtime is `window.__webmcpAuto`) |
+| `AutoTools`, `AutoToolsProps`, `SCOPE_ATTRIBUTE` | component, props, constant | `react-model-context/auto` |
+| `startAutoTools` and the types above | re-exports | `react-model-context/auto` |
+
+### The growth guard
+- Button intents are keyed by element identity (a `WeakRef`-free `Map<Element, Intent>` cleared on release) instead of by slug. A label change on a connected element keeps the intent; `resolve()` prefers the anchor while it is connected and falls back to a label search.
+- A candidate whose slug differs from an existing button intent's slug only by digit runs (compare after `replace(/\d+/g, "#")`) is skipped. The registry's budget stays untouched because nothing registers.
+- `maxTools` (default 64) bounds `intents.size`; beyond it candidates are recorded as `capped` (visible in `tools()`, never acquired) and one `console.warn` is emitted per engine.
+- A button intent whose anchor is disconnected and whose label no page-level button carries is marked absent; on the second consecutive absent scan it is released with `reason: "gone"` and dropped, so the same button returning produces the same descriptor (a fresh intent under the same key). Two scans, not one, so a re-render that replaces the element in one commit costs nothing.
+- Alternative considered: never releasing (the prototype) - rejected: 31 tools of which several fail with `unavailable` is what the measurement counted against derived mode.
+
+### Scanning and reconciliation
+- Scan runs at boot, on a coalesced MutationObserver callback (childList + subtree + `data-webmcp` attribute), on `rescan()` and around every call. Reconcile (acquire/release per intent) runs on every registry notification in a microtask, so a hook claiming a name is answered before the browser's next `getTools()`.
+- Calls are serialised through a promise chain; the registry's execute wrapper records activity, so the engine adds nothing for the feed.
+
+### HUD
+Vanilla DOM in an open shadow root with inline positioning on the host and `data-webmcp="ignore"`, updated on a microtask after registry notifications, tolerant of listener errors. The agent panel (its own change) is not mounted here.
+
+## Risks / Trade-offs
+
+- [react-dom changes its expando names or fiber fields] → the walk reads six stable fields; `learnKeys` discovers the suffix; a test pins the React version and the demo's CI runs on it.
+- [Digit-normalised slug skips a legitimate button ("Step 1" / "Step 2")] → documented; `onTool` can rename; the cap and the stale release still apply.
+- [Two-scan stale release delays cleanup on quiet pages] → `rescan()` and the observer trigger on any mutation; the delay is bounded by two DOM changes, not time.
+- [Bundle size of the IIFE grows with the guard] → target under 25 KB minified; measured in a test that reads the built file.
+- [A page CSP blocks the HUD's inline style] → mount failure is a warning; tools stay.
+
+## Migration Plan
+
+Greenfield. The demo site serves `dist/standalone.global.js` as `/auto.js`; the bookmarklet URL stays https://webmcp.withreact.com/auto.js.
+
+## Open Questions
+
+- Whether `maxTools` should also count list/entry/filter intents (currently every intent) - deferrable, default stays 64.

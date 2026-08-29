@@ -43,8 +43,18 @@ const varMap = (name: string): string[] => {
 };
 
 /** First column of every row of the first markdown table in `text`, unwrapped from its backticks. */
-const tableRows = (text: string): string[] =>
-  [...text.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]!);
+const tableRows = (text: string): string[] => {
+  const rows: string[] = [];
+  let inTable = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("|")) {
+      inTable = true;
+      const match = /^\| `([^`]+)` \|/.exec(line);
+      if (match) rows.push(match[1]!);
+    } else if (inTable) break;
+  }
+  return rows;
+};
 
 describe("README: the Panel section", () => {
   it("gives every prop of AgentPanelProps a row in the props table", () => {
@@ -108,6 +118,20 @@ describe("README: the Auto mode section", () => {
     const forwarded = interfaceKeys("StartAutoToolsOptions", engineSource).filter((key) => key !== "registry");
     const table = auto.slice(auto.indexOf("| Prop | Meaning | Default |"));
     expect(tableRows(table).sort()).toEqual([...own, ...forwarded].sort());
+  });
+
+  it("gives every attribute of the markup vocabulary a row in its table, and documents AutoScope", () => {
+    const dom = read("../model-context-auto/src/dom.ts");
+    const start = dom.indexOf("export const MARKUP_ATTRIBUTES");
+    const declared = [...dom.slice(start, dom.indexOf("] as const", start)).matchAll(/"(data-webmcp[\w-]*)"/g)].map(
+      (match) => match[1]!,
+    );
+    const table = auto.slice(auto.indexOf("| Attribute | On | Meaning |"));
+    expect(tableRows(table)).toEqual(declared);
+    expect(auto).toContain('`mode="opt-in"` turns the default around');
+    expect(auto).toContain("<AutoScope derive>");
+    // Several wrappers on one page: disjoint subtrees and a prefix each.
+    expect(flat(auto)).toContain("disjoint `subtree`s and a `prefix` each");
   });
 
   it("says which props restart the deriver and which is read live", () => {

@@ -80,6 +80,38 @@ the derived tools are released while the attribute is there and return when it
 goes. Use it for a demo or a first pass, then replace the tools that matter with
 authored ones.
 
+### Marking the page
+
+What the page marks, the deriver reads. The vocabulary is the same in React and
+in the standalone bundle, it survives a server render, and it can follow page
+state (`data-webmcp={busy ? "ignore" : undefined}`); every attribute of it is
+watched, so a change re-scans in the next task and a new name or description
+updates the descriptor in place, as one tool-set change.
+
+| Attribute | On | Meaning |
+| --- | --- | --- |
+| `data-webmcp` | any element | `ignore` keeps the subtree out, `derive` brings it back; the nearest of the two wins |
+| `data-webmcp-name` | a button, the entry field, a filter link | the tool's name, `prefix` still in front of it; a name that is not a tool name warns once and leaves the derived slug |
+| `data-webmcp-item` | the `<ul>`/`<ol>` | the singular noun `list_*`, `add_*`, `set_*`, `edit_*` and `delete_*` are built from |
+| `data-webmcp-description` | a button, the entry field, a filter link | replaces the generated description |
+| `data-webmcp-consequential` | a button, a row's remove control | `true` or `false` for the tool's `consequentialHint` |
+| `data-webmcp-sensitive` | a field | present: never read, never driven, never derived as the entry field |
+
+`mode: "opt-in"` turns the default around: a control is a candidate only while
+the nearest `data-webmcp` above it says `derive`, and an unmarked control is
+neither derived nor reported in `tools()`. `mode: "opt-out"`, the default,
+derives every eligible control and keeps `ignore` as the way out. In both modes
+the controls of a `<form toolname>` are left alone: the browser's declarative
+API publishes that form as a tool already.
+
+A name the markup chose is the author's: it is not folded into an existing tool
+whose slug differs from it only in its digits, and under `maxTools` a named
+button takes a slot before the buttons the scan named itself.
+
+Several engines on one page want disjoint `root`s (`subtree` in React) and a
+`prefix` each. Roots that overlap derive the same control twice under the same
+name, which the registry queues with one warning.
+
 ### The guard on a growing tool set
 
 A page that renames its own controls, or renders a control per page number, used

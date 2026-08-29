@@ -13,6 +13,14 @@ const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../${
 const readme = read("README.md");
 const engine = read("src/engine.ts");
 const standalone = read("src/standalone.ts");
+const dom = read("src/dom.ts");
+
+/** The attribute names of the `MARKUP_ATTRIBUTES` array, in the order they are declared. */
+const vocabulary = (): string[] => {
+  const start = dom.indexOf("export const MARKUP_ATTRIBUTES");
+  const body = dom.slice(start, dom.indexOf("] as const", start));
+  return [...body.matchAll(/"(data-webmcp[\w-]*)"/g)].map((match) => match[1]!);
+};
 
 const section = (heading: string): string => {
   const start = readme.indexOf(`\n## ${heading}\n`);
@@ -30,8 +38,19 @@ const interfaceKeys = (source: string, name: string): string[] => {
   return [...body.matchAll(/^ {2}(\w+)\??:/gm)].map((match) => match[1]!);
 };
 
-/** First column of every row of a markdown table, unwrapped from its backticks. */
-const tableRows = (text: string): string[] => [...text.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]!);
+/** First column of every row of the first markdown table in `text`, unwrapped from its backticks. */
+const tableRows = (text: string): string[] => {
+  const rows: string[] = [];
+  let inTable = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("|")) {
+      inTable = true;
+      const match = /^\| `([^`]+)` \|/.exec(line);
+      if (match) rows.push(match[1]!);
+    } else if (inTable) break;
+  }
+  return rows;
+};
 
 describe("README: Auto mode", () => {
   it("gives every option of StartAutoToolsOptions a row in the options table", () => {
@@ -60,6 +79,16 @@ describe("README: Auto mode", () => {
     expect(auto).toContain("readOnlyHint");
     expect(auto).toContain("consequentialHint");
     expect(auto).toContain('data-webmcp="ignore"');
+  });
+
+  it("gives every attribute of the markup vocabulary a row in its table, and says what the modes do", () => {
+    const auto = section("Auto mode");
+    const table = auto.slice(auto.indexOf("| Attribute | On | Meaning |"));
+    expect(tableRows(table)).toEqual(vocabulary());
+    expect(auto).toContain('`mode: "opt-in"` turns the default around');
+    expect(auto).toContain("`<form toolname>`");
+    // Several engines on one page: disjoint roots and a prefix each.
+    expect(auto).toContain("disjoint `root`s");
   });
 
   it("writes down the four rules of the guard, priority order included", () => {

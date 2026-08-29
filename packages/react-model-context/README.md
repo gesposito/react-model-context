@@ -499,7 +499,7 @@ deriver and the panel start in effects.
 | `onTool` | inspects each derived definition: `false` skips it, a definition replaces it | none |
 | `registry` | registry to register through | the nearest `<ModelContextProvider>`'s, or the module default the hooks use |
 
-A change of `root`, `prefix`, `discover`, `maxResultItems` or `maxTools`
+A change of `root`, `prefix`, `discover`, `mode`, `maxResultItems` or `maxTools`
 restarts the deriver; `onTool` is read live, so a new callback identity on every
 render costs nothing.
 
@@ -518,6 +518,50 @@ them documented in
 Use it for a demo or a first pass, then replace the tools that matter with
 `useWebMCPTool`. `<AgentPanel>` (above) lists every derived call without an
 `<AgentProvider>`: the registry records its own activity feed.
+
+### Marking the page
+
+What the page marks, the deriver reads. The vocabulary is plain markup, so it is
+the same here and in the standalone bundle, it survives a server render, and it
+can follow state (`data-webmcp={busy ? "ignore" : undefined}`); every attribute
+of it is watched, so a change re-scans in the next task and a new name or
+description updates the descriptor in place, as one tool-set change.
+
+| Attribute | On | Meaning |
+| --- | --- | --- |
+| `data-webmcp` | any element | `ignore` keeps the subtree out, `derive` brings it back; the nearest of the two wins |
+| `data-webmcp-name` | a button, the entry field, a filter link | the tool's name, `prefix` still in front of it; a name that is not a tool name warns once and leaves the derived slug |
+| `data-webmcp-item` | the `<ul>`/`<ol>` | the singular noun `list_*`, `add_*`, `set_*`, `edit_*` and `delete_*` are built from |
+| `data-webmcp-description` | a button, the entry field, a filter link | replaces the generated description |
+| `data-webmcp-consequential` | a button, a row's remove control | `true` or `false` for the tool's `consequentialHint` |
+| `data-webmcp-sensitive` | a field | present: never read, never driven, never derived as the entry field |
+
+`mode="opt-in"` turns the default around: a control is a candidate only while
+the nearest `data-webmcp` above it says `derive`, and an unmarked control is
+neither derived nor reported. `mode="opt-out"`, the default, derives every
+eligible control and keeps `ignore` as the way out. In both modes the controls
+of a `<form toolname>` are left alone: the browser's declarative API publishes
+that form as a tool already.
+
+`<AutoScope>` is the marker as a component, for a subtree that would rather not
+carry an attribute: it renders a `<div style="display:contents">` with
+`data-webmcp="derive"` or `data-webmcp="ignore"`, on the server as well, and
+flipping the prop moves the marker without remounting the children.
+
+```tsx
+import { AutoScope, AutoTools } from "react-model-context/auto";
+
+<AutoTools mode="opt-in">
+  <App />
+  <AutoScope derive>
+    <Toolbar /> {/* only these controls are derived */}
+  </AutoScope>
+</AutoTools>;
+```
+
+Several `<AutoTools>` on one page want disjoint `subtree`s and a `prefix` each.
+Roots that overlap derive the same control twice under the same name, which the
+registry queues with one warning.
 
 ### Authored tools replace derived ones by name
 
@@ -565,8 +609,8 @@ function AddTodoTool({ onAdd }: { onAdd: (title: string) => void }) {
 
 The same deriver runs as a classic script on a page you cannot edit: a
 `<script src=".../auto.js">` tag or a bookmarklet, with `data-prefix`,
-`data-discover`, `data-root` and `data-hud` attributes, `window.__webmcpAuto`
-and the same status panel. It needs no React on the page's import path and is
+`data-discover`, `data-root`, `data-hud` and `data-mode` attributes,
+`window.__webmcpAuto` and the same status panel. It needs no React on the page's import path and is
 built and documented in
 [`model-context-auto`](../model-context-auto#standalone-bundle-and-bookmarklet).
 Both need `document.modelContext`: Chrome 152+ with

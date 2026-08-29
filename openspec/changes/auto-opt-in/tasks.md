@@ -15,4 +15,4 @@ Estimate: 5 h
 
 - [x] 3.1 `standalone.ts` reads `data-mode` with the warning fallback and `hud.ts` prints the mode; verify `test/standalone.test.ts` "Options from the script tag: All five attributes" and "Unknown mode", then rebuild and verify `test/build.test.ts`.
 - [x] 3.2 `<AutoTools mode>` as an effect dependency and the `AutoScope` component in `react-model-context/auto`; verify `test/auto-tools.test.tsx` "Props follow the engine: Mode change" and "AutoScope marks a subtree: Scope around a toolbar" (server render emits the wrapper).
-- [ ] 3.3 Document the vocabulary and the mode in both READMEs (a table of the six attributes, the multiple-instances rule: disjoint `subtree`s plus a `prefix` each); run `bun run test`, `bun run typecheck`, `bun run build`.
+- [x] 3.3 Document the vocabulary and the mode in both READMEs (a table of the six attributes, the multiple-instances rule: disjoint `subtree`s plus a `prefix` each); run `bun run test`, `bun run typecheck`, `bun run build`.

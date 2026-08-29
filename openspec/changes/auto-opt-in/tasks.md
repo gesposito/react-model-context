@@ -9,7 +9,7 @@ Estimate: 5 h
 
 - [x] 2.1 Apply `data-webmcp-name`, `data-webmcp-item` and `data-webmcp-description` in `learn` with pattern validation and the one-per-element warning; mark named intents `explicit` so digit folding skips them and admission ranks them before unnamed buttons; verify `test/engine-markup.test.tsx` "Markup names and describes a derived tool" (all four scenarios).
 - [x] 2.2 Apply `data-webmcp-consequential` to the annotations; verify `test/engine-markup.test.tsx` "Markup overrides annotations and sensitivity: A harmless button".
-- [ ] 2.3 Widen the observer's `attributeFilter` to `MARKUP_ATTRIBUTES` and update descriptors in place through `handle.update` (name change = release + acquire in one reconcile); verify `test/engine-markup.test.tsx` "Markup changes are live: Description edited in place" including the one-change assertion.
+- [x] 2.3 Widen the observer's `attributeFilter` to `MARKUP_ATTRIBUTES` and update descriptors in place through `handle.update` (name change = release + acquire in one reconcile); verify `test/engine-markup.test.tsx` "Markup changes are live: Description edited in place" including the one-change assertion.
 
 ## 3. Surfaces
 

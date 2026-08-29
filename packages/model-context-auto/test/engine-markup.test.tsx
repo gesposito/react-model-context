@@ -234,6 +234,64 @@ describe("Markup names and describes a derived tool", () => {
   });
 });
 
+describe("Markup changes are live", () => {
+  it("edits a description in place, for one tool-set change", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
+    start(h);
+    await h.fake.settle();
+    expect(h.names()).toContain("clear_completed");
+    // The counter a ChatGPT-style host reads: every registration and release of
+    // one task is a single observed change.
+    const changes = h.registry.budget.changes;
+
+    h.container
+      .querySelector("button.clear-completed")!
+      .setAttribute("data-webmcp-description", "Archive every completed todo");
+    await settleScan();
+    await h.fake.settle();
+
+    expect(description(h, "clear_completed")).toBe("Archive every completed todo");
+    expect(h.registry.budget.changes).toBe(changes + 1);
+  });
+
+  it("renames a registered tool without letting go of the control it came from", async () => {
+    const h = await setup();
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
+    const controller = start(h);
+    await h.fake.settle();
+    const changes = h.registry.budget.changes;
+
+    h.container.querySelector("button.clear-completed")!.setAttribute("data-webmcp-name", "archive_done");
+    await settleScan();
+    await h.fake.settle();
+
+    expect(h.names()).toContain("archive_done");
+    expect(h.names()).not.toContain("clear_completed");
+    expect(controller.tools().filter((tool) => tool.kind === "button")).toEqual([
+      { name: "archive_done", kind: "button", status: "registered", reason: null },
+    ]);
+    expect(h.registry.budget.changes).toBe(changes + 1);
+    // Still the same button, which the call proves by clearing the completed todo.
+    await expect(h.call("archive_done")).resolves.toMatchObject({ ok: true });
+    expect(h.titles()).toEqual([]);
+  });
+
+  it("re-scans for every attribute of the vocabulary", async () => {
+    const h = await setup();
+    await h.render(<Fields fields={[{ label: "Note" }]} />);
+    start(h);
+    await h.fake.settle();
+    expect(h.names()).toEqual(["add_item"]);
+
+    // The observer watches data-webmcp-sensitive as it watches data-webmcp.
+    h.container.querySelector('input[aria-label="Note"]')!.setAttribute("data-webmcp-sensitive", "");
+    await settleScan();
+    await h.fake.settle();
+    expect(h.names()).toEqual([]);
+  });
+});
+
 describe("Markup overrides annotations and sensitivity", () => {
   // Chrome 153 is the first client that reflects consequentialHint back through
   // getTools(), so the annotations are read on that preset.

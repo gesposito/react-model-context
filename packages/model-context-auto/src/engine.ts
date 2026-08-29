@@ -19,6 +19,7 @@
 import { TOOL_NAME_PATTERN } from "model-context";
 import type { JsonSchema, Registry, ToolDefinition, ToolHandle, ToolStatus } from "model-context";
 import {
+  MARKUP_ATTRIBUTES,
   capitalize,
   doubleClick,
   isIgnored,
@@ -258,6 +259,17 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    */
   const named = new Map<string, number>();
   const variants = new Map<string, Intent>();
+  const rememberName = (intent: Intent): void => {
+    named.set(intent.name, (named.get(intent.name) ?? 0) + 1);
+    if (intent.normalized !== null && !variants.has(intent.normalized)) variants.set(intent.normalized, intent);
+    withheldGone.delete(intent.name);
+  };
+  const forgetName = (intent: Intent): void => {
+    const carrying = (named.get(intent.name) ?? 1) - 1;
+    if (carrying > 0) named.set(intent.name, carrying);
+    else named.delete(intent.name);
+    if (intent.normalized !== null && variants.get(intent.normalized) === intent) variants.delete(intent.normalized);
+  };
   /** The intents holding a slot, in the order the slots went out; `admit` rebuilds it on every scan. */
   let admitted: Intent[] = [];
   /** Tools released because their control left the page, oldest first. */
@@ -600,10 +612,17 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return next;
   };
 
+  /**
+   * Whether the page has put the target of `intent` out of reach: a marker
+   * above it, or — for the entry field, the one intent bound to a text field —
+   * the sensitivity mark, which a page can add after the field was derived and
+   * which no derived tool may type into.
+   */
   const ignoredNow = (intent: Intent): boolean => {
     const element = intent.anchor && intent.anchor.isConnected ? intent.anchor : intent.resolve();
     if (element && element.isConnected) intent.anchor = element;
-    return element !== null && element.isConnected && isIgnored(element, mode);
+    if (element === null || !element.isConnected) return false;
+    return isIgnored(element, mode) || (intent.kind === "add" && isSensitive(element));
   };
 
   const refresh = (): void => {
@@ -811,6 +830,41 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     }
   };
 
+  /**
+   * Points an intent the markup changed at its new definition, keeping the
+   * element it is bound to. The registry compares fingerprints: an unchanged
+   * descriptor only repoints `execute`, a changed one is one tool-set change,
+   * and a changed name is a release of the old name and an acquire of the new
+   * one inside the same reconcile.
+   */
+  const retargetIntent = (intent: Intent, def: ToolDefinition<any>, marks: Marks): Intent => {
+    let final: ToolDefinition<any> = def;
+    let vetoed = false;
+    if (onTool) {
+      const adjusted = onTool(def, { kind: intent.kind });
+      if (adjusted === false) vetoed = true;
+      else if (adjusted) final = adjusted;
+    }
+    if (intent.name !== final.name) {
+      forgetName(intent);
+      intent.name = final.name;
+      intent.normalized = intent.kind === "button" && !marks.explicit ? foldDigits(final.name) : null;
+      rememberName(intent);
+    }
+    intent.def = final;
+    intent.explicit = marks.explicit;
+    intent.markup = marks.signature;
+    if (vetoed) {
+      intent.handle?.release();
+      intent.handle = null;
+      intent.reason = "vetoed";
+      return intent;
+    }
+    if (intent.reason === "vetoed") intent.reason = null;
+    intent.handle?.update(final);
+    return intent;
+  };
+
   const addIntent = (
     key: string,
     kind: AutoIntentKind,
@@ -820,10 +874,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     marks: Marks = NO_MARKS,
   ): Intent => {
     const existing = intents.get(key);
-    if (existing) {
-      if (existing.name === def.name) return existing;
-      dropIntent(existing);
-    }
+    if (existing) return retargetIntent(existing, def, marks);
     let final: ToolDefinition<any> = def;
     let reason: AutoToolReason = null;
     if (onTool) {
@@ -854,9 +905,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       absent: 0,
     };
     intents.set(key, intent);
-    named.set(intent.name, (named.get(intent.name) ?? 0) + 1);
-    if (intent.normalized !== null && !variants.has(intent.normalized)) variants.set(intent.normalized, intent);
-    withheldGone.delete(intent.name);
+    rememberName(intent);
     return intent;
   };
 
@@ -864,10 +913,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     intent.handle?.release();
     intent.handle = null;
     intents.delete(intent.key);
-    const carrying = (named.get(intent.name) ?? 1) - 1;
-    if (carrying > 0) named.set(intent.name, carrying);
-    else named.delete(intent.name);
-    if (intent.normalized !== null && variants.get(intent.normalized) === intent) variants.delete(intent.normalized);
+    forgetName(intent);
     if (intent.anchor) buttonIntents.delete(intent.anchor);
   };
 
@@ -907,6 +953,20 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         return {};
       })(args),
   });
+
+  /**
+   * Rebuilds the definition of a button whose markup changed. The accessible
+   * name the tool was derived under stays put, so a control that renames itself
+   * keeps its descriptor while the markup on it decides the rest.
+   */
+  const relabelButton = (intent: Intent, button: Element, signature: string): void => {
+    const label = intent.label ?? nameOf(button);
+    const overrides = overridesOf(button);
+    const authored = markupName(button, overrides.name);
+    const name = fullName(authored ?? (slug(label) || "button"));
+    const definition = buttonDefinition(intent.key, label, name, overrides, intent.resolve);
+    addIntent(intent.key, "button", definition, button, intent.resolve, { signature, explicit: authored !== null });
+  };
 
   /** The tools that come off the page model: the list, the entry field, the buttons, the filters. */
   const learnCore = (): void => {
@@ -955,8 +1015,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       const overrides = overridesOf(entry);
       const authored = markupName(entry, overrides.name);
       const name = fullName(authored ?? `add_${noun()}`);
+      const marks: Marks = { signature: markupOf(entry), explicit: authored !== null };
       const existing = intents.get("add");
-      if (!existing || existing.name !== name) {
+      if (!existing || existing.name !== name || existing.markup !== marks.signature) {
         const resolve = (): Element | null => model.entry;
         addIntent(
           "add",
@@ -997,7 +1058,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
           },
           entry,
           resolve,
-          { signature: markupOf(entry), explicit: authored !== null },
+          marks,
         );
       }
     }
@@ -1007,10 +1068,13 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     // instead of handing the deriver a new one on every render.
     const seen = new Set<Intent>();
     for (const button of model.buttons) {
+      const signature = markupOf(button);
       const bound = buttonIntents.get(button);
       if (bound) {
         bound.absent = 0;
         seen.add(bound);
+        // The label the tool was derived under stays put; only the markup moves.
+        if (bound.markup !== signature) relabelButton(bound, button, signature);
         continue;
       }
       const label = nameOf(button);
@@ -1036,7 +1100,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         return model.buttons.find((candidate) => nameOf(candidate) === label) ?? null;
       };
       const created = addIntent(key, "button", buttonDefinition(key, label, name, overrides, resolve), button, resolve, {
-        signature: markupOf(button),
+        signature,
         explicit: authored !== null,
       });
       buttonIntents.set(button, created);
@@ -1065,9 +1129,12 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
     }
 
-    if (model.filters.length > 0 && !intents.has("filter")) {
+    const firstFilter = model.filters[0] ?? null;
+    const filterMarkup = firstFilter ? markupOf(firstFilter) : "";
+    const knownFilter = intents.get("filter");
+    if (firstFilter && (!knownFilter || knownFilter.markup !== filterMarkup)) {
       const links = model.filters;
-      const first = links[0]!;
+      const first = firstFilter;
       const overrides = overridesOf(first);
       const authored = markupName(first, overrides.name);
       const name = fullName(authored ?? "set_filter");
@@ -1106,7 +1173,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         },
         first,
         resolve,
-        { signature: markupOf(first), explicit: authored !== null },
+        { signature: filterMarkup, explicit: authored !== null },
       );
     }
   };
@@ -1466,7 +1533,12 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   let observer: MutationObserver | null = null;
   if (typeof MutationObserver !== "undefined") {
     observer = new MutationObserver(scheduleScan);
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-webmcp"] });
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [...MARKUP_ATTRIBUTES],
+    });
   }
   const unsubscribe = registry.subscribe(scheduleReconcile);
 

@@ -72,3 +72,6 @@ export type {
   AgentActivityStatus,
   AgentPresence,
 } from "./activity";
+
+export { AWAITING_USER_CONFIRMATION, confirmWithoutHost } from "./confirmation";
+export type { ConfirmationInput, ConfirmationResult } from "./confirmation";

@@ -1,12 +1,14 @@
 // Public surface of the React bindings. The framework-free core is re-exported
 // here as well, so an application that renders tools imports one package.
 
-export { CHANGE_BUDGET, createRegistry, TOOL_NAME_PATTERN } from "model-context";
+export { AWAITING_USER_CONFIRMATION, CHANGE_BUDGET, confirmWithoutHost, createRegistry, TOOL_NAME_PATTERN } from "model-context";
 export type {
   AcquireOptions,
   AdapterKind,
   ChangeBudget,
   Claim,
+  ConfirmationInput,
+  ConfirmationResult,
   ExecuteContext,
   ExecuteToolInput,
   ExecuteToolOptions,

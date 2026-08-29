@@ -7,7 +7,7 @@ Estimate: 24 h
 
 ## 2. Types and schema helpers
 
-- [ ] 2.1 Port `src/types.ts` (`TOOL_NAME_PATTERN`, browser-facing types with the per-client doc comments); verify `bun run typecheck`
+- [x] 2.1 Port `src/types.ts` (`TOOL_NAME_PATTERN`, browser-facing types with the per-client doc comments); verify `bun run typecheck`
 - [ ] 2.2 Port `src/schema.ts` (`stableStringify`, `utf8ByteLength`, `fingerprintOf`, `descriptorBytes`, `withClosedObject`, `validate`, `lintTool`, `defineSchema`, `DESCRIPTOR_LIMITS`); verify `test/schema.test.ts` covers every `tool-schema` requirement, including the `expectTypeOf` scenario
 
 ## 3. Client detection and support store

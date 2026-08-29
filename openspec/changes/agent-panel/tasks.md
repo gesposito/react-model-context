@@ -21,7 +21,7 @@ Estimate: 11 h
 
 ## 4. Catalog
 
-- [ ] 4.1 Port `indexCatalog` (groups in order, undeclared keys, ungrouped, badges from annotations, note > hint > status, withheld, `withheldNote`, `ungroupedTitle`, tags) and verify test/panel-catalog.test.tsx covers every scenario of the `panel-catalog` spec
+- [x] 4.1 Port `indexCatalog` (groups in order, undeclared keys, ungrouped, badges from annotations, note > hint > status, withheld, `withheldNote`, `ungroupedTitle`, tags) and verify test/panel-catalog.test.tsx covers every scenario of the `panel-catalog` spec
 
 ## 5. Vanilla mount
 

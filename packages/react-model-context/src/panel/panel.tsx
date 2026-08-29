@@ -181,9 +181,9 @@ const DEFAULT_TITLE = "What the agent can see";
 const DEFAULT_HOTKEY = "mod+.";
 const DEFAULT_Z_INDEX = 2147483000;
 const DEFAULT_PEEK_MS = 2500;
-/** A tool is drawn as new for this long after its first live sighting, a group as fresh for that long after its first. */
+/** A tool is drawn as new for this long after its first live sighting, and a group reads `appeared N s ago` for as long. */
 const NEW_MS = 30_000;
-const FRESH_MS = 60_000;
+const FRESH_MS = 30_000;
 /** How long the last budget segment stays highlighted. */
 const LAST_SEGMENT_MS = 4000;
 /** Calls listed in the activity section, newest first. */

@@ -47,3 +47,18 @@ reports them from there with `reason: "capped"`. `withheldCapped` is gone;
 collects every candidate before any slot is handed out, the order is list,
 entry, filter, per-row tools, buttons by document order, and a yielded button is
 acquired again byte-identically.
+
+**2026-08-29 — what the deviation costs, and what pays for it.**
+Keeping every candidate in `intents` moved two loops from `maxTools` to the
+number of controls on the page, which measured worse than the code this change
+replaces: the scan asked `[...buttonIntents.values()].find` and
+`[...intents.values()].some` per new button (a boot scan of 2,000 React buttons
+went from 40 ms to 160 ms in jsdom), and D1's notification pass walked every
+candidate (2,000 `isClaimed` lookups per notification instead of 64). Both are
+indexes now — `named`, a count per tool name, and `variants`, the button intent
+per digit-folded slug — and the notification pass walks the slots (`admitted`)
+instead of the candidates, which is what "settlement linear in the number of
+notifications" asked for: at the default cap it costs 64 claim lookups per
+notification whatever the page renders. The spec's "Registry notifications cost
+no DOM work" says the slots rather than "its intents", and D2's collection pass
+is unchanged.

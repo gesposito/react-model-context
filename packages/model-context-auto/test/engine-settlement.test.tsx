@@ -82,6 +82,45 @@ describe("Registry notifications cost no DOM work", () => {
     expect(controller.tools().every((tool) => tool.status === "registered" && tool.reason === null)).toBe(true);
   });
 
+  it("asks about the names holding a slot and no more, whatever else the page renders", async () => {
+    const h = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await h.render(<Buttons labels={forty} />);
+      const controller = start(h, { maxTools: 8 });
+      await h.fake.settle();
+      const held = h.names();
+      expect(held).toHaveLength(8);
+      expect(controller.tools().some((tool) => tool.reason === "capped")).toBe(true);
+
+      const authored = h.registry.acquire(
+        {
+          name: "placeholder_authored_tool",
+          description: "placeholder authored tool that shares no name with a derived one",
+          execute: () => ({ ok: true }),
+        },
+        { source: "app", owner: "PlaceholderComponent" },
+      );
+      await h.fake.settle();
+
+      // One notification, from a name no derived tool carries: the pass behind
+      // it costs a claim lookup per slot, not one per candidate on the page.
+      const isClaimed = vi.spyOn(h.registry, "isClaimed");
+      try {
+        authored.release();
+        await microtasks();
+
+        const asked = isClaimed.mock.calls.map((call) => call[0]);
+        expect(asked).toHaveLength(8);
+        expect(new Set(asked)).toEqual(new Set(held));
+      } finally {
+        isClaimed.mockRestore();
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("still reads the opt-out subtree on the scan path", async () => {
     const h = await setup();
     await h.render(<Buttons labels={["Undo"]} />);

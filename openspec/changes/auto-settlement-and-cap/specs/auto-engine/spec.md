@@ -1,12 +1,17 @@
 ## ADDED Requirements
 
 ### Requirement: Registry notifications cost no DOM work
-On a registry notification the engine SHALL re-examine only the claims on its intents' names (`registry.isClaimed(name, "app")`) and SHALL NOT read the DOM; the ignore subtree (`data-webmcp="ignore"`) SHALL be re-evaluated only by a scan. The notification path SHALL keep answering an authored claim in a microtask, so the derived tool is released before the browser's next `getTools()` (Chrome commits the tool set once per task; the testing fake does the same).
+On a registry notification the engine SHALL re-examine only the claims on the names holding a slot under `maxTools` (`registry.isClaimed(name, "app")`) and SHALL NOT read the DOM; a candidate the cap turned away holds nothing to release and SHALL be re-examined by the next scan instead. The ignore subtree (`data-webmcp="ignore"`) SHALL be re-evaluated only by a scan. The notification path SHALL keep answering an authored claim in a microtask, so the derived tool is released before the browser's next `getTools()` (Chrome commits the tool set once per task; the testing fake does the same).
 
 #### Scenario: Settlement reads no DOM
 - **GIVEN** an engine holding 40 derived tools on the `chrome152` fake, with a spy on `Element.prototype.closest` and `Document.prototype.querySelectorAll`
 - **WHEN** the fake resolves each `registerTool` and the registry notifies its listeners 40 times
 - **THEN** neither spy is called during those notifications, and `tools()` still lists 40 registered tools
+
+#### Scenario: Settling costs a lookup per slot, not one per candidate
+- **GIVEN** `maxTools: 8` on a page of 40 distinct page-level buttons, settled, with a spy on `registry.isClaimed`
+- **WHEN** an authored tool sharing no name with a derived one is released and the registry notifies its listeners
+- **THEN** the engine asks about the eight names holding a slot and about no other
 
 #### Scenario: An authored claim is still answered before the next task
 - **GIVEN** a derived `add_todo`

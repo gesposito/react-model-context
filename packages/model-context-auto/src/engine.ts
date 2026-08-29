@@ -223,6 +223,16 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const intents = new Map<string, Intent>();
   /** Button intents by the element they were derived from, so a renamed control keeps its tool. */
   const buttonIntents = new Map<Element, Intent>();
+  /**
+   * The two indexes the scan asks about every button it finds: how many intents
+   * carry a name, and which button intent owns a digit-folded slug. A page of
+   * hundreds of buttons keeps an intent per candidate, so answering either by
+   * walking the intents would make a scan quadratic in the controls on the page.
+   */
+  const named = new Map<string, number>();
+  const variants = new Map<string, Intent>();
+  /** The intents holding a slot, in the order the slots went out. */
+  let admitted: Intent[] = [];
   /** Tools released because their control left the page, oldest first. */
   const withheldGone = new Map<string, Withheld>();
   let buttonKeys = 0;
@@ -783,6 +793,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       absent: 0,
     };
     intents.set(key, intent);
+    named.set(intent.name, (named.get(intent.name) ?? 0) + 1);
+    if (intent.normalized !== null && !variants.has(intent.normalized)) variants.set(intent.normalized, intent);
     withheldGone.delete(intent.name);
     return intent;
   };
@@ -791,6 +803,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     intent.handle?.release();
     intent.handle = null;
     intents.delete(intent.key);
+    const carrying = (named.get(intent.name) ?? 1) - 1;
+    if (carrying > 0) named.set(intent.name, carrying);
+    else named.delete(intent.name);
+    if (intent.normalized !== null && variants.get(intent.normalized) === intent) variants.delete(intent.normalized);
     if (intent.anchor) buttonIntents.delete(intent.anchor);
   };
 
@@ -902,7 +918,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
       const label = nameOf(button);
       const name = fullName(slug(label) || "button");
-      const variant = [...buttonIntents.values()].find((intent) => intent.normalized === foldDigits(name));
+      const variant = variants.get(foldDigits(name));
       if (variant) {
         // Same control, renumbered: it takes over the intent when the element
         // it was derived from is gone, and is otherwise skipped.
@@ -911,7 +927,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         seen.add(variant);
         continue;
       }
-      if ([...intents.values()].some((intent) => intent.name === name)) continue;
+      if (named.has(name)) continue;
       const key = `button:${(buttonKeys += 1)}`;
       const resolve = (): Element | null => {
         const anchor = intents.get(key)?.anchor ?? null;
@@ -1194,6 +1210,14 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    */
   const admit = (): void => {
     const collected = [...intents.values()];
+    admitted = [];
+    if (collected.length <= maxTools) {
+      for (const intent of collected) {
+        intent.admitted = true;
+        admitted.push(intent);
+      }
+      return;
+    }
     const discovered = new Map(collected.map((intent, index) => [intent, index] as const));
     const inDocument = new Map<Intent, number>();
     model.buttons.forEach((button, index) => {
@@ -1210,8 +1234,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     let slots = maxTools;
     for (const intent of ranked) {
       intent.admitted = slots > 0;
-      if (intent.admitted) slots -= 1;
-      else if (!cappedWarned) {
+      if (intent.admitted) {
+        slots -= 1;
+        admitted.push(intent);
+      } else if (!cappedWarned) {
         cappedWarned = true;
         console.warn(
           `[model-context-auto] ${maxTools} derived tools is the cap (maxTools); further controls are reported as capped in tools() and not registered`,
@@ -1238,11 +1264,17 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    * can change what the registry knows and never what the page renders. That
    * keeps settlement after boot — one notification per registration
    * acknowledgement — free of DOM work.
+   *
+   * The notification pass walks the intents holding a slot and no further: a
+   * candidate the cap turned away holds nothing to release and takes nothing
+   * back until a scan hands it a slot, so the bill for settling is `maxTools`
+   * claim lookups per notification whatever the page renders.
    */
   const reconcile = (full: boolean): void => {
     if (stopped) return;
-    for (const intent of [...intents.values()]) {
+    for (const intent of full ? [...intents.values()] : admitted) {
       if (intent.reason === "vetoed") continue;
+      if (!full && intents.get(intent.key) !== intent) continue;
       if (full) intent.ignored = ignoredNow(intent);
       const overridden = registry.isClaimed(intent.name, "app");
       const ignored = !overridden && intent.ignored;

@@ -1,0 +1,807 @@
+// The deriver: reads what React rendered and registers a small WebMCP tool set
+// for it through the registry.
+//
+// Mechanism: DOM queries plus read-only access to react-dom's fiber and props
+// expandos. One pattern is recognised: a <ul>/<ol> whose <li> rows are rendered
+// by a component receiving a record object ({ id, ... }) that is also an element
+// of an array prop on an ancestor component (the "collection"). Around it: an
+// entry field (a text field with a React onKeyDown, or one inside a form with
+// onSubmit), page-level buttons with onClick, hash filter links and a bulk
+// checkbox. Per-row affordances (a toggle checkbox, a double-click edit trigger,
+// a remove button) are read from the first rendered row.
+//
+// Budget rules: every intent is registered once with a schema that never
+// enumerates rows; availability is decided inside execute; a tool is released
+// only when its target opts out (data-webmcp="ignore", re-checked on every
+// scan), when application code claims its name, or on stop(). Drain-before-abort
+// comes from the registry.
+import type { JsonSchema, Registry, ToolDefinition, ToolHandle, ToolStatus } from "model-context";
+import {
+  capitalize,
+  isIgnored,
+  isSensitive,
+  isShown,
+  nameOf,
+  pressKey,
+  setValue,
+  singular,
+  slug,
+  textOf,
+  tick,
+  until,
+} from "./dom";
+import { collectionOf, fiberOf, ownerOf, propsOf, recordOf, renderingComponentOf, type Collection } from "./react-internals";
+
+export type AutoDiscover = "lists" | "controls";
+
+export type AutoIntentKind = "list" | "add" | "button" | "filter" | "set" | "edit" | "delete";
+
+export type AutoErrorCode =
+  | "unavailable"
+  | "not_found"
+  | "ambiguous"
+  | "invalid_args"
+  | "no_effect"
+  | "unsupported"
+  | "not_rendered"
+  | "internal";
+
+/** Failure shape of every derived tool; `candidates` accompanies `ambiguous`. */
+export interface AutoFailure {
+  ok: false;
+  error: { code: AutoErrorCode; message: string };
+  candidates?: Record<string, unknown>[];
+  [key: string]: unknown;
+}
+
+export interface AutoToolMeta {
+  kind: AutoIntentKind;
+}
+
+export interface StartAutoToolsOptions {
+  registry: Registry;
+  /** Subtree to derive from (default: the whole document). */
+  root?: Element | Document;
+  /** Prepended to every derived tool name. */
+  prefix?: string;
+  /** `lists` (default) derives the collection-backed list tools plus the controls around it; `controls` skips the list. */
+  discover?: AutoDiscover;
+  /** Inspects each derived definition before registration: `false` skips it, a definition replaces it. */
+  onTool?: (def: ToolDefinition<any>, meta: AutoToolMeta) => ToolDefinition<any> | false | void;
+}
+
+export type AutoToolReason = "ignored" | "overridden" | "vetoed" | null;
+
+export interface AutoToolInfo {
+  name: string;
+  kind: AutoIntentKind;
+  /** Registry status of the derived holder, `released` while it is not held. */
+  status: ToolStatus;
+  reason: AutoToolReason;
+}
+
+export interface AutoToolsController {
+  stop(): void;
+  tools(): AutoToolInfo[];
+  /** Re-derives now instead of waiting for the next DOM mutation. */
+  rescan(): void;
+}
+
+// ---- internals ------------------------------------------------------------
+
+type Args = Record<string, unknown>;
+type Field = HTMLInputElement | HTMLTextAreaElement;
+type RecordValue = Record<string, unknown>;
+
+/** What one scan found on the page. */
+interface PageModel {
+  list: Element | null;
+  prop: string | null;
+  entry: Field | null;
+  entryStrategy: "enter" | "submit" | null;
+  bulk: HTMLInputElement | null;
+  buttons: Element[];
+  filters: HTMLAnchorElement[];
+}
+
+/** Which keys of a record carry its identity, its text and its flag. */
+interface Fields {
+  id: string;
+  text: string | null;
+  bool: string | null;
+}
+
+/** Affordances seen on a rendered row, learned once and kept. */
+interface Caps {
+  toggle: boolean;
+  editTrigger: boolean;
+  remove: boolean;
+}
+
+interface ItemParts {
+  toggle: HTMLInputElement | null;
+  editTrigger: Element | null;
+  remove: Element | null;
+  editor: Field | null;
+  label: Element | null;
+}
+
+interface Row {
+  li: Element;
+  rec: RecordValue;
+}
+
+interface Intent {
+  key: string;
+  kind: AutoIntentKind;
+  name: string;
+  def: ToolDefinition<any>;
+  /** Element the intent was derived from; refreshed when `resolve()` finds a connected one. */
+  anchor: Element | null;
+  /** Finds the element the intent targets right now. */
+  resolve(): Element | null;
+  handle: ToolHandle | null;
+  reason: AutoToolReason;
+}
+
+type Body = () => Promise<Args | AutoFailure>;
+
+const OWNER = "AutoTools";
+
+const isFailure = (value: unknown): value is AutoFailure =>
+  value !== null && typeof value === "object" && (value as { ok?: unknown }).ok === false;
+
+export function startAutoTools(options: StartAutoToolsOptions): AutoToolsController {
+  const registry = options.registry;
+  const root: Element | Document = options.root ?? document;
+  const doc: Document = root.nodeType === 9 ? (root as Document) : (root as Element).ownerDocument;
+  const prefix = options.prefix ?? "";
+  const discover: AutoDiscover = options.discover ?? "lists";
+  const onTool = options.onTool;
+
+  const model: PageModel = {
+    list: null,
+    prop: null,
+    entry: null,
+    entryStrategy: null,
+    bulk: null,
+    buttons: [],
+    filters: [],
+  };
+  let fields: Fields | null = null;
+  const caps: Caps = { toggle: false, editTrigger: false, remove: false };
+  const intents = new Map<string, Intent>();
+  let stopped = false;
+
+  const plural = (): string => (model.prop ? slug(model.prop) : "") || "items";
+  const noun = (): string => singular(plural()) || "item";
+  const fullName = (name: string): string => prefix + name;
+  const nameOfKind = (kind: AutoIntentKind): string | null => {
+    for (const intent of intents.values()) if (intent.kind === kind) return intent.name;
+    return null;
+  };
+
+  const fail = (code: AutoErrorCode, message: string, extra?: Args): AutoFailure => ({
+    ok: false,
+    error: { code, message },
+    ...extra,
+  });
+
+  // ---- scanning -----------------------------------------------------------
+
+  const queryAll = (selector: string): Element[] => [...root.querySelectorAll(selector)];
+
+  const listRows = (list: Element): Element[] => [...list.children].filter((child) => child.tagName === "LI");
+
+  const rowRecord = (li: Element, list: Element): RecordValue | null => {
+    const owner = ownerOf(li, list);
+    const record = owner ? recordOf(owner.memoizedProps) : null;
+    return record ? record.value : null;
+  };
+
+  /**
+   * Finds the list: a <ul>/<ol> whose rows carry records of an ancestor's array
+   * prop. Without rows, the list is accepted when its array is empty or when the
+   * component rendering it is the one holding the array, so a filter that hides
+   * every row keeps the list recognised.
+   */
+  const findList = (fixedProp: string | null): { list: Element; prop: string } | null => {
+    let fallback: { list: Element; prop: string } | null = null;
+    for (const candidate of queryAll("ul, ol")) {
+      if (isIgnored(candidate) || !fiberOf(candidate)) continue;
+      const collection = collectionOf(candidate, fixedProp);
+      if (!collection) continue;
+      const rows = listRows(candidate);
+      if (rows.length > 0) {
+        const matches = rows.some((li) => {
+          const record = rowRecord(li, candidate);
+          return record !== null && collection.array.includes(record);
+        });
+        if (matches) return { list: candidate, prop: collection.prop };
+        continue;
+      }
+      if (fixedProp || collection.array.length === 0) return { list: candidate, prop: collection.prop };
+      if (!fallback && renderingComponentOf(candidate) === collection.fiber) {
+        fallback = { list: candidate, prop: collection.prop };
+      }
+    }
+    return fallback;
+  };
+
+  const scan = (): void => {
+    if (discover === "lists") {
+      const known = model.list;
+      if (!(known && known.isConnected && !isIgnored(known) && collectionOf(known, model.prop))) {
+        const found = findList(model.prop);
+        if (found) {
+          model.list = found.list;
+          model.prop = found.prop;
+        } else if (known && !known.isConnected) {
+          model.list = null;
+        }
+      }
+    }
+    const inList = (element: Element): boolean => model.list !== null && model.list.contains(element);
+
+    model.entry = null;
+    model.entryStrategy = null;
+    model.bulk = null;
+    for (const element of queryAll("input, textarea")) {
+      if (inList(element) || isSensitive(element) || isIgnored(element)) continue;
+      const props = propsOf(element);
+      if (!props) continue;
+      const type = (
+        element.getAttribute("type") ?? (element.tagName === "TEXTAREA" ? "textarea" : "text")
+      ).toLowerCase();
+      if (type === "checkbox") {
+        if (typeof props.onChange === "function" && !model.bulk) model.bulk = element as HTMLInputElement;
+      } else if (/^(text|search|textarea|url|email|tel|number)$/.test(type) && !model.entry) {
+        const field = element as Field;
+        if (typeof props.onKeyDown === "function") {
+          model.entry = field;
+          model.entryStrategy = "enter";
+        } else if (field.form && typeof propsOf(field.form)?.onSubmit === "function") {
+          model.entry = field;
+          model.entryStrategy = "submit";
+        }
+      }
+    }
+
+    model.buttons = queryAll('button, [role="button"]').filter((button) => {
+      if (inList(button)) return false;
+      const props = propsOf(button);
+      return !!props && typeof props.onClick === "function" && nameOf(button) !== "";
+    });
+
+    model.filters = queryAll('a[href^="#"]').filter(
+      (anchor) => !inList(anchor) && fiberOf(anchor) !== null && textOf(anchor) !== "",
+    ) as HTMLAnchorElement[];
+  };
+
+  // ---- page model readers -------------------------------------------------
+
+  const liveList = (): Element | null =>
+    model.list && model.list.isConnected && !isIgnored(model.list) ? model.list : null;
+
+  const collection = (): Collection | null => {
+    const list = liveList();
+    return list ? collectionOf(list, model.prop) : null;
+  };
+
+  const records = (): RecordValue[] => {
+    const found = collection();
+    return found ? found.array.filter((r): r is RecordValue => r !== null && typeof r === "object") : [];
+  };
+
+  const rows = (): Row[] => {
+    const list = liveList();
+    if (!list) return [];
+    const out: Row[] = [];
+    for (const li of listRows(list)) {
+      const rec = rowRecord(li, list);
+      if (rec) out.push({ li, rec });
+    }
+    return out;
+  };
+
+  const itemParts = (li: Element): ItemParts => {
+    const elements = [...li.querySelectorAll("*")].filter((e) => !isIgnored(e));
+    const find = (predicate: (element: Element, props: Args) => boolean): Element | null =>
+      elements.find((element) => {
+        const props = propsOf(element);
+        return props !== null && predicate(element, props);
+      }) ?? null;
+    return {
+      toggle: find(
+        (e, p) =>
+          e.tagName === "INPUT" && (e as HTMLInputElement).type === "checkbox" && typeof p.onChange === "function",
+      ) as HTMLInputElement | null,
+      editTrigger: find((_e, p) => typeof p.onDoubleClick === "function"),
+      remove: find(
+        (e, p) => (e.tagName === "BUTTON" || e.getAttribute("role") === "button") && typeof p.onClick === "function",
+      ),
+      editor: find(
+        (e, p) =>
+          ((e.tagName === "INPUT" && (e as HTMLInputElement).type !== "checkbox") || e.tagName === "TEXTAREA") &&
+          typeof p.onKeyDown === "function" &&
+          !isSensitive(e),
+      ) as Field | null,
+      label: li.querySelector("label"),
+    };
+  };
+
+  /** Which key of a record is its id, its text and its flag, read off the first row. */
+  const inferFields = (rec: RecordValue, li: Element | null): Fields => {
+    const keys = Object.keys(rec);
+    const id = ["id", "_id", "key", "uuid"].find((k) => k in rec) ?? "id";
+    const strings = keys.filter((k) => typeof rec[k] === "string" && k !== id);
+    const bools = keys.filter((k) => typeof rec[k] === "boolean");
+    let text = strings[0] ?? null;
+    let bool = bools[0] ?? null;
+    if (li) {
+      const parts = itemParts(li);
+      const labelText = parts.label ? textOf(parts.label) : textOf(li);
+      const matchedText = strings.find((k) => (rec[k] as string).trim() === labelText);
+      if (matchedText) text = matchedText;
+      if (parts.toggle) {
+        const checked = parts.toggle.checked;
+        const matchedBool = bools.find((k) => rec[k] === checked);
+        if (matchedBool) bool = matchedBool;
+      }
+    }
+    return { id, text, bool };
+  };
+
+  const idOf = (rec: RecordValue): string => String(rec[fields ? fields.id : "id"]);
+
+  const isFilterCurrent = (anchor: HTMLAnchorElement): boolean => {
+    const href = anchor.getAttribute("href") ?? "";
+    const hash = doc.location?.hash ?? "";
+    if (hash === anchor.hash && hash !== "") return true;
+    if ((href === "#/" || href === "#") && (hash === "" || hash === "#/" || hash === "#")) return true;
+    return anchor.getAttribute("aria-current") === "page" || anchor.classList.contains("selected");
+  };
+
+  const filterLinks = (): HTMLAnchorElement[] => model.filters.filter((anchor) => anchor.isConnected && !isIgnored(anchor));
+
+  // ---- learning -----------------------------------------------------------
+
+  const ensureFields = (): void => {
+    if (fields || !liveList()) return;
+    const rendered = rows();
+    const recs = records();
+    if (rendered.length > 0) fields = inferFields(rendered[0]!.rec, rendered[0]!.li);
+    else if (recs.length > 0) fields = inferFields(recs[0]!, null);
+  };
+
+  const learnCaps = (): void => {
+    if (caps.toggle && caps.editTrigger && caps.remove) return;
+    const sample = rows()[0];
+    if (!sample) return;
+    const parts = itemParts(sample.li);
+    caps.toggle ||= parts.toggle !== null;
+    caps.editTrigger ||= parts.editTrigger !== null;
+    caps.remove ||= parts.remove !== null;
+  };
+
+  // ---- execution ----------------------------------------------------------
+
+  let chain: Promise<unknown> = Promise.resolve();
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chain.then(fn, fn);
+    chain = next.then(
+      () => {},
+      () => {},
+    );
+    return next;
+  };
+
+  const ignoredNow = (intent: Intent): boolean => {
+    const element = intent.anchor && intent.anchor.isConnected ? intent.anchor : intent.resolve();
+    if (element && element.isConnected) intent.anchor = element;
+    return element !== null && element.isConnected && isIgnored(element);
+  };
+
+  const refresh = (): void => {
+    scan();
+    learn();
+    reconcile();
+  };
+
+  /** Runs `body` and re-derives afterwards, so the next call sees the page the action left. */
+  const act = async (intent: Intent, action: string, body: Body): Promise<Args> => {
+    scan();
+    if (ignoredNow(intent)) {
+      return fail("unavailable", `"${intent.name}" is opted out (data-webmcp="ignore") right now`);
+    }
+    const result = await body();
+    await tick();
+    refresh();
+    if (isFailure(result)) return result;
+    return { ok: true, action, ...result };
+  };
+
+  /** Wraps a tool body: serialised, exception-safe, and bound to the intent that owns it at call time. */
+  const execute =
+    (key: string, action: string, body: (args: Args) => Body) =>
+    (args: unknown): Promise<unknown> =>
+      serial(async () => {
+        const intent = intents.get(key);
+        if (!intent) return fail("unavailable", `"${action}" is no longer derived from the page`);
+        try {
+          const input = args && typeof args === "object" ? (args as Args) : {};
+          return await act(intent, action, body(input));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return fail("internal", message);
+        }
+      });
+
+  const switchFilter = async (anchor: HTMLAnchorElement): Promise<boolean> => {
+    anchor.click();
+    const ok = await until(() => isFilterCurrent(anchor), 800);
+    await tick();
+    return ok === true;
+  };
+
+  // ---- intents ------------------------------------------------------------
+
+  const targetSchema = (): Record<string, JsonSchema> => {
+    const properties: Record<string, JsonSchema> = {
+      id: { type: "string", description: `id from ${nameOfKind("list") ?? fullName(`list_${plural()}`)}` },
+    };
+    if (fields?.text) {
+      properties[fields.text] = {
+        type: "string",
+        description: `exact current ${fields.text}, used when id is omitted (must be unique)`,
+      };
+    }
+    return properties;
+  };
+
+  const addIntent = (
+    key: string,
+    kind: AutoIntentKind,
+    def: ToolDefinition<any>,
+    anchor: Element | null,
+    resolve: () => Element | null,
+  ): void => {
+    const existing = intents.get(key);
+    if (existing) {
+      if (existing.name === def.name) return;
+      dropIntent(existing);
+    }
+    let final: ToolDefinition<any> = def;
+    let reason: AutoToolReason = null;
+    if (onTool) {
+      const adjusted = onTool(def, { kind });
+      if (adjusted === false) reason = "vetoed";
+      else if (adjusted) final = adjusted;
+    }
+    intents.set(key, { key, kind, name: final.name, def: final, anchor, resolve, handle: null, reason });
+  };
+
+  const dropIntent = (intent: Intent): void => {
+    intent.handle?.release();
+    intent.handle = null;
+    intents.delete(intent.key);
+  };
+
+  /** The tools that come off the page model: the list, the entry field, the buttons, the filters. */
+  const learnCore = (): void => {
+    const list = liveList();
+    if (discover === "lists" && list) {
+      const name = fullName(`list_${plural()}`);
+      const existing = intents.get("list");
+      if (!existing || existing.name !== name) {
+        addIntent(
+          "list",
+          "list",
+          {
+            name,
+            description: `Read-only snapshot of the ${plural()} list: every ${noun()} with its stable id and fields (including ones hidden by the current filter, marked visible:false), counts, and the current filter. Call it to get ids; action tools already return the same snapshot.`,
+            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            annotations: { readOnlyHint: true, untrustedContentHint: true },
+            execute: () =>
+              serial(async () => {
+                const self = intents.get("list");
+                if (!self) return fail("unavailable", "the list is no longer derived from the page");
+                scan();
+                if (ignoredNow(self)) {
+                  return fail("unavailable", `"${self.name}" is opted out (data-webmcp="ignore") right now`);
+                }
+                learn();
+                return { ok: true };
+              }),
+          },
+          list,
+          liveList,
+        );
+      }
+    }
+
+    if (model.entry) {
+      const entry = model.entry;
+      const entryName = nameOf(entry);
+      const strategy = model.entryStrategy;
+      const name = fullName(`add_${noun()}`);
+      const existing = intents.get("add");
+      if (!existing || existing.name !== name) {
+        const resolve = (): Element | null => model.entry;
+        addIntent(
+          "add",
+          "add",
+          {
+            name,
+            description: `Add a ${noun()}: types text into the "${entryName}" field and ${strategy === "submit" ? "submits the form" : "presses Enter"}. Returns the created ${noun()} (diff.added, with its id) and the updated list. Per-${noun()} tools appear once the list has at least one ${noun()}.`,
+            inputSchema: {
+              type: "object",
+              properties: { text: { type: "string", minLength: 1, description: "text to enter" } },
+              required: ["text"],
+              additionalProperties: false,
+            },
+            annotations: { untrustedContentHint: true },
+            execute: (args: unknown) =>
+              execute("add", "add", (input) => async () => {
+                const anchor = intents.get("add")?.anchor ?? null;
+                const field = (anchor && anchor.isConnected ? anchor : model.entry) as Field | null;
+                if (!isShown(field)) return fail("unavailable", `the "${entryName}" field is not on the page right now`);
+                const text = String(input.text ?? "").trim();
+                if (!text) return fail("invalid_args", "text must be non-empty");
+                const beforeIds = new Set(records().map(idOf));
+                const hadCollection = collection() !== null;
+                setValue(field!, text);
+                if (model.entryStrategy === "submit" && field!.form) field!.form.requestSubmit();
+                else pressKey(field!, "Enter");
+                await tick();
+                refresh();
+                if (!hadCollection) return { unverified: true };
+                const added = records().filter((r) => !beforeIds.has(idOf(r)));
+                if (added.length === 0) return fail("no_effect", `the app did not add anything for "${text}"`);
+                return {};
+              })(args),
+          },
+          entry,
+          resolve,
+        );
+      }
+    }
+
+    for (const button of model.buttons) {
+      if (isIgnored(button)) continue;
+      const label = nameOf(button);
+      const name = fullName(slug(label) || "button");
+      const key = `button:${name}`;
+      if (intents.has(key)) continue;
+      if ([...intents.values()].some((i) => i.name === name)) continue;
+      const resolve = (): Element | null => model.buttons.find((b) => nameOf(b) === label) ?? null;
+      addIntent(
+        key,
+        "button",
+        {
+          name,
+          description: `Click the page-level "${label}" button (outside the list). Returns the list diff it caused (diff.removed/changed/added) and the updated list. Fails with error.code "unavailable" while the app hides the button.`,
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          annotations: { untrustedContentHint: true, consequentialHint: true },
+          execute: (args: unknown) =>
+            execute(key, name, () => async () => {
+              const element = resolve();
+              if (!isShown(element)) return fail("unavailable", `the "${label}" button is hidden by the app right now`);
+              (element as HTMLElement).click();
+              await tick();
+              return {};
+            })(args),
+        },
+        button,
+        resolve,
+      );
+    }
+
+    if (model.filters.length > 0 && !intents.has("filter")) {
+      const links = model.filters.filter((a) => !isIgnored(a));
+      if (links.length > 0) {
+        const name = fullName("set_filter");
+        const optionsList = links.map((a) => slug(textOf(a)));
+        const labels = links.map(textOf).join(" / ");
+        const resolve = (): Element | null => {
+          const live = filterLinks();
+          return live[0] ?? model.filters[0] ?? null;
+        };
+        addIntent(
+          "filter",
+          "filter",
+          {
+            name,
+            description: `Switch which ${plural()} are shown by clicking one of the filter links (${labels}). Returns the filter in effect and the list with visible flags.`,
+            inputSchema: {
+              type: "object",
+              properties: { filter: { type: "string", enum: optionsList } },
+              required: ["filter"],
+              additionalProperties: false,
+            },
+            annotations: { untrustedContentHint: true },
+            execute: (args: unknown) =>
+              execute("filter", "set_filter", (input) => async () => {
+                const wanted = slug(input.filter);
+                const anchor = filterLinks().find((a) => slug(textOf(a)) === wanted);
+                if (!anchor) {
+                  return fail("invalid_args", `unknown filter "${String(input.filter)}"; options: ${optionsList.join(", ")}`);
+                }
+                if (isFilterCurrent(anchor)) return { noop: true };
+                const ok = await switchFilter(anchor);
+                return ok ? {} : fail("no_effect", "the filter did not change");
+              })(args),
+          },
+          links[0]!,
+          resolve,
+        );
+      }
+    }
+  };
+
+  /** The per-row tools, which exist only once a rendered row has shown its affordances. */
+  const learnItems = (): void => {
+    if (!fields || discover !== "lists") return;
+    const list = liveList();
+    if (!list) return;
+    const known = fields;
+    const resolve = liveList;
+
+    if (known.bool) {
+      const name = fullName(`set_${noun()}_${slug(known.bool)}`);
+      if (!intents.has("set") || intents.get("set")!.name !== name) {
+        const bool = known.bool;
+        addIntent(
+          "set",
+          "set",
+          {
+            name,
+            description: `Set the ${bool} flag of one ${noun()} (default true) by clicking its toggle checkbox. Target by id${known.text ? ` or ${known.text}` : ""}. Pass all:true to apply to every ${noun()}. Works even if the filter hides the ${noun()}. Returns before/after (diff.changed) and the updated list.`,
+            inputSchema: {
+              type: "object",
+              properties: {
+                ...targetSchema(),
+                [bool]: { type: "boolean", default: true },
+                all: { type: "boolean", description: `apply to all ${plural()} instead of one` },
+              },
+              additionalProperties: false,
+            },
+            annotations: { untrustedContentHint: true },
+            execute: (args: unknown) => execute("set", name, () => async () => ({}))(args),
+          },
+          list,
+          resolve,
+        );
+      }
+    }
+
+    if (known.text && caps.editTrigger) {
+      const name = fullName(`edit_${noun()}`);
+      if (!intents.has("edit") || intents.get("edit")!.name !== name) {
+        const text = known.text;
+        const newKey = `new${capitalize(text)}`;
+        addIntent(
+          "edit",
+          "edit",
+          {
+            name,
+            description: `Change the ${text} of one ${noun()} in a single call, driving the app's own edit flow (double-click the ${text}, type, Enter). Target by id or current ${text}. Returns before/after (diff.changed) and the updated list.`,
+            inputSchema: {
+              type: "object",
+              properties: { ...targetSchema(), [newKey]: { type: "string", minLength: 1 } },
+              required: [newKey],
+              additionalProperties: false,
+            },
+            annotations: { untrustedContentHint: true },
+            execute: (args: unknown) => execute("edit", name, () => async () => ({}))(args),
+          },
+          list,
+          resolve,
+        );
+      }
+    }
+
+    if (caps.remove) {
+      const name = fullName(`delete_${noun()}`);
+      if (!intents.has("delete") || intents.get("delete")!.name !== name) {
+        const sample = rows()[0];
+        const removeLabel = sample ? nameOf(itemParts(sample.li).remove) || "remove" : "remove";
+        addIntent(
+          "delete",
+          "delete",
+          {
+            name,
+            description: `Remove one ${noun()} by clicking its "${removeLabel}" button. Target by id${known.text ? ` or ${known.text}` : ""}. Returns the removed ${noun()} (diff.removed) and the updated list.`,
+            inputSchema: { type: "object", properties: targetSchema(), additionalProperties: false },
+            annotations: { untrustedContentHint: true, consequentialHint: true },
+            execute: (args: unknown) => execute("delete", name, () => async () => ({}))(args),
+          },
+          list,
+          resolve,
+        );
+      }
+    }
+  };
+
+  const learn = (): void => {
+    if (stopped) return;
+    learnCore();
+    ensureFields();
+    learnCaps();
+    learnItems();
+  };
+
+  // ---- registry reconciliation --------------------------------------------
+
+  const reconcile = (): void => {
+    if (stopped) return;
+    for (const intent of [...intents.values()]) {
+      if (intent.reason === "vetoed") continue;
+      const overridden = registry.isClaimed(intent.name, "app");
+      const ignored = !overridden && ignoredNow(intent);
+      const wanted = !overridden && !ignored;
+      intent.reason = overridden ? "overridden" : ignored ? "ignored" : null;
+      if (wanted && intent.handle === null) {
+        intent.handle = registry.acquire(intent.def, { source: "auto", owner: OWNER });
+      } else if (!wanted && intent.handle !== null) {
+        intent.handle.release();
+        intent.handle = null;
+      }
+    }
+  };
+
+  let scanQueued = false;
+  const scheduleScan = (): void => {
+    if (scanQueued || stopped) return;
+    scanQueued = true;
+    setTimeout(() => {
+      scanQueued = false;
+      if (!stopped) refresh();
+    }, 0);
+  };
+
+  let reconcileQueued = false;
+  const scheduleReconcile = (): void => {
+    if (reconcileQueued || stopped) return;
+    reconcileQueued = true;
+    queueMicrotask(() => {
+      reconcileQueued = false;
+      if (!stopped) reconcile();
+    });
+  };
+
+  // ---- boot ---------------------------------------------------------------
+
+  refresh();
+
+  let observer: MutationObserver | null = null;
+  if (typeof MutationObserver !== "undefined") {
+    observer = new MutationObserver(scheduleScan);
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-webmcp"] });
+  }
+  const unsubscribe = registry.subscribe(scheduleReconcile);
+
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      observer?.disconnect();
+      unsubscribe();
+      for (const intent of intents.values()) {
+        intent.handle?.release();
+        intent.handle = null;
+      }
+    },
+    tools() {
+      return [...intents.values()].map((intent) => ({
+        name: intent.name,
+        kind: intent.kind,
+        status: intent.handle ? intent.handle.status : "released",
+        reason: intent.reason,
+      }));
+    },
+    rescan() {
+      if (!stopped) refresh();
+    },
+  };
+}

@@ -12,7 +12,7 @@ Estimate: 24 h
 
 ## 3. Client detection and support store
 
-- [ ] 3.1 Port `src/detect.ts` (`detectClient`, `findModelContext`, `originAgentClusterState`, `supportsDeclarativeTools`, `createSupportStore`, `SERVER_SUPPORT_SNAPSHOT`); verify `test/detect.test.ts` covers the `client-adapters` detection and support-store requirements with fake timers for the 500 ms x 20 schedule
+- [x] 3.1 Port `src/detect.ts` (`detectClient`, `findModelContext`, `originAgentClusterState`, `supportsDeclarativeTools`, `createSupportStore`, `SERVER_SUPPORT_SNAPSHOT`); verify `test/detect.test.ts` covers the `client-adapters` detection and support-store requirements with fake timers for the 500 ms x 20 schedule
 
 ## 4. Testing fake
 

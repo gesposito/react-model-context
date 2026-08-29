@@ -13,8 +13,9 @@
 // Budget rules: every intent is registered once with a schema that never
 // enumerates rows; availability is decided inside execute; a tool is released
 // only when its target opts out (data-webmcp="ignore", re-checked on every
-// scan), when application code claims its name, or on stop(). Drain-before-abort
-// comes from the registry.
+// scan), when application code claims its name, when the cap hands its slot to
+// a higher-priority intent, or on stop(). Drain-before-abort comes from the
+// registry.
 import type { JsonSchema, Registry, ToolDefinition, ToolHandle, ToolStatus } from "model-context";
 import {
   capitalize,
@@ -147,6 +148,8 @@ interface Intent {
   resolve(): Element | null;
   handle: ToolHandle | null;
   reason: AutoToolReason;
+  /** Whether the last scan gave the intent one of the `maxTools` slots. */
+  admitted: boolean;
   /** Whether the target sat in a `data-webmcp="ignore"` subtree at the last scan; only a scan sets it. */
   ignored: boolean;
   /** Buttons: the accessible name the tool was derived from, and that name with its digit runs folded. */
@@ -156,7 +159,7 @@ interface Intent {
   absent: number;
 }
 
-/** A candidate the guard holds back: over the cap, or released because its control is gone. */
+/** A tool the guard reports without holding it, because its control left the page. */
 interface Withheld {
   name: string;
   kind: AutoIntentKind;
@@ -170,6 +173,22 @@ const DEFAULT_MAX_TOOLS = 64;
 
 /** Two slugs that differ only in their digit runs describe the same control. */
 const foldDigits = (value: string): string => value.replace(/\d+/g, "#");
+
+/**
+ * The order the slots under `maxTools` are handed out in. The tools that make
+ * derived mode worth having — the list, the entry field, the filter and the
+ * per-row tools — come before the page-level buttons, of which a busy page has
+ * hundreds; buttons share the last rank and sort by document order.
+ */
+const PRIORITY: Record<AutoIntentKind, number> = {
+  list: 0,
+  add: 1,
+  filter: 2,
+  set: 3,
+  edit: 3,
+  delete: 3,
+  button: 4,
+};
 
 const isFailure = (value: unknown): value is AutoFailure =>
   value !== null && typeof value === "object" && (value as { ok?: unknown }).ok === false;
@@ -201,8 +220,6 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const intents = new Map<string, Intent>();
   /** Button intents by the element they were derived from, so a renamed control keeps its tool. */
   const buttonIntents = new Map<Element, Intent>();
-  /** Candidates the cap held back; rebuilt by every scan. */
-  const withheldCapped = new Map<string, Withheld>();
   /** Tools released because their control left the page, oldest first. */
   const withheldGone = new Map<string, Withheld>();
   let buttonKeys = 0;
@@ -711,22 +728,19 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   };
 
   /**
-   * Records a candidate the guard is holding back. A name is held under one
-   * reason at a time, the fresher one winning: a control that comes back only
-   * to meet the cap is capped, not gone. Each record set is bounded by
-   * `maxTools` as well, oldest first, because a page that mounts and drops
-   * named controls forever would otherwise grow `tools()` and the status panel
-   * without end.
+   * Records a tool whose control left the page. A control that comes back keeps
+   * one record, the fresher one winning: `addIntent` drops the record when it
+   * derives the control again, so a control back under a full cap is reported
+   * as capped, not gone. The set is bounded by `maxTools` too, oldest first,
+   * because a page that mounts and drops named controls forever would
+   * otherwise grow `tools()` and the status panel without end.
    */
-  const withhold = (name: string, kind: AutoIntentKind, reason: "capped" | "gone"): void => {
-    const held = reason === "capped" ? withheldCapped : withheldGone;
-    const other = reason === "capped" ? withheldGone : withheldCapped;
-    other.delete(name);
-    held.set(name, { name, kind });
-    while (held.size > maxTools) {
-      const oldest = held.keys().next();
+  const withholdGone = (name: string, kind: AutoIntentKind): void => {
+    withheldGone.set(name, { name, kind });
+    while (withheldGone.size > maxTools) {
+      const oldest = withheldGone.keys().next();
       if (oldest.done) break;
-      held.delete(oldest.value);
+      withheldGone.delete(oldest.value);
     }
   };
 
@@ -736,21 +750,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     def: ToolDefinition<any>,
     anchor: Element | null,
     resolve: () => Element | null,
-  ): Intent | null => {
+  ): Intent => {
     const existing = intents.get(key);
     if (existing) {
       if (existing.name === def.name) return existing;
       dropIntent(existing);
-    }
-    if (intents.size >= maxTools) {
-      withhold(def.name, kind, "capped");
-      if (!cappedWarned) {
-        cappedWarned = true;
-        console.warn(
-          `[model-context-auto] ${maxTools} derived tools is the cap (maxTools); further controls are reported as capped in tools() and not registered`,
-        );
-      }
-      return null;
     }
     let final: ToolDefinition<any> = def;
     let reason: AutoToolReason = null;
@@ -769,13 +773,13 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       resolve,
       handle: null,
       reason,
+      admitted: false,
       ignored: false,
       label,
       normalized: kind === "button" ? foldDigits(final.name) : null,
       absent: 0,
     };
     intents.set(key, intent);
-    withheldCapped.delete(intent.name);
     withheldGone.delete(intent.name);
     return intent;
   };
@@ -931,10 +935,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         button,
         resolve,
       );
-      if (created) {
-        buttonIntents.set(button, created);
-        seen.add(created);
-      }
+      buttonIntents.set(button, created);
+      seen.add(created);
     }
 
     // A control the page took away keeps its tool for one more scan, so a
@@ -955,7 +957,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       intent.absent += 1;
       if (intent.absent >= 2) {
         dropIntent(intent);
-        withhold(intent.name, intent.kind, "gone");
+        withholdGone(intent.name, intent.kind);
       }
     }
 
@@ -1179,13 +1181,49 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     }
   };
 
+  /**
+   * Hands out the slots under `maxTools` once the scan has collected every
+   * candidate, so what survives the cap is decided by priority instead of by
+   * discovery order. A page-level button that loses its slot to a structural
+   * intent keeps its record and its descriptor and is acquired again unchanged
+   * when a slot frees; `reconcile` releases and acquires for the whole scan in
+   * one pass, so the registry counts one tool-set change for it.
+   */
+  const admit = (): void => {
+    const collected = [...intents.values()];
+    const discovered = new Map(collected.map((intent, index) => [intent, index] as const));
+    const inDocument = new Map<Intent, number>();
+    model.buttons.forEach((button, index) => {
+      const intent = buttonIntents.get(button);
+      if (intent) inDocument.set(intent, index);
+    });
+    const ranked = collected.slice().sort((first, second) => {
+      const byKind = PRIORITY[first.kind] - PRIORITY[second.kind];
+      if (byKind !== 0) return byKind;
+      const byDocument = (inDocument.get(first) ?? Infinity) - (inDocument.get(second) ?? Infinity);
+      if (byDocument !== 0 && Number.isFinite(byDocument)) return byDocument;
+      return discovered.get(first)! - discovered.get(second)!;
+    });
+    let slots = maxTools;
+    for (const intent of ranked) {
+      intent.admitted = slots > 0;
+      if (intent.admitted) slots -= 1;
+      else if (!cappedWarned) {
+        cappedWarned = true;
+        console.warn(
+          `[model-context-auto] ${maxTools} derived tools is the cap (maxTools); further controls are reported as capped in tools() and not registered`,
+        );
+      }
+    }
+  };
+
   const learn = (): void => {
     if (stopped) return;
-    withheldCapped.clear();
     learnCore();
     ensureFields();
     learnCaps();
     learnItems();
+    admit();
   };
 
   // ---- registry reconciliation --------------------------------------------
@@ -1205,8 +1243,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       if (full) intent.ignored = ignoredNow(intent);
       const overridden = registry.isClaimed(intent.name, "app");
       const ignored = !overridden && intent.ignored;
-      const wanted = !overridden && !ignored;
-      intent.reason = overridden ? "overridden" : ignored ? "ignored" : null;
+      const wanted = !overridden && !ignored && intent.admitted;
+      intent.reason = overridden ? "overridden" : ignored ? "ignored" : intent.admitted ? null : "capped";
       if (wanted && intent.handle === null) {
         // Every failure of a derived tool is typed and carries the current
         // snapshot, so the registry's own schema validation stays off: it would
@@ -1268,14 +1306,13 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         status: intent.handle ? intent.handle.status : ("released" as ToolStatus),
         reason: intent.reason,
       }));
-      const held = (entries: Map<string, Withheld>, reason: "capped" | "gone"): AutoToolInfo[] =>
-        [...entries.values()].map((entry) => ({
-          name: entry.name,
-          kind: entry.kind,
-          status: "released" as ToolStatus,
-          reason,
-        }));
-      return [...live, ...held(withheldCapped, "capped"), ...held(withheldGone, "gone")];
+      const gone: AutoToolInfo[] = [...withheldGone.values()].map((entry) => ({
+        name: entry.name,
+        kind: entry.kind,
+        status: "released" as ToolStatus,
+        reason: "gone",
+      }));
+      return [...live, ...gone];
     },
     rescan() {
       if (!stopped) refresh();

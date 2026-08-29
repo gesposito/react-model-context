@@ -32,3 +32,18 @@ Measured on Chrome for Testing 153 (`--enable-features=WebMCP`, synthetic pages,
 - [A subtree ignored between scans is not honoured until the next scan] → already true today for the DOM part; the observer's `data-webmcp` attribute filter triggers that scan in the same task, so the window is one `setTimeout(0)`.
 - [A button flickers out when a list mounts late] → intended and reported as `capped`; the list, entry and row tools are the reason derived mode exists.
 - [Order of buttons changes which ones survive] → document order is the stable, explainable rule; the previous behaviour was discovery order, which was the same for buttons.
+
+## Deviation
+
+**2026-08-29 — D2 keeps the capped candidates in `intents`, not in `withheldCapped`.**
+D2 asks for a button to be "re-admitted with its stored descriptor when a slot
+frees", and `withheldCapped` held only `{ name, kind }`, so it could not store
+one; re-deriving instead would hand a renamed control a new tool and break
+"Name stability for a control whose accessible name changes". The capped
+candidates therefore stay in `intents` with `admitted: false` — the record that
+already holds the descriptor, the anchor and the element key — and `tools()`
+reports them from there with `reason: "capped"`. `withheldCapped` is gone;
+`withheldGone` is unchanged. Everything D2 specifies otherwise holds: the scan
+collects every candidate before any slot is handed out, the order is list,
+entry, filter, per-row tools, buttons by document order, and a yielded button is
+acquired again byte-identically.

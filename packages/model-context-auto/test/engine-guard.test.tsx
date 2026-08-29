@@ -3,7 +3,7 @@
 // only in a number, and controls the page took away and never brought back.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { setup, sleep, start, teardown } from "./support/todomvc";
+import { App, FULL, setup, sleep, start, teardown } from "./support/todomvc";
 
 beforeEach(() => {
   location.hash = "";
@@ -52,6 +52,9 @@ function LiveCountToggle({ count }: { count: number }) {
     </div>
   );
 }
+
+/** Nine more page-level buttons around a page that already has one. */
+const NINE = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India"];
 
 /** A dialog whose button exists only while it is open. */
 function HelpDialog({ open }: { open: boolean }) {
@@ -146,6 +149,41 @@ describe("Bounded growth", () => {
       await h.fake.settle();
       expect(warn).toHaveBeenCalledTimes(1);
       expect(h.fake.calls.register).toHaveLength(3);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("gives the structural tools their slots before the page-level buttons", async () => {
+    const h = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // A TodoMVC brings six structural tools and one page-level button of its
+      // own ("Clear completed"); the nine that follow it are all that a cap of
+      // eight leaves room for two of.
+      await h.render(
+        <App
+          initial={[
+            { id: "a", title: "One", completed: false },
+            { id: "b", title: "Two", completed: true },
+          ]}
+        >
+          <Buttons labels={NINE} />
+        </App>,
+      );
+      const controller = start(h, { maxTools: 8 });
+      await h.fake.settle();
+
+      expect(h.names()).toEqual([...FULL, "alpha"].sort());
+      expect(controller.tools().filter((tool) => tool.reason === "capped")).toEqual(
+        ["bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india"].map((name) => ({
+          name,
+          kind: "button",
+          status: "released",
+          reason: "capped",
+        })),
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       warn.mockRestore();
     }

@@ -19,7 +19,7 @@ const settleScan = async (): Promise<void> => {
   await sleep(0);
 };
 
-interface Record {
+interface Entry {
   id: string;
   text: string;
   done: boolean;
@@ -31,7 +31,7 @@ type Action =
   | { type: "update"; id: string; text: string }
   | { type: "remove"; id: string };
 
-const reduce = (state: Record[], action: Action): Record[] => {
+const reduce = (state: Entry[], action: Action): Entry[] => {
   switch (action.type) {
     case "add":
       return state.concat({ id: `placeholder-record-${state.length + 1}`, text: action.text, done: false });
@@ -44,7 +44,7 @@ const reduce = (state: Record[], action: Action): Record[] => {
   }
 };
 
-function Row({ record, dispatch }: { record: Record; dispatch: React.Dispatch<Action> }) {
+function Row({ record, dispatch }: { record: Entry; dispatch: React.Dispatch<Action> }) {
   const [editing, setEditing] = useState(false);
   return (
     <li>
@@ -67,7 +67,7 @@ function Row({ record, dispatch }: { record: Record; dispatch: React.Dispatch<Ac
 }
 
 /** The list element carries the item noun; the array prop behind it is called something else. */
-function Rows({ records, dispatch, item }: { records: Record[]; dispatch: React.Dispatch<Action>; item?: string }) {
+function Rows({ records, dispatch, item }: { records: Entry[]; dispatch: React.Dispatch<Action>; item?: string }) {
   return (
     <ul data-webmcp-item={item}>
       {records.map((record) => (
@@ -78,7 +78,7 @@ function Rows({ records, dispatch, item }: { records: Record[]; dispatch: React.
 }
 
 /** A list app whose array prop is `records`, so only `data-webmcp-item` can name it anything else. */
-function RecordApp({ initial = [], item }: { initial?: Record[]; item?: string }) {
+function RecordApp({ initial = [], item }: { initial?: Entry[]; item?: string }) {
   const [records, dispatch] = useReducer(reduce, initial);
   const add = useCallback((text: string) => dispatch({ type: "add", text }), []);
   return (
@@ -93,6 +93,29 @@ function RecordApp({ initial = [], item }: { initial?: Record[]; item?: string }
         }}
       />
       <Rows records={records} dispatch={dispatch} item={item} />
+    </div>
+  );
+}
+
+/** Text fields with a React onKeyDown, each marked sensitive or not: entry-field candidates. */
+function Fields({ fields }: { fields: Array<{ label: string; sensitive?: boolean }> }) {
+  const [texts, setTexts] = useState<string[]>([]);
+  return (
+    <div>
+      {fields.map(({ label, sensitive }) => (
+        <input
+          key={label}
+          aria-label={label}
+          type="text"
+          data-webmcp-sensitive={sensitive ? "" : undefined}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            const text = event.currentTarget.value.trim();
+            if (text) setTexts((current) => current.concat(text));
+          }}
+        />
+      ))}
+      <span data-testid="entered">{texts.length}</span>
     </div>
   );
 }
@@ -207,6 +230,66 @@ describe("Markup names and describes a derived tool", () => {
       ]);
     } finally {
       warn.mockRestore();
+    }
+  });
+});
+
+describe("Markup overrides annotations and sensitivity", () => {
+  // Chrome 153 is the first client that reflects consequentialHint back through
+  // getTools(), so the annotations are read on that preset.
+  it("carries the consequential hint the markup asks for, on a button and on a delete", async () => {
+    const h = await setup("chrome153");
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
+    h.container.querySelector("button.clear-completed")!.setAttribute("data-webmcp-consequential", "false");
+    h.container.querySelector("li button.destroy")!.setAttribute("data-webmcp-consequential", "false");
+
+    start(h);
+    await h.fake.settle();
+
+    const annotations = (name: string): Record<string, unknown> =>
+      (h.fake.tools().find((tool) => tool.name === name)!.annotations ?? {}) as Record<string, unknown>;
+    expect(annotations("clear_completed")).toMatchObject({ consequentialHint: false, untrustedContentHint: true });
+    expect(annotations("delete_todo")).toMatchObject({ consequentialHint: false });
+    // The tools the markup says nothing about keep the annotations of their kind.
+    expect(annotations("list_todos")).toMatchObject({ readOnlyHint: true });
+  });
+
+  it("never derives from a field marked sensitive, nor reads one during a scan", async () => {
+    const only = await setup();
+    await only.render(<Fields fields={[{ label: "Note", sensitive: true }]} />);
+    start(only);
+    await only.fake.settle();
+    expect(only.names()).toEqual([]);
+
+    const h = await setup();
+    await h.render(<Fields fields={[{ label: "Note", sensitive: true }, { label: "Other" }]} />);
+    const controller = start(h);
+    await h.fake.settle();
+
+    // The entry tool skipped the marked field and bound to the one behind it.
+    expect(h.names()).toEqual(["add_item"]);
+    expect(h.fake.tools()[0]!.description).toContain('"Other"');
+
+    const note = h.container.querySelector<HTMLInputElement>('input[aria-label="Note"]')!;
+    const own =
+      Object.getOwnPropertyDescriptor(note, "value") ?? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    let reads = 0;
+    Object.defineProperty(note, "value", {
+      configurable: true,
+      get() {
+        reads += 1;
+        return own.get!.call(note);
+      },
+      set(next: string) {
+        own.set!.call(note, next);
+      },
+    });
+    try {
+      controller.rescan();
+      await h.fake.settle();
+      expect(reads).toBe(0);
+    } finally {
+      Object.defineProperty(note, "value", own);
     }
   });
 });

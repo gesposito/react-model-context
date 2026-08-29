@@ -895,7 +895,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       overrides.description ??
       `Click the page-level "${label}" button (outside the list). Returns the list diff it caused (diff.removed/changed/added) and the updated list. Fails with error.code "unavailable" while the app hides the button.`,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    annotations: { untrustedContentHint: true, consequentialHint: true },
+    annotations: { untrustedContentHint: true, consequentialHint: overrides.consequential ?? true },
     execute: (args: unknown) =>
       execute(key, name, () => async () => {
         const element = resolve();
@@ -1256,7 +1256,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       const name = fullName(`delete_${noun()}`);
       if (!intents.has("delete") || intents.get("delete")!.name !== name) {
         const sample = rows()[0];
-        const removeLabel = sample ? nameOf(itemParts(sample.li).remove) || "remove" : "remove";
+        // The row's remove control is what a delete tool clicks, so its markup
+        // is what says whether the tool is consequential.
+        const remove = sample ? itemParts(sample.li).remove : null;
+        const removeLabel = nameOf(remove) || "remove";
+        const consequential = overridesOf(remove).consequential ?? true;
         addIntent(
           "delete",
           "delete",
@@ -1264,7 +1268,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
             name,
             description: `Remove one ${noun()} by clicking its "${removeLabel}" button. Target by id${known.text ? ` or ${known.text}` : ""}. Returns the removed ${noun()} (diff.removed) and the updated list.`,
             inputSchema: { type: "object", properties: targetSchema(), additionalProperties: false },
-            annotations: { untrustedContentHint: true, consequentialHint: true },
+            annotations: { untrustedContentHint: true, consequentialHint: consequential },
             execute: (args: unknown) =>
               execute("delete", name, (input) => async () => {
                 const target = resolveTarget(input);

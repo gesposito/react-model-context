@@ -32,7 +32,7 @@ Two entry points; `./panel` and `./auto` arrive with later changes.
 
 | Import | Contents |
 | --- | --- |
-| `react-model-context` | provider, hooks, `<Tool>`, `<ToolScope>`, `useSnapshotTool`, plus every export of `model-context` |
+| `react-model-context` | provider, hooks, `<Tool>`, `<ToolScope>`, `useSnapshotTool`, the collaboration layer, plus every export of `model-context` |
 | `react-model-context/jsx` | the `toolname` attribute types for declarative forms and `useAgentSubmit` |
 
 ## Quick start
@@ -190,6 +190,130 @@ export function TimerForm() {
   the form's `toolname`, with the form fields as its arguments.
 - `useModelContextSupport().declarative` reports whether the browser supports
   these forms (`SubmitEvent.prototype.respondWith`).
+
+## Collaboration layer
+
+The human and the agent work the same page. The registry already records every
+call it routes, hooks or derived, in an activity feed (`registry.activity`):
+what the agent called, with what, how it went, whether it is busy.
+`<AgentProvider>` adds the human's side on top: `ctx.confirm` for a tool to
+hand the person the final click, and the confirmation outcome, the invocation
+id and the `ctx.touched()` ids linked onto each entry.
+
+```tsx
+"use client";
+import { useState } from "react";
+import {
+  AgentProvider,
+  ConfirmationHost,
+  declined,
+  useAgentActivity,
+  useAgentPresence,
+  useWebMCPTool,
+} from "react-model-context";
+
+export function App() {
+  return (
+    <AgentProvider>
+      <Board />
+      <ActivityDrawer />
+      <ConfirmationHost />
+    </AgentProvider>
+  );
+}
+
+function Board() {
+  const [notes, setNotes] = useState<Note[]>([]);
+
+  useWebMCPTool({
+    name: "board.clear_board",
+    description: "Removes every note. Asks the human first.",
+    annotations: { readOnlyHint: false, consequentialHint: true },
+    execute: async (_args, ctx) => {
+      const decision = await ctx.confirm({
+        title: "Clear the board?",
+        detail: `${notes.length} notes will be deleted.`,
+      });
+      if (!decision.confirmed) return declined(decision.reason); // { ok: false, error: { code: "DECLINED", reason } }
+      setNotes([]);
+      await ctx.commit();
+      return { ok: true, removed: notes.length };
+    },
+  });
+
+  return <BoardView notes={notes} />;
+}
+
+function ActivityDrawer() {
+  const activity = useAgentActivity(); // every call, oldest first
+  const presence = useAgentPresence(); // { status: "idle" | "working", tool, inFlight }
+  return (
+    <aside aria-busy={presence.status === "working"}>
+      {activity.map((entry) => (
+        <div key={entry.id}>
+          {entry.tool}({entry.args}) → {entry.status} {entry.code ?? ""} {entry.durationMs ?? "…"} ms
+          {entry.touched.length > 0 ? ` touched ${entry.touched.join(", ")}` : ""}
+        </div>
+      ))}
+    </aside>
+  );
+}
+```
+
+- **`<AgentProvider>`** wraps the registry of the nearest `<ModelContextProvider>`
+  or creates one (it takes the same `registry`, `modelContext`, `adapter`,
+  `dev`, `warn` props). Browser registrations are unchanged: the wrapped view
+  shares the one registration and the one feed, and the provider only links
+  confirmations, invocation ids and touched ids onto it. `maxEntries` (100) and
+  `maxArgsChars` (240) size the feed of a registry the provider creates
+  (`createRegistry({ activity })` or `<ModelContextProvider activity>` size one
+  you create); `confirmTimeoutMs` (15,000) is the confirmation wait.
+- **`useAgentActivity()`** returns one entry per call the registry routed,
+  whether `execute` ran or the registry answered on its own (`INVALID_INPUT`,
+  `SCOPE_INACTIVE`, `TOOL_RELEASED`): `tool`, `args` (sorted-key JSON, cut
+  short), `status` (`running | ok | error`), `code` (the failure's `error.code`,
+  the thrown error's name, `DECLINED`), `message`, `startedAt` / `endedAt` /
+  `durationMs`, the ids passed to `ctx.touched()` and how a confirmation was
+  answered (`pending | confirmed | declined | timed_out | unhosted`). Entries
+  are frozen and the array is replaced on change, so it is safe to memoise on.
+  The feed is **shared in the tab by every caller of its tools**. Server render
+  and hydration see an empty array. Without an `<AgentProvider>` it reads the
+  nearest registry's feed (the `<ModelContextProvider>`'s, or the module default
+  the hooks use), where `invocationId` stays `null` and `touched` empty;
+  `useRegistryActivity(registry?)` and `useRegistryPresence(registry?)` name the
+  registry to read.
+- **`useAgentPresence()`** is `{ status: "working", tool, inFlight }` while a
+  call is in flight and `{ status: "idle", tool: null, inFlight: 0 }` otherwise.
+- **`ctx.confirm({ title, detail?, timeoutMs? })`** inside `execute` queues a
+  request and resolves `{ confirmed: true }` or `{ confirmed: false, reason }`.
+  `<ConfirmationHost>` shows the oldest open request in a native `<dialog>`
+  (opened with `showModal()`, which needs no user activation) with the title,
+  the detail, the asking tool's name, a reason field and Decline / Confirm
+  buttons; Escape declines with whatever reason has been typed. Pass `render` to
+  draw your own, or read the request anywhere with `useConfirmationRequest()`
+  (`request.confirm()` / `request.decline(reason)`), which counts as a host on
+  its own. When nothing is mounted to show the request, or the human does not
+  answer within `timeoutMs` (default 15 s, under the ChatGPT client's ~20 s cap
+  per call), it resolves `{ confirmed: false, reason: "awaiting_user_confirmation" }`
+  so the tool returns `declined(reason)` instead of hanging. The human can
+  answer the dialog while the agent holds the call: on the ChatGPT client an
+  Approve at 14 s returned normally (observed 2026-08-27). Without an
+  `<AgentProvider>` `ctx.confirm` always declines with that reason, and an open
+  request is declined when the provider unmounts.
+- **`declined(reason)`** builds the `{ ok: false, error: { code: "DECLINED",
+  message, reason } }` result; the agent reads the human's reason and can try
+  something else (ChatGPT relayed a `not yet` word for word: "The confirmation
+  was declined with the reason: `not yet`", observed 2026-08-27).
+- **The store and the registry view are framework-free.** `createConfirmationStore()`
+  and `wrapRegistry(base, wrap)` live in `model-context` and are re-exported
+  here, so a panel, a deriver or a plain caller can queue and answer the same
+  requests; `AgentContext` exposes `{ activity, confirmations }` to a component
+  that wants both stores directly.
+
+In-page confirmation is page UI, not a platform trust boundary: the ChatGPT
+client asks the human in chat before a write on its own, whether or not the
+tool sets `consequentialHint` (observed 2026-08-27), so reserve `ctx.confirm`
+for destructive tools to avoid two prompts for one action.
 
 ## Testing
 

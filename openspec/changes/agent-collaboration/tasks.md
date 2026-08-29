@@ -17,4 +17,4 @@ Estimate: 10 h
 
 ## 4. Surface and docs
 
-- [ ] 4.1 Export the layer from `react-model-context/src/index.ts` and write the "Collaboration layer" README section (wording rules applied; `ctx.confirm` reserved for destructive tools); verify `bun run build`, `bun run typecheck` and `bun run test` pass in both packages and every spec requirement name appears in a test title
+- [x] 4.1 Export the layer from `react-model-context/src/index.ts` and write the "Collaboration layer" README section (wording rules applied; `ctx.confirm` reserved for destructive tools); verify `bun run build`, `bun run typecheck` and `bun run test` pass in both packages and every spec requirement name appears in a test title

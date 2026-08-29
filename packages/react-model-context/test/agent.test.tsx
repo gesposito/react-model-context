@@ -521,9 +521,17 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
         seen.request = request;
         if (!request) return <span data-testid="custom">nothing pending</span>;
         return (
-          <button type="button" data-testid="custom" onClick={() => request.confirm()}>
-            {request.tool}: {request.title}
-          </button>
+          <>
+            <span data-testid="custom">
+              {request.tool}: {request.title}
+            </span>
+            <button type="button" onClick={() => request.decline("later")}>
+              decline
+            </button>
+            <button type="button" onClick={() => request.confirm()}>
+              confirm
+            </button>
+          </>
         );
       }
       mount(
@@ -544,10 +552,22 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
       expect(seen.request!.invocationId).toMatch(/^inv_\d+$/);
       expect(seen.request!.expiresAt - seen.request!.createdAt).toBe(DEFAULT_CONFIRM_TIMEOUT_MS);
       await act(async () => {
-        fireEvent.click(screen.getByTestId("custom"));
+        fireEvent.click(screen.getByText("decline"));
         await call;
+        await fake.settle();
       });
-      await expect(call).resolves.toEqual({ ok: true, cleared: 3 });
+      await expect(call).resolves.toMatchObject({ ok: false, error: { code: "DECLINED", reason: "later" } });
+      expect(screen.getByTestId("custom").textContent).toBe("nothing pending");
+      let second!: Promise<unknown>;
+      await act(async () => {
+        second = fake.executeTool("clear", {});
+        await fake.settle();
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByText("confirm"));
+        await second;
+      });
+      await expect(second).resolves.toEqual({ ok: true, cleared: 3 });
     });
   });
 

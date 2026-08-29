@@ -22,6 +22,18 @@ export type { ToolProps, ToolScopeProps } from "./components";
 export { useSnapshotTool } from "./snapshot";
 export type { SnapshotToolOptions } from "./snapshot";
 
+export {
+  AgentContext,
+  AgentProvider,
+  ConfirmationHost,
+  useAgentActivity,
+  useAgentPresence,
+  useConfirmationRequest,
+  useRegistryActivity,
+  useRegistryPresence,
+} from "./agent/provider";
+export type { AgentProviderProps, AgentStores, ConfirmationHostProps } from "./agent/provider";
+
 // ---- re-exports of the framework-free core ---------------------------------
 
 export { CHANGE_BUDGET, TOOL_NAME_PATTERN, createRegistry } from "model-context";
@@ -52,8 +64,27 @@ export type {
   UpdateOptions,
 } from "model-context";
 
-export { AWAITING_USER_CONFIRMATION, confirmWithoutHost } from "model-context";
-export type { ConfirmationInput, ConfirmationResult } from "model-context";
+export {
+  AWAITING_USER_CONFIRMATION,
+  DECLINED_BY_USER,
+  DEFAULT_CONFIRM_TIMEOUT_MS,
+  confirmWithoutHost,
+  createConfirmationStore,
+  declined,
+} from "model-context";
+export type {
+  ConfirmationInput,
+  ConfirmationOrigin,
+  ConfirmationOutcome,
+  ConfirmationRequest,
+  ConfirmationResult,
+  ConfirmationStore,
+  ConfirmationStoreOptions,
+  DeclinedResult,
+} from "model-context";
+
+export { wrapRegistry } from "model-context";
+export type { ExecuteWrapper } from "model-context";
 
 export {
   SERVER_SUPPORT_SNAPSHOT,

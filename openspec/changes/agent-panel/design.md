@@ -53,3 +53,7 @@ Internal modules: `panel.tsx`, `view.ts`, `budget.ts`, `hotkey.ts`, `use-media.t
 ## Migration Plan
 
 Greenfield. Products mount `<AgentPanel catalog theme layout describeResult />` inside their providers; TodoMVC-style pages call `mountAgentPanel`.
+
+## Deviations
+
+- 2026-08-29 — **The provenance line names a group by its title, not by its key.** The budget requirement illustrates the line as `mount · vote · selection ×2`, which reads as group keys, while its scenario pins `mount · phase · vote` for the vote group, whose title is `phase · vote`. `indexCatalog().groupOf` returns the title, which satisfies the scenario and matches the heading the panel already shows for that group; a group an entry names but the catalog does not declare is titled after its key, so both readings agree there.

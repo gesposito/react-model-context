@@ -9,7 +9,7 @@ import { StrictMode, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentProvider, ConfirmationHost, declined, defineSchema, ModelContextProvider, useWebMCPTool } from "../src/index";
-import { AgentPanel } from "../src/panel/index";
+import { AgentPanel, type PanelCatalog } from "../src/panel/index";
 import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
 
 const HOST = "rmc-agent-panel";
@@ -41,6 +41,20 @@ const q = <T extends Element = HTMLElement>(selector: string): T => {
   return found;
 };
 
+const qa = (selector: string): string[] => [...root().querySelectorAll(selector)].map((el) => el.textContent ?? "");
+
+const toolNames = (): string[] => qa(".rmc-tool .rmc-tool-name");
+
+const rowOf = (name: string): HTMLElement => {
+  const found = [...root().querySelectorAll<HTMLElement>(".rmc-tool")].find(
+    (el) => el.querySelector(".rmc-tool-name")?.textContent === name,
+  );
+  if (!found) throw new Error(`no row for ${name}`);
+  return found;
+};
+
+const scopeTitles = (): string[] => [...root().querySelectorAll(".rmc-scope")].map((el) => (el.firstChild?.textContent ?? "").trim());
+
 /** A media mock: every query in `matching` matches. */
 function mockMedia(matching: string[]): () => void {
   const original = window.matchMedia;
@@ -65,6 +79,15 @@ function Tool({ name }: { name: string }) {
   useWebMCPTool(
     { name, description: "placeholder description", inputSchema: SCHEMA, execute: () => ({ ok: true }) },
     { owner: "Tool" },
+  );
+  return null;
+}
+
+/** A tool with the enabled switch a <ToolScope> would provide; `sticky` keeps the browser registration while off. */
+function ScopedTool({ name, enabled, sticky }: { name: string; enabled: boolean; sticky?: boolean }) {
+  useWebMCPTool(
+    { name, description: "placeholder description", inputSchema: SCHEMA, execute: () => ({ ok: true }) },
+    sticky === undefined ? { enabled, owner: "ScopedTool" } : { enabled, sticky, owner: "ScopedTool" },
   );
   return null;
 }
@@ -320,6 +343,95 @@ describe("AgentPanel", () => {
     } finally {
       input.remove();
     }
+  });
+
+  it("shows the live tool count, the client line and the budget with a provenance line", async () => {
+    const catalog: PanelCatalog = {
+      groups: [
+        { key: "core", title: "core" },
+        { key: "vote", title: "phase · vote", hint: "vote phase" },
+      ],
+      entries: [
+        { name: "board.snapshot", group: "core" },
+        { name: "vote.cast", group: "vote" },
+        { name: "vote.tally", group: "vote" },
+      ],
+    };
+    const page = (vote: boolean) => (
+      <ModelContextProvider modelContext={fake.modelContext} dev={false}>
+        <Tool name="board.snapshot" />
+        <ScopedTool name="vote.cast" enabled={vote} />
+        <ScopedTool name="vote.tally" enabled={vote} />
+        <AgentPanel catalog={catalog} />
+      </ModelContextProvider>
+    );
+    const utils = render(page(false));
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+    expect(q(".rmc-tab-count").textContent).toBe("1");
+    expect(q(".rmc-client b").textContent).toContain("chrome-native");
+    expect(q(".rmc-client").textContent).toContain("drain before abort");
+    expect(q(".rmc-caption").textContent).toContain("warn at 6");
+    await waitFor(() => expect(q(".rmc-provenance").textContent).toBe("mount"));
+
+    // The vote scope's two tools register after mount: one more change, attributed to that group.
+    utils.rerender(page(true));
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("3"));
+    await waitFor(() => expect(q(".rmc-provenance").textContent).toBe("mount · phase · vote"));
+    expect(q(".rmc-budget-row b").textContent).toBe("2 / 10");
+    expect(root().querySelectorAll(".rmc-seg-on")).toHaveLength(2);
+    expect(root().querySelectorAll(".rmc-seg")).toHaveLength(10);
+  });
+
+  it("lists a sticky tool that is off under not right now, out of its group's count", async () => {
+    const catalog: PanelCatalog = {
+      groups: [
+        { key: "core", title: "core" },
+        { key: "phase", title: "phase · b", hint: "phase b" },
+      ],
+      entries: [
+        { name: "app.read", group: "core", badges: ["read-only"] },
+        { name: "app.step", group: "phase" },
+        { name: "app.undo", group: "phase" },
+      ],
+    };
+    mount(
+      <>
+        <Tool name="app.read" />
+        <ScopedTool name="app.step" enabled={false} sticky />
+        <ScopedTool name="app.undo" enabled sticky />
+        <ScopedTool name="extra.off" enabled={false} sticky />
+      </>,
+      { catalog },
+    );
+    // Sticky, the browser lists all four; the panel shows two of them as off, and the ungrouped heading has nothing on.
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("4"));
+    expect(scopeTitles()).toEqual(["core", "phase · b", "not right now"]);
+    expect(rowOf("app.step").classList.contains("rmc-tool-off")).toBe(true);
+    expect(rowOf("app.step").querySelector(".rmc-why")?.textContent).toBe("phase b");
+    expect(rowOf("app.undo").classList.contains("rmc-tool-off")).toBe(false);
+    expect(rowOf("extra.off").querySelector(".rmc-why")?.textContent).toBe("scope off");
+    expect(toolNames()).toEqual(["app.read", "app.step", "app.undo", "extra.off"]);
+    expect(qa(".rmc-scope-meta")).toEqual(["1 on", "1 on"]);
+  });
+
+  it("folds a group whose sticky tools are all off into not right now on the ChatGPT preset", async () => {
+    fake = createFakeModelContext({ preset: "chatgpt" });
+    const catalog: PanelCatalog = {
+      groups: [{ key: "phase", title: "phase · b", hint: "phase b" }],
+      entries: [{ name: "app.step", group: "phase" }],
+    };
+    mount(
+      <>
+        <Tool name="app.read" />
+        <ScopedTool name="app.step" enabled={false} />
+      </>,
+      { catalog },
+    );
+    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("2"));
+    expect(q(".rmc-client b").textContent).toContain("chatgpt-shim");
+    expect(q(".rmc-caption").textContent).toContain("scopes stay sticky here");
+    expect(scopeTitles()).toEqual(["not in the catalog", "not right now"]);
+    expect(rowOf("app.step").querySelector(".rmc-why")?.textContent).toBe("phase b");
   });
 
   it("peeks below 1200px when the live count changes, then hides again, and not again for the same change", async () => {

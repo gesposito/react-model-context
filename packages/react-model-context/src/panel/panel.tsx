@@ -1,4 +1,6 @@
-// The tool-set panel, a drop-in for any React tree. <AgentPanel> portals into
+// The tool-set panel: the live count and the client line, the change budget
+// and the tools grouped with their badges and states, as a drop-in for any
+// React tree. <AgentPanel> portals into
 // the open shadow root of a <rmc-agent-panel> host appended to document.body,
 // so React context reaches it (the nearest <ModelContextProvider>'s registry
 // or the module default) while the page's CSS does not and the panel's stays
@@ -7,15 +9,68 @@
 // hotkey (`mod+.`), the collapse button in its head and, below 1200px,
 // Escape; there it is a bottom sheet that peeks for a moment whenever the
 // live tool count changes.
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
-import type { ConfirmationRequest } from "model-context";
-import { AgentContext, useRegistryActivity } from "../agent/provider";
+import type { AgentActivityEntry, AgentPresence, ConfirmationRequest, Registry, ToolStatus } from "model-context";
+import { AgentContext, useRegistryActivity, useRegistryPresence } from "../agent/provider";
 import { useRegistry } from "../context";
+import { summarizeCauses, useChangeBudget } from "./budget";
+import { duration, relative, splitToolName } from "./format";
 import { formatHotkey, hasCommandModifier, isApplePlatform, isTypingTarget, matchesHotkey, parseHotkey } from "./hotkey";
 import { HOST_TAG, hostStyle, STYLE } from "./styles";
-import { matchesMedia, NARROW_QUERY, useNarrow } from "./use-media";
-import { useToolsView } from "./view";
+import { matchesMedia, NARROW_QUERY, useNarrow, useNow } from "./use-media";
+import { describeClient, useClientKind, useToolsView, type ToolsView, type ToolView } from "./view";
+
+export type PanelBadge = "read-only" | "asks-you" | "destructive" | "form";
+
+export interface PanelCatalogGroup {
+  key: string;
+  title: string;
+  /** Shown as the reason on the group's tools while none of them is live (`after step one`). */
+  hint?: string;
+}
+
+export interface PanelCatalogEntry {
+  /** The full name as registered. */
+  name: string;
+  /** Key of a `groups` entry; a key not declared there becomes a group titled after it, and no key joins the ungrouped tools. */
+  group?: string;
+  /** Badges drawn on the row; without them the row shows what the registry knows (read-only, consequential). */
+  badges?: PanelBadge[];
+  /** Sample arguments for the console; without them the schema's required properties, each as an empty string. */
+  sample?: unknown;
+  /** The reason shown while the tool is not live, ahead of the group's `hint` and the status. */
+  note?: string;
+  /** A free-text chip drawn ahead of the badges (`3 items`), for state the page knows and the registry does not. */
+  tag?: string;
+}
+
+export interface PanelWithheld {
+  name: string;
+  why: string;
+}
+
+export interface PanelCatalog {
+  /** Groups in display order. */
+  groups?: PanelCatalogGroup[];
+  entries?: PanelCatalogEntry[];
+  /** Capabilities the page never registers, listed under `never` so the withheld pattern is visible. */
+  withheld?: PanelWithheld[];
+  /** Heading of the tools the catalog does not name; default `not in the catalog` when the catalog has entries, `tools` otherwise. */
+  ungroupedTitle?: string;
+  /** A line under the ungrouped heading in place of the withheld list (derived mode: "nothing is withheld: …"). */
+  withheldNote?: string;
+}
 
 export interface AgentPanelProps {
   /** Controlled open state; pair with `onOpenChange`. */
@@ -28,6 +83,7 @@ export interface AgentPanelProps {
   /** Edge the panel slides from at 1200px and above; below it is a bottom sheet regardless. */
   placement?: "right" | "left";
   title?: string;
+  catalog?: PanelCatalog;
   /** Milliseconds the sheet stays visible after the live count changes below 1200px; 0 disables the peek. Default 2500. */
   peekOnChange?: number;
 }
@@ -36,6 +92,11 @@ const DEFAULT_TITLE = "What the agent can see";
 const DEFAULT_HOTKEY = "mod+.";
 const DEFAULT_Z_INDEX = 2147483000;
 const DEFAULT_PEEK_MS = 2500;
+/** A tool is drawn as new for this long after its first live sighting, a group as fresh for that long after its first. */
+const NEW_MS = 30_000;
+const FRESH_MS = 60_000;
+/** How long the last budget segment stays highlighted. */
+const LAST_SEGMENT_MS = 4000;
 
 interface Mount {
   host: HTMLElement;
@@ -64,6 +125,7 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
     hotkey = DEFAULT_HOTKEY,
     placement = "right",
     title = DEFAULT_TITLE,
+    catalog,
     peekOnChange = DEFAULT_PEEK_MS,
   } = props;
   const registry = useRegistry();
@@ -71,6 +133,8 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
   const narrow = useNarrow();
   const pending = usePendingConfirmation();
   const activity = useRegistryActivity(registry);
+  const presence = useRegistryPresence(registry);
+  const index = useMemo(() => indexCatalog(catalog), [catalog]);
 
   const [mount, setMount] = useState<Mount | null>(null);
   const [ready, setReady] = useState(false);
@@ -242,25 +306,21 @@ export function AgentPanel(props: AgentPanelProps): ReactNode {
           title={tabTitle}
         >
           <Eye />
+          <span className="rmc-tab-count rmc-num" key={view.liveCount} aria-hidden="true">
+            {view.liveCount}
+          </span>
         </button>
         <div className="rmc-panel">
           <section id="rmc-body" className="rmc-body" ref={bodyRef} tabIndex={-1} aria-label={title} inert={!visible}>
-            <div className="rmc-section rmc-head">
-              <div className="rmc-title-row">
-                <h3 className="rmc-title">
-                  <Eye />
-                  {title}
-                </h3>
-                {hotkeyLabel ? (
-                  <kbd className="rmc-kbd" title="Toggle the panel">
-                    {hotkeyLabel}
-                  </kbd>
-                ) : null}
-                <button type="button" className="rmc-collapse" onClick={() => setOpen(false)} aria-label="Collapse the panel">
-                  <Chevron d="M9 6l6 6-6 6" />
-                </button>
-              </div>
-            </div>
+            <Head
+              registry={registry}
+              view={view}
+              title={title}
+              hotkeyLabel={hotkeyLabel}
+              groupOf={index.groupOf}
+              onCollapse={() => setOpen(false)}
+            />
+            <ToolList view={view} index={index} presence={presence} activity={activity} />
           </section>
         </div>
       </div>
@@ -301,3 +361,384 @@ const Chevron = ({ d }: { d: string }) => (
     <path d={d} />
   </svg>
 );
+
+// ---- catalog -----------------------------------------------------------------
+
+interface CatalogIndex {
+  groups: PanelCatalogGroup[];
+  entries: Map<string, PanelCatalogEntry>;
+  entriesByGroup: Map<string, PanelCatalogEntry[]>;
+  withheld: PanelWithheld[];
+  ungroupedTitle: string;
+  withheldNote: string | undefined;
+  /** Title of the group a name belongs to, the label the budget's provenance line attributes a change to. */
+  groupOf(name: string): string | undefined;
+}
+
+function indexCatalog(catalog: PanelCatalog | undefined): CatalogIndex {
+  const groups = [...(catalog?.groups ?? [])];
+  const known = new Set(groups.map((group) => group.key));
+  const entries = new Map<string, PanelCatalogEntry>();
+  const entriesByGroup = new Map<string, PanelCatalogEntry[]>();
+  for (const entry of catalog?.entries ?? []) {
+    entries.set(entry.name, entry);
+    if (entry.group === undefined) continue;
+    if (!known.has(entry.group)) {
+      known.add(entry.group);
+      groups.push({ key: entry.group, title: entry.group });
+    }
+    const list = entriesByGroup.get(entry.group) ?? [];
+    list.push(entry);
+    entriesByGroup.set(entry.group, list);
+  }
+  const titles = new Map(groups.map((group) => [group.key, group.title]));
+  return {
+    groups,
+    entries,
+    entriesByGroup,
+    withheld: catalog?.withheld ?? [],
+    ungroupedTitle: catalog?.ungroupedTitle ?? (entries.size > 0 ? "not in the catalog" : "tools"),
+    withheldNote: catalog?.withheldNote,
+    groupOf: (name) => {
+      const group = entries.get(name)?.group;
+      return group === undefined ? undefined : (titles.get(group) ?? group);
+    },
+  };
+}
+
+// ---- head ----------------------------------------------------------------------
+
+function Head({
+  registry,
+  view,
+  title,
+  hotkeyLabel,
+  groupOf,
+  onCollapse,
+}: {
+  registry: Registry;
+  view: ToolsView;
+  title: string;
+  hotkeyLabel: string;
+  groupOf: (name: string) => string | undefined;
+  onCollapse: () => void;
+}) {
+  const client = useClientKind(registry);
+  const { budget, events } = useChangeBudget(registry, groupOf);
+  const now = useNow(1000);
+  const lastEvent = events[events.length - 1];
+  const lastIsFresh = lastEvent !== undefined && now > 0 && now - lastEvent.at < LAST_SEGMENT_MS;
+  const consumed = Math.min(budget.changes, budget.limit);
+  const lines = describeClient(client);
+  const chatgpt = client === "chatgpt-shim";
+  const slots = Math.max(budget.limit, 1);
+
+  return (
+    <div className="rmc-section rmc-head">
+      <div className="rmc-title-row">
+        <h3 className="rmc-title">
+          <Eye />
+          {title}
+        </h3>
+        {hotkeyLabel ? (
+          <kbd className="rmc-kbd" title="Toggle the panel">
+            {hotkeyLabel}
+          </kbd>
+        ) : null}
+        <button type="button" className="rmc-collapse" onClick={onCollapse} aria-label="Collapse the panel">
+          <Chevron d="M9 6l6 6-6 6" />
+        </button>
+      </div>
+      <div className="rmc-meta">
+        <div className="rmc-big rmc-num" aria-live="polite">
+          <span className="rmc-big-num" key={view.liveCount}>
+            {view.liveCount}
+          </span>
+          <small>tools live</small>
+        </div>
+        <div className="rmc-client">
+          <b>{lines.line1}</b>
+          <br />
+          {lines.line2}
+        </div>
+      </div>
+      <div className="rmc-budget">
+        <div className="rmc-budget-row">
+          <span>Tool-set changes this session</span>
+          <b className="rmc-num" aria-live="polite">
+            {budget.changes} / {budget.limit}
+          </b>
+        </div>
+        <div className="rmc-ticks" aria-hidden="true">
+          {Array.from({ length: slots }, (_, i) => (
+            <span
+              key={i}
+              className={i === budget.warnAt - 1 ? "rmc-tick" : i === budget.limit - 1 ? "rmc-tick rmc-tick-rust" : ""}
+            />
+          ))}
+        </div>
+        <div className="rmc-segs" role="img" aria-label={`${budget.changes} of ${budget.limit} tool-set changes used`}>
+          {Array.from({ length: slots }, (_, i) => {
+            const on = i < consumed;
+            const last = on && i === consumed - 1 && lastIsFresh;
+            return (
+              <i
+                key={`${i}-${last ? lastEvent?.n : ""}`}
+                className={`rmc-seg ${on ? "rmc-seg-on" : ""} ${last ? "rmc-seg-last" : ""}`}
+              />
+            );
+          })}
+        </div>
+        <div className="rmc-caption">
+          warn at {budget.warnAt} · ChatGPT cuts the page off at {budget.limit}
+          {chatgpt ? ", so scopes stay sticky here" : ""}
+        </div>
+        {events.length > 0 ? <div className="rmc-provenance">{summarizeCauses(events)}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+// ---- tools ---------------------------------------------------------------------
+
+type RowBadge = PanelBadge | "consequential";
+
+const BADGE_CLASS: Record<RowBadge, string> = {
+  "read-only": "rmc-badge-ro",
+  "asks-you": "rmc-badge-ask",
+  destructive: "rmc-badge-danger",
+  form: "rmc-badge-form",
+  consequential: "rmc-badge-consequential",
+};
+
+const BADGE_TEXT: Record<RowBadge, string> = {
+  "read-only": "read-only",
+  "asks-you": "asks you",
+  destructive: "destructive",
+  form: "form · you press start",
+  consequential: "consequential",
+};
+
+/** The reason shown for a tool that is off, when neither its entry nor its group names one. */
+const STATUS_REASON: Partial<Record<ToolStatus, string>> = {
+  disabled: "scope off",
+  unsupported: "no client",
+  released: "released",
+  unknown: "waiting",
+};
+
+/** A tool that belongs in its group's list: enabled and live, registering, or refused by the browser (shown with its status). */
+const isOn = (tool: ToolView): boolean =>
+  tool.enabled && (tool.live || tool.status === "pending" || tool.status === "blocked" || tool.status === "error");
+
+/** The reason a tool is off when neither its entry nor its group names one: its switch, else its status. */
+const offReason = (tool: ToolView): string => (tool.enabled ? (STATUS_REASON[tool.status] ?? tool.status) : "scope off");
+
+/** Whether `element` can still scroll down, tracked through scroll, resize and content changes. */
+function useMoreBelow(element: RefObject<HTMLElement | null>): boolean {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const list = element.current;
+    if (!list) return;
+    const measure = () => setMore(list.scrollHeight - list.scrollTop - list.clientHeight > 8);
+    list.addEventListener("scroll", measure, { passive: true });
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    resize?.observe(list);
+    for (const child of list.children) resize?.observe(child);
+    const mutations = new MutationObserver(() => {
+      measure();
+      for (const child of list.children) resize?.observe(child);
+    });
+    mutations.observe(list, { childList: true, subtree: true });
+    measure();
+    return () => {
+      list.removeEventListener("scroll", measure);
+      resize?.disconnect();
+      mutations.disconnect();
+    };
+  }, [element]);
+  return more;
+}
+
+function ToolName({ name }: { name: string }) {
+  const { namespace, method } = splitToolName(name);
+  return (
+    <span className="rmc-tool-name">
+      <em>{namespace}</em>
+      {method}
+    </span>
+  );
+}
+
+function ToolList({
+  view,
+  index,
+  presence,
+  activity,
+}: {
+  view: ToolsView;
+  index: CatalogIndex;
+  presence: AgentPresence;
+  activity: readonly AgentActivityEntry[];
+}) {
+  const now = useNow(presence.status === "working" ? 100 : 1000);
+  const list = useRef<HTMLDivElement>(null);
+  const more = useMoreBelow(list);
+  const byName = useMemo(() => new Map(view.tools.map((tool) => [tool.name, tool])), [view.tools]);
+  const runningSince = presence.tool
+    ? ([...activity].reverse().find((entry) => entry.tool === presence.tool && entry.status === "running")?.startedAt ?? null)
+    : null;
+  const firstEver = view.tools.reduce((min, tool) => (tool.firstSeenAt > 0 && tool.firstSeenAt < min ? tool.firstSeenAt : min), Infinity);
+
+  const renderRow = (tool: ToolView, off: string | null) => {
+    const entry = index.entries.get(tool.name);
+    const isNew = tool.live && now > 0 && now - tool.firstSeenAt < NEW_MS;
+    const isNow = presence.tool === tool.name;
+    const bad = tool.status === "blocked" || tool.status === "error";
+    const className = [
+      "rmc-tool",
+      off ? "rmc-tool-off" : "",
+      isNow ? "rmc-tool-now" : "",
+      isNew && !isNow && !off ? "rmc-tool-new" : "",
+      bad ? "rmc-tool-blocked" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const badges: RowBadge[] = entry?.badges ?? [
+      ...(tool.readOnly ? (["read-only"] as const) : []),
+      ...(tool.consequential ? (["consequential"] as const) : []),
+    ];
+    return (
+      <li
+        key={tool.name}
+        className={className}
+        title={bad ? `${tool.status}: registration failed` : tool.description}
+        data-status={tool.status}
+      >
+        <ToolName name={tool.name} />
+        {off ? (
+          <span className="rmc-why">{off}</span>
+        ) : (
+          <span className="rmc-badges">
+            {isNow && runningSince !== null && now > 0 ? <span className="rmc-live-dur rmc-num">{duration(now - runningSince)}</span> : null}
+            {entry?.tag ? <span className="rmc-badge rmc-badge-tag rmc-num">{entry.tag}</span> : null}
+            {badges.map((badge) => (
+              <span key={badge} className={`rmc-badge ${BADGE_CLASS[badge]}`}>
+                {BADGE_TEXT[badge]}
+              </span>
+            ))}
+            {bad ? <span className="rmc-badge rmc-badge-danger">{tool.status}</span> : null}
+          </span>
+        )}
+      </li>
+    );
+  };
+
+  const renderHeading = (title: string, rows: ToolView[]) => {
+    const live = rows.filter((tool) => tool.live && tool.enabled);
+    const since = live.reduce<number | null>((min, tool) => (min === null ? tool.firstSeenAt : Math.min(min, tool.firstSeenAt)), null);
+    const fresh = since !== null && now > 0 && now - since < FRESH_MS && since - firstEver > 1500;
+    return (
+      <li className="rmc-scope">
+        {title} <span className="rmc-scope-line" />
+        {fresh ? <span className="rmc-scope-fresh">appeared {relative(since, now)}</span> : <span className="rmc-scope-meta">{live.length} on</span>}
+      </li>
+    );
+  };
+
+  // Tools the catalog does not name, in the view's order (live first, then first sighting); those that are off
+  // join `not right now`, as does every tool of a group none of whose tools is on.
+  const ungrouped = view.tools.filter((tool) => index.entries.get(tool.name)?.group === undefined);
+  const ungroupedOn = ungrouped.filter(isOn);
+  const shown: Array<{ group: PanelCatalogGroup; rows: ToolView[] }> = [];
+  const notNow: Array<[ToolView, string]> = ungrouped
+    .filter((tool) => !isOn(tool))
+    .map((tool) => [tool, index.entries.get(tool.name)?.note ?? offReason(tool)]);
+  for (const group of index.groups) {
+    const rows = (index.entriesByGroup.get(group.key) ?? [])
+      .map((entry) => byName.get(entry.name))
+      .filter((tool): tool is ToolView => tool !== undefined)
+      // Registration order: first seen live, then the catalog order for the rest.
+      .sort((a, b) => (a.firstSeenAt || Infinity) - (b.firstSeenAt || Infinity));
+    if (rows.length === 0) continue;
+    if (rows.some(isOn)) {
+      shown.push({ group, rows });
+      continue;
+    }
+    for (const tool of rows) {
+      notNow.push([tool, index.entries.get(tool.name)?.note ?? group.hint ?? offReason(tool)]);
+    }
+  }
+  const showWithheld = index.withheldNote === undefined && index.withheld.length > 0;
+  /** A row inside a shown group: on, or off with its reason. */
+  const renderGroupRow = (tool: ToolView, group?: PanelCatalogGroup) =>
+    renderRow(tool, isOn(tool) ? null : (index.entries.get(tool.name)?.note ?? group?.hint ?? offReason(tool)));
+
+  return (
+    <div className="rmc-section rmc-tools-section" ref={list}>
+      <ul className="rmc-tools">
+        {index.withheldNote !== undefined || ungroupedOn.length > 0 ? (
+          <>
+            {renderHeading(index.ungroupedTitle, ungroupedOn)}
+            {index.withheldNote !== undefined ? <li className="rmc-scope-note">{index.withheldNote}</li> : null}
+            {ungroupedOn.map((tool) => renderRow(tool, null))}
+          </>
+        ) : null}
+
+        {shown.map(({ group, rows }) => (
+          <li key={group.key} className="rmc-group" style={{ display: "contents" }}>
+            <ul className="rmc-tools" style={{ display: "contents" }}>
+              {renderHeading(group.title, rows)}
+              {rows.map((tool) => renderGroupRow(tool, group))}
+            </ul>
+          </li>
+        ))}
+
+        {notNow.length > 0 ? (
+          <>
+            <li className="rmc-scope rmc-scope-off">
+              not right now <span className="rmc-scope-line" />
+            </li>
+            {notNow.map(([tool, why]) => renderRow(tool, why))}
+          </>
+        ) : null}
+
+        {showWithheld ? (
+          <>
+            <li className="rmc-scope rmc-scope-off">
+              never <span className="rmc-scope-line" />
+            </li>
+            {index.withheld.map((item) => (
+              <li key={item.name} className="rmc-tool rmc-tool-off" title="Never registered on this page" data-status="withheld">
+                <ToolName name={item.name} />
+                <span className="rmc-why">{item.why}</span>
+              </li>
+            ))}
+          </>
+        ) : null}
+      </ul>
+      {more ? (
+        <button
+          type="button"
+          className="rmc-more"
+          onClick={() => list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" })}
+        >
+          more below
+          <svg
+            width="11"
+            height="11"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      ) : null}
+    </div>
+  );
+}

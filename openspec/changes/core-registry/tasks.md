@@ -16,7 +16,7 @@ Estimate: 24 h
 
 ## 4. Testing fake
 
-- [ ] 4.1 Port `src/testing/fake.ts` profiles and registration rules (`prepare`, `add`, `unregister`, `registerTool`, policy deny, pre-aborted signals); verify `test/fake.test.ts` registration and abort scenarios pass on all four presets
+- [x] 4.1 Port `src/testing/fake.ts` profiles and registration rules (`prepare`, `add`, `unregister`, `registerTool`, policy deny, pre-aborted signals); verify `test/fake.test.ts` registration and abort scenarios pass on all four presets
 - [ ] 4.2 Port execution (`invoke`, page-side and codex paths, caller cancellation on Chrome <= 152, chrome153 signal, chatgpt original-error surfacing) and `toolchange`; verify the execution, cancellation and toolchange scenarios in `test/fake.test.ts`
 - [ ] 4.3 Port the ChatGPT budget (`recordObservation`, `observeTools`, agent-path `executeTool` with the call cap) and the harness (`install`/`uninstall`, `settle`, `calls`, `log`); verify the "ChatGPT shim preset" block of `test/fake.test.ts` and export `model-context/testing`
 

@@ -6,8 +6,13 @@
  */
 export interface WebmcpLike {
   tools(): readonly WebmcpTool[];
-  on(event: WebmcpEventName, listener: (payload: never) => void): unknown;
-  off?(event: WebmcpEventName, listener: (payload: never) => void): unknown;
+  /**
+   * The payload is `unknown` because the four events carry four different
+   * shapes and only a few fields of each reach the transcript; `drive` reads
+   * them through narrowing helpers rather than trusting a declared shape.
+   */
+  on(event: WebmcpEventName, listener: (payload: unknown) => void): unknown;
+  off?(event: WebmcpEventName, listener: (payload: unknown) => void): unknown;
 }
 
 /** One tool descriptor as the browser reports it. */

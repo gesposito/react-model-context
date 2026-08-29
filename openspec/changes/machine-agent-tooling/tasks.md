@@ -7,7 +7,7 @@ Estimate: 5 h
 ## 2. Driver core
 
 - [x] 2.1 Implement `unwrapResult`, `parseSchema` and the transcript builder and verify test/unwrap.test.ts covers string JSON, `content[0].text`, pass-through and the schema-string case
-- [ ] 2.2 Implement `drive(webmcp, steps, options)` (list, call, wait, expect, missing tool, `--as` merge when the schema declares `as`, event recording with offsets) and verify test/drive.test.ts covers every scenario of the `agent-drivers` spec with a stub `WebmcpLike`
+- [x] 2.2 Implement `drive(webmcp, steps, options)` (list, call, wait, expect, missing tool, `--as` merge when the schema declares `as`, event recording with offsets) and verify test/drive.test.ts covers every scenario of the `agent-drivers` spec with a stub `WebmcpLike`
 
 ## 3. Browser shell and CLI
 

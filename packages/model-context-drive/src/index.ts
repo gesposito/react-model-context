@@ -1,3 +1,4 @@
+export { drive } from "./drive.js";
 export { unwrapResult } from "./transcript.js";
 export type {
   DriveOptions,

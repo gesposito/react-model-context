@@ -1,0 +1,29 @@
+# react-model-context
+
+WebMCP (`document.modelContext`) packages for the web, planned and built spec-first with [OpenSpec](https://github.com/Fission-AI/OpenSpec).
+
+| package | what it is |
+|---|---|
+| `packages/model-context` | framework-free core: registry, client adapters, change budget, activity feed, schema helpers, testing fakes (`./testing`) |
+| `packages/react-model-context` | React 19 bindings: provider, hooks, `<Tool>`, `<ToolScope>`, declarative forms (`./jsx`), collaboration layer, agent panel (`./panel`), auto-mode wrapper (`./auto`) |
+| `packages/model-context-auto` | derives tools from the live DOM; standalone bundle, HUD and bookmarklet |
+
+Nothing is published to npm yet. Consumers install with `bun link` or a packed tarball (`bun pm pack` in a package directory).
+
+## Working in this repo
+
+```bash
+bun install
+bun run build       # every package
+bun run test        # every package (vitest + jsdom)
+bun run typecheck
+bun run spec        # openspec validate --all --strict
+```
+
+The plan lives in `openspec/`: `openspec/config.yaml` carries the project context, `openspec/changes/<name>/` carries one proposal, its delta specs, design and tasks per change. Build order: `core-registry` → `react-bindings` → `agent-collaboration` → `auto-derive` → `agent-panel` → `machine-agent-tooling`. In Claude Code, `/opsx:apply <name>` implements a change against its tasks and `/opsx:archive <name>` folds its delta into `openspec/specs/`.
+
+An earlier prototype proved the design; it is not part of this repository. Each change ports function by function against its spec, never by copying files.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

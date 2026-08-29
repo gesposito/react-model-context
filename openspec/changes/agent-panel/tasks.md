@@ -7,7 +7,7 @@ Estimate: 11 h
 ## 2. View model and helpers
 
 - [x] 2.1 Port `view.ts` (`useToolsView`, `executeRegisteredTool`, `describeClient`, `useClientKind`) and verify test/panel-view.test.tsx covers first-sighting order, disabled and sticky-off tools, `changedAt`, the string-vs-object payload and the no-retry rule
-- [ ] 2.2 Port `budget.ts` (`useChangeBudget`, `summarizeCauses`), `hotkey.ts`, `use-media.ts`, `format.ts` and verify test/panel-helpers.test.ts covers provenance attribution, hotkey parsing/matching/formatting per platform, `isTypingTarget`, media fallback without `matchMedia` and the formatters
+- [x] 2.2 Port `budget.ts` (`useChangeBudget`, `summarizeCauses`), `hotkey.ts`, `use-media.ts`, `format.ts` and verify test/panel-helpers.test.ts covers provenance attribution, hotkey parsing/matching/formatting per platform, `isTypingTarget`, media fallback without `matchMedia` and the formatters
 
 ## 3. The panel
 

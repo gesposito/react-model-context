@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { StrictMode, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineSchema, ModelContextProvider, useWebMCPTool } from "../src/index";
+import { AgentProvider, ConfirmationHost, declined, defineSchema, ModelContextProvider, useWebMCPTool } from "../src/index";
 import { AgentPanel } from "../src/panel/index";
 import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
 
@@ -65,6 +65,23 @@ function Tool({ name }: { name: string }) {
   useWebMCPTool(
     { name, description: "placeholder description", inputSchema: SCHEMA, execute: () => ({ ok: true }) },
     { owner: "Tool" },
+  );
+  return null;
+}
+
+/** A tool that asks the human before it answers. */
+function Asking({ name }: { name: string }) {
+  useWebMCPTool(
+    {
+      name,
+      description: "placeholder description",
+      inputSchema: SCHEMA,
+      execute: async (_args, ctx) => {
+        const decision = await ctx.confirm({ title: "Clear?" });
+        return decision.confirmed ? { ok: true } : declined(decision.reason);
+      },
+    },
+    { owner: "Asking" },
   );
   return null;
 }
@@ -302,6 +319,96 @@ describe("AgentPanel", () => {
       expect(host().getAttribute("data-state")).toBe("closed");
     } finally {
       input.remove();
+    }
+  });
+
+  it("peeks below 1200px when the live count changes, then hides again, and not again for the same change", async () => {
+    restoreMedia = mockMedia([NARROW]);
+    const onOpenChange = vi.fn();
+    const page = (peekOnChange: number) => (
+      <ModelContextProvider modelContext={fake.modelContext} dev={false}>
+        <Tool name="one" />
+        <AgentPanel defaultOpen={false} peekOnChange={peekOnChange} onOpenChange={onOpenChange} />
+      </ModelContextProvider>
+    );
+    const utils = render(page(120));
+    await waitFor(() => expect(host().getAttribute("data-state")).toBe("peek"));
+    expect(q(".rmc-root").hasAttribute("data-open")).toBe(true);
+    expect(q(".rmc-root").hasAttribute("data-peek")).toBe(true);
+    expect(q("#rmc-body").hasAttribute("inert")).toBe(false);
+    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    // A peek is not an open state: the page is never told the panel opened.
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // A new `peekOnChange` (the page turning the peek off and on again) does not replay the peek.
+    utils.rerender(page(0));
+    await sleep(30);
+    utils.rerender(page(120));
+    await sleep(60);
+    expect(host().getAttribute("data-state")).toBe("closed");
+  });
+
+  it("does not peek while a confirmation dialog is pending", async () => {
+    restoreMedia = mockMedia([NARROW]);
+    const page = (extra: boolean) => (
+      <AgentProvider modelContext={fake.modelContext} dev={false}>
+        <Asking name="notes.clear" />
+        {extra ? <Tool name="notes.extra" /> : null}
+        <ConfirmationHost />
+        <AgentPanel defaultOpen={false} peekOnChange={60} />
+      </AgentProvider>
+    );
+    const utils = render(page(false));
+    await waitFor(() => expect(host().getAttribute("data-state")).toBe("peek"));
+    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+
+    let call!: Promise<unknown>;
+    await act(async () => {
+      call = fake.executeTool("notes.clear", {});
+      await fake.settle();
+    });
+    await waitFor(() => expect(document.querySelector("dialog")).not.toBeNull());
+
+    // A tool registers while the human is looking at the dialog: the sheet stays where it is, not even for a frame.
+    const states: string[] = [];
+    const observer = new MutationObserver(() => states.push(host().getAttribute("data-state") ?? ""));
+    observer.observe(host(), { attributes: true, attributeFilter: ["data-state"] });
+    utils.rerender(page(true));
+    await sleep(80);
+    observer.disconnect();
+    expect(states).not.toContain("peek");
+    expect(host().getAttribute("data-state")).toBe("closed");
+    await act(async () => {
+      fireEvent.click(document.querySelector<HTMLButtonElement>("dialog button[type=submit]")!);
+      await call;
+      await fake.settle();
+    });
+  });
+
+  it("closed, the panel's box takes no pointer events", async () => {
+    mount(<Tool name="one" />, { defaultOpen: false });
+    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    // jsdom parses a document stylesheet but not a shadow root's; the same text, read through a document copy.
+    const copy = document.createElement("style");
+    copy.textContent = root().querySelector("style")?.textContent ?? "";
+    document.head.append(copy);
+    try {
+      const sheet = copy.sheet;
+      if (!sheet) throw new Error("no stylesheet");
+      const declared = (selector: string): CSSStyleDeclaration => {
+        const rule = [...sheet.cssRules].find((r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText === selector);
+        if (!rule) throw new Error(`no rule for ${selector}`);
+        return rule.style;
+      };
+      expect(declared(".rmc-panel").pointerEvents).toBe("none");
+      expect(declared(".rmc-panel").visibility).toBe("hidden");
+      expect(declared(".rmc-root[data-open] .rmc-panel").pointerEvents).toBe("auto");
+      expect(declared(".rmc-root[data-open] .rmc-panel").visibility).toBe("visible");
+      // Only the edge tab stays interactive while the panel is closed.
+      expect(declared(".rmc-tab").pointerEvents).toBe("auto");
+      expect(declared(".rmc-root").pointerEvents).toBe("none");
+    } finally {
+      copy.remove();
     }
   });
 

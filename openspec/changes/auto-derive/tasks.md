@@ -7,7 +7,7 @@ Estimate: 14 h
 
 ## 2. DOM and React internals helpers
 
-- [ ] 2.1 Port `dom.ts` (`nameOf`, `isSensitive`, `isIgnored`, `isShown`, `slug`, `singular`, `setValue`, `pressKey`, `doubleClick`, `until`) and verify test/dom.test.ts covers accessible names (aria-label, labelledby, label[for], text, placeholder), sensitivity and the native value setter
+- [x] 2.1 Port `dom.ts` (`nameOf`, `isSensitive`, `isIgnored`, `isShown`, `slug`, `singular`, `setValue`, `pressKey`, `doubleClick`, `until`) and verify test/dom.test.ts covers accessible names (aria-label, labelledby, label[for], text, placeholder), sensitivity and the native value setter
 - [ ] 2.2 Port `react-internals.ts` (`fiberOf`, `propsOf`, `currentFiber`, `ownerOf`, `collectionOf`, `recordOf`, `renderingComponentOf`) and verify test/react-internals.test.tsx finds the collection through a real React 19 render and through hand-made expandos
 
 ## 3. Engine

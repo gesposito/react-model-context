@@ -53,6 +53,49 @@ function LiveCountToggle({ count }: { count: number }) {
   );
 }
 
+interface BoardTodo {
+  id: string;
+  title: string;
+}
+
+function BoardRow({ todo }: { todo: BoardTodo }) {
+  return <li>{todo.title}</li>;
+}
+
+function BoardList({ todos }: { todos: BoardTodo[] }) {
+  return (
+    <ul>
+      {todos.map((todo) => (
+        <BoardRow key={todo.id} todo={todo} />
+      ))}
+    </ul>
+  );
+}
+
+/** Page-level buttons, and behind them a keyed list with an entry field that mounts later. */
+function LateList({ labels, list }: { labels: string[]; list: boolean }) {
+  const [todos, setTodos] = useState<BoardTodo[]>([]);
+  return (
+    <div>
+      <Buttons labels={labels} />
+      {list ? (
+        <div>
+          <input
+            aria-label="New Todo Input"
+            type="text"
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              const title = event.currentTarget.value.trim();
+              if (title) setTodos((current) => current.concat({ id: `placeholder-id-${current.length + 1}`, title }));
+            }}
+          />
+          <BoardList todos={todos} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Nine more page-level buttons around a page that already has one. */
 const NINE = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India"];
 
@@ -184,6 +227,72 @@ describe("Bounded growth", () => {
         })),
       );
       expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("takes a button's slot for a list that mounts later, in one tool-set change", async () => {
+    const h = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await h.render(<LateList list={false} labels={["One", "Two", "Three", "Four"]} />);
+      const controller = start(h, { maxTools: 4 });
+      await h.fake.settle();
+      expect(h.names()).toEqual(["four", "one", "three", "two"]);
+      const registrations = h.fake.calls.register.length;
+      const yielded = descriptors(
+        (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter((tool) =>
+          ["three", "four"].includes(tool.name as string),
+        ),
+      );
+      // The counter a ChatGPT-style host reads: the registry coalesces every
+      // registration and release of one task into a single observed change.
+      const changes = h.registry.budget.changes;
+
+      await h.render(<LateList list labels={["One", "Two", "Three", "Four"]} />);
+      controller.rescan();
+      await h.fake.settle();
+
+      expect(h.names()).toEqual(["add_todo", "list_todos", "one", "two"]);
+      expect(controller.tools()).toEqual([
+        { name: "one", kind: "button", status: "registered", reason: null },
+        { name: "two", kind: "button", status: "registered", reason: null },
+        { name: "three", kind: "button", status: "released", reason: "capped" },
+        { name: "four", kind: "button", status: "released", reason: "capped" },
+        { name: "list_todos", kind: "list", status: "registered", reason: null },
+        { name: "add_todo", kind: "add", status: "registered", reason: null },
+      ]);
+      expect(h.fake.calls.abort.map((call) => call.name)).toEqual(["three", "four"]);
+      expect(h.fake.calls.register.slice(registrations).map((call) => call.name)).toEqual([
+        "list_todos",
+        "add_todo",
+      ]);
+      expect(h.registry.budget.changes).toBe(changes + 1);
+
+      // The first two buttons leave; the two that yielded take the slots back
+      // with the descriptors they were holding all along.
+      await h.render(<LateList list labels={["Three", "Four"]} />);
+      controller.rescan();
+      controller.rescan();
+      await h.fake.settle();
+
+      expect(h.names()).toEqual(["add_todo", "four", "list_todos", "three"]);
+      expect(controller.tools()).toEqual([
+        { name: "three", kind: "button", status: "registered", reason: null },
+        { name: "four", kind: "button", status: "registered", reason: null },
+        { name: "list_todos", kind: "list", status: "registered", reason: null },
+        { name: "add_todo", kind: "add", status: "registered", reason: null },
+        { name: "one", kind: "button", status: "released", reason: "gone" },
+        { name: "two", kind: "button", status: "released", reason: "gone" },
+      ]);
+      expect(
+        descriptors(
+          (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter((tool) =>
+            ["three", "four"].includes(tool.name as string),
+          ),
+        ),
+      ).toBe(yielded);
     } finally {
       warn.mockRestore();
     }

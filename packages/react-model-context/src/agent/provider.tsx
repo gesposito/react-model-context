@@ -7,12 +7,22 @@
 // activity hooks read it with or without a provider. Consumers read through
 // useSyncExternalStore, so server render and hydration see an empty feed, an
 // idle agent and no pending request.
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   createConfirmationStore,
   wrapRegistry,
   type ActivityStore,
   type ConfirmationInput,
+  type ConfirmationRequest,
   type ConfirmationResult,
   type ConfirmationStore,
   type ExecuteContext,
@@ -152,4 +162,115 @@ export function AgentProvider({
   if (maxArgsChars !== undefined) activityOptions.maxArgsChars = maxArgsChars;
   if (Object.keys(activityOptions).length > 0) providerProps.activity = activityOptions;
   return <ModelContextProvider {...providerProps}>{bridge}</ModelContextProvider>;
+}
+
+// ---- confirmation host ------------------------------------------------------
+
+const noopSubscribe = (): (() => void) => () => {};
+const getNoRequest = (): ConfirmationRequest | null => null;
+
+/**
+ * The oldest open confirmation request, or `null`. Mounting this hook counts as
+ * a host: while it is mounted, `ctx.confirm` waits for an answer (up to the
+ * timeout) instead of declining at once.
+ */
+export function useConfirmationRequest(): ConfirmationRequest | null {
+  const stores = useContext(AgentContext);
+  useEffect(() => stores?.confirmations.attachHost(), [stores]);
+  return useSyncExternalStore(
+    stores ? stores.confirmations.subscribe : noopSubscribe,
+    stores ? stores.confirmations.getPending : getNoRequest,
+    getNoRequest,
+  );
+}
+
+export interface ConfirmationHostProps {
+  /** Renders the pending request instead of the default dialog. */
+  render?: (request: ConfirmationRequest) => ReactNode;
+  /** Class of the default `<dialog>`. */
+  className?: string;
+  labels?: {
+    confirm?: string;
+    decline?: string;
+    reason?: string;
+  };
+}
+
+/**
+ * Shows the pending `ctx.confirm` request: a native `<dialog>` opened with
+ * `showModal()` (no user activation needed) with the title, the detail, a
+ * reason field and Decline / Confirm buttons, or whatever `render` returns.
+ * Renders nothing while no request is open.
+ */
+export function ConfirmationHost({ render, className, labels }: ConfirmationHostProps) {
+  const request = useConfirmationRequest();
+  if (!request) return null;
+  if (render) return <>{render(request)}</>;
+  return <DefaultConfirmationDialog key={request.id} request={request} className={className} labels={labels} />;
+}
+
+function DefaultConfirmationDialog({
+  request,
+  className,
+  labels,
+}: {
+  request: ConfirmationRequest;
+  className: string | undefined;
+  labels: ConfirmationHostProps["labels"];
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [reason, setReason] = useState("");
+
+  // jsdom and a browser that refuses the modal fall back to the open attribute,
+  // so the dialog is in the document either way.
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element || element.open) return;
+    try {
+      if (typeof element.showModal === "function") element.showModal();
+      else element.open = true;
+    } catch {
+      element.open = true;
+    }
+  }, []);
+
+  const reasonId = `${request.id}-reason`;
+  return (
+    <dialog
+      ref={dialog}
+      className={className}
+      aria-labelledby={`${request.id}-title`}
+      data-agent-confirmation={request.id}
+      onCancel={(event) => {
+        event.preventDefault();
+        request.decline(reason);
+      }}
+    >
+      <form
+        method="dialog"
+        onSubmit={(event) => {
+          event.preventDefault();
+          request.confirm();
+        }}
+      >
+        <h2 id={`${request.id}-title`}>{request.title}</h2>
+        {request.detail !== undefined ? <p>{request.detail}</p> : null}
+        <p>
+          <small>
+            Asked by tool <code>{request.tool}</code>
+          </small>
+        </p>
+        <label htmlFor={reasonId}>{labels?.reason ?? "Reason (sent to the agent if you decline)"}</label>
+        <textarea id={reasonId} value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
+        <div>
+          <button type="button" onClick={() => request.decline(reason)}>
+            {labels?.decline ?? "Decline"}
+          </button>
+          <button type="submit" autoFocus>
+            {labels?.confirm ?? "Confirm"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
 }

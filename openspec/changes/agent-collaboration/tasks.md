@@ -8,7 +8,7 @@ Estimate: 10 h
 ## 2. Provider and bridge
 
 - [x] 2.1 Port `react-model-context/src/agent/provider.tsx` (`AgentContext`, `AgentBridge` with the invocation handshake, `AgentProvider` composition); verify `test/agent.test.tsx` covers the composition scenarios and the "Linked entry" / "Unlinked entry" scenarios
-- [ ] 2.2 Port `ConfirmationHost`, `DefaultConfirmationDialog` and `useConfirmationRequest`; verify the `ctx.confirm` block of `test/agent.test.tsx` (confirm, typed decline, default reason, timeout, no host, no provider, custom render, unmount)
+- [x] 2.2 Port `ConfirmationHost`, `DefaultConfirmationDialog` and `useConfirmationRequest`; verify the `ctx.confirm` block of `test/agent.test.tsx` (confirm, typed decline, default reason, timeout, no host, no provider, custom render, unmount)
 
 ## 3. Hooks
 

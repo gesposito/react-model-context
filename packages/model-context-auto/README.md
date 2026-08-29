@@ -63,6 +63,7 @@ filter hides is reached by switching the filter and restoring it afterwards
 | `root` | element or document to derive from | the document |
 | `prefix` | prepended to every derived tool name | none |
 | `discover` | `lists`, or `controls` to skip the list and per-row tools and keep the entry, buttons and filters | `lists` |
+| `mode` | `opt-out`, or `opt-in` to derive only what `data-webmcp="derive"` marks | `opt-out` |
 | `maxResultItems` | cap on items in any list carried by a result; `truncated: true` marks a cut | 50 |
 | `maxTools` | cap on the tools the engine holds; further controls are reported as `capped` | 64 |
 | `onTool` | inspects each derived definition before registration: `false` skips it, a definition replaces it | none |

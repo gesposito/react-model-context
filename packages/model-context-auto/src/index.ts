@@ -20,6 +20,7 @@ export type {
   AutoErrorCode,
   AutoFailure,
   AutoIntentKind,
+  AutoMode,
   AutoToolInfo,
   AutoToolMeta,
   AutoToolReason,

@@ -31,10 +31,13 @@ import {
   textOf,
   tick,
   until,
+  type AutoMode,
 } from "./dom";
 import { collectionOf, fiberOf, ownerOf, propsOf, recordOf, renderingComponentOf, type Collection } from "./react-internals";
 
 export type AutoDiscover = "lists" | "controls";
+
+export type { AutoMode };
 
 export type AutoIntentKind = "list" | "add" | "button" | "filter" | "set" | "edit" | "delete";
 
@@ -68,6 +71,8 @@ export interface StartAutoToolsOptions {
   prefix?: string;
   /** `lists` (default) derives the collection-backed list tools plus the controls around it; `controls` skips the list. */
   discover?: AutoDiscover;
+  /** `opt-out` (default) derives every eligible control; `opt-in` derives only what `data-webmcp="derive"` marks. */
+  mode?: AutoMode;
   /** Cap on items in any list carried by a result (default 50); `truncated: true` marks a cut. */
   maxResultItems?: number;
   /** Cap on the tools the engine holds (default 64); further candidates are reported as `capped`. */
@@ -209,6 +214,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const doc: Document = root.nodeType === 9 ? (root as Document) : (root as Element).ownerDocument;
   const prefix = options.prefix ?? "";
   const discover: AutoDiscover = options.discover ?? "lists";
+  const mode: AutoMode = options.mode ?? "opt-out";
   const maxItems = Math.max(0, options.maxResultItems ?? 50);
   const maxTools = Math.max(0, options.maxTools ?? DEFAULT_MAX_TOOLS);
   const onTool = options.onTool;
@@ -281,7 +287,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const findList = (fixedProp: string | null): { list: Element; prop: string } | null => {
     let fallback: { list: Element; prop: string } | null = null;
     for (const candidate of queryAll("ul, ol")) {
-      if (isIgnored(candidate) || !fiberOf(candidate)) continue;
+      if (isIgnored(candidate, mode) || !fiberOf(candidate)) continue;
       const collection = collectionOf(candidate, fixedProp);
       if (!collection) continue;
       const rows = listRows(candidate);
@@ -304,7 +310,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const scan = (): void => {
     if (discover === "lists") {
       const known = model.list;
-      if (!(known && known.isConnected && !isIgnored(known) && collectionOf(known, model.prop))) {
+      if (!(known && known.isConnected && !isIgnored(known, mode) && collectionOf(known, model.prop))) {
         const found = findList(model.prop);
         if (found) {
           model.list = found.list;
@@ -320,7 +326,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     model.entryStrategy = null;
     model.bulk = null;
     for (const element of queryAll("input, textarea")) {
-      if (inList(element) || isSensitive(element) || isIgnored(element)) continue;
+      if (inList(element) || isSensitive(element) || isIgnored(element, mode)) continue;
       const props = propsOf(element);
       if (!props) continue;
       const type = (
@@ -343,18 +349,20 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     model.buttons = queryAll('button, [role="button"]').filter((button) => {
       if (inList(button)) return false;
       const props = propsOf(button);
-      return !!props && typeof props.onClick === "function" && nameOf(button) !== "";
+      if (!props || typeof props.onClick !== "function" || nameOf(button) === "") return false;
+      return !isIgnored(button, mode);
     });
 
     model.filters = queryAll('a[href^="#"]').filter(
-      (anchor) => !inList(anchor) && fiberOf(anchor) !== null && textOf(anchor) !== "",
+      (anchor) =>
+        !inList(anchor) && fiberOf(anchor) !== null && textOf(anchor) !== "" && !isIgnored(anchor, mode),
     ) as HTMLAnchorElement[];
   };
 
   // ---- page model readers -------------------------------------------------
 
   const liveList = (): Element | null =>
-    model.list && model.list.isConnected && !isIgnored(model.list) ? model.list : null;
+    model.list && model.list.isConnected && !isIgnored(model.list, mode) ? model.list : null;
 
   const collection = (): Collection | null => {
     const list = liveList();
@@ -378,7 +386,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   };
 
   const itemParts = (li: Element): ItemParts => {
-    const elements = [...li.querySelectorAll("*")].filter((e) => !isIgnored(e));
+    const elements = [...li.querySelectorAll("*")].filter((e) => !isIgnored(e, mode));
     const find = (predicate: (element: Element, props: Args) => boolean): Element | null =>
       elements.find((element) => {
         const props = propsOf(element);
@@ -476,7 +484,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return anchor.getAttribute("aria-current") === "page" || anchor.classList.contains("selected");
   };
 
-  const filterLinks = (): HTMLAnchorElement[] => model.filters.filter((anchor) => anchor.isConnected && !isIgnored(anchor));
+  const filterLinks = (): HTMLAnchorElement[] =>
+    model.filters.filter((anchor) => anchor.isConnected && !isIgnored(anchor, mode));
   const currentFilterLink = (): HTMLAnchorElement | null => filterLinks().find(isFilterCurrent) ?? null;
   const currentFilter = (): string | null => {
     const anchor = currentFilterLink();
@@ -553,7 +562,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const ignoredNow = (intent: Intent): boolean => {
     const element = intent.anchor && intent.anchor.isConnected ? intent.anchor : intent.resolve();
     if (element && element.isConnected) intent.anchor = element;
-    return element !== null && element.isConnected && isIgnored(element);
+    return element !== null && element.isConnected && isIgnored(element, mode);
   };
 
   const refresh = (): void => {
@@ -888,7 +897,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
               execute("add", "add", (input) => async () => {
                 const anchor = intents.get("add")?.anchor ?? null;
                 const field = (anchor && anchor.isConnected ? anchor : model.entry) as Field | null;
-                if (!isShown(field)) return fail("unavailable", `the "${entryName}" field is not on the page right now`);
+                if (!isShown(field, mode)) {
+                  return fail("unavailable", `the "${entryName}" field is not on the page right now`);
+                }
                 const text = String(input.text ?? "").trim();
                 if (!text) return fail("invalid_args", "text must be non-empty");
                 const beforeIds = new Set(records().map(idOf));
@@ -915,7 +926,6 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     // instead of handing the deriver a new one on every render.
     const seen = new Set<Intent>();
     for (const button of model.buttons) {
-      if (isIgnored(button)) continue;
       const bound = buttonIntents.get(button);
       if (bound) {
         bound.absent = 0;
@@ -951,7 +961,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
           execute: (args: unknown) =>
             execute(key, name, () => async () => {
               const element = resolve();
-              if (!isShown(element)) return fail("unavailable", `the "${label}" button is hidden by the app right now`);
+              if (!isShown(element, mode)) {
+                return fail("unavailable", `the "${label}" button is hidden by the app right now`);
+              }
               (element as HTMLElement).click();
               await tick();
               return {};
@@ -987,44 +999,42 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     }
 
     if (model.filters.length > 0 && !intents.has("filter")) {
-      const links = model.filters.filter((a) => !isIgnored(a));
-      if (links.length > 0) {
-        const name = fullName("set_filter");
-        const optionsList = links.map((a) => slug(textOf(a)));
-        const labels = links.map(textOf).join(" / ");
-        const resolve = (): Element | null => {
-          const live = filterLinks();
-          return live[0] ?? model.filters[0] ?? null;
-        };
-        addIntent(
-          "filter",
-          "filter",
-          {
-            name,
-            description: `Switch which ${plural()} are shown by clicking one of the filter links (${labels}). Returns the filter in effect and the list with visible flags.`,
-            inputSchema: {
-              type: "object",
-              properties: { filter: { type: "string", enum: optionsList } },
-              required: ["filter"],
-              additionalProperties: false,
-            },
-            annotations: { untrustedContentHint: true },
-            execute: (args: unknown) =>
-              execute("filter", "set_filter", (input) => async () => {
-                const wanted = slug(input.filter);
-                const anchor = filterLinks().find((a) => slug(textOf(a)) === wanted);
-                if (!anchor) {
-                  return fail("invalid_args", `unknown filter "${String(input.filter)}"; options: ${optionsList.join(", ")}`);
-                }
-                if (isFilterCurrent(anchor)) return { noop: true };
-                const ok = await switchFilter(anchor);
-                return ok ? {} : fail("no_effect", "the filter did not change");
-              })(args),
+      const links = model.filters;
+      const name = fullName("set_filter");
+      const optionsList = links.map((a) => slug(textOf(a)));
+      const labels = links.map(textOf).join(" / ");
+      const resolve = (): Element | null => {
+        const live = filterLinks();
+        return live[0] ?? model.filters[0] ?? null;
+      };
+      addIntent(
+        "filter",
+        "filter",
+        {
+          name,
+          description: `Switch which ${plural()} are shown by clicking one of the filter links (${labels}). Returns the filter in effect and the list with visible flags.`,
+          inputSchema: {
+            type: "object",
+            properties: { filter: { type: "string", enum: optionsList } },
+            required: ["filter"],
+            additionalProperties: false,
           },
-          links[0]!,
-          resolve,
-        );
-      }
+          annotations: { untrustedContentHint: true },
+          execute: (args: unknown) =>
+            execute("filter", "set_filter", (input) => async () => {
+              const wanted = slug(input.filter);
+              const anchor = filterLinks().find((a) => slug(textOf(a)) === wanted);
+              if (!anchor) {
+                return fail("invalid_args", `unknown filter "${String(input.filter)}"; options: ${optionsList.join(", ")}`);
+              }
+              if (isFilterCurrent(anchor)) return { noop: true };
+              const ok = await switchFilter(anchor);
+              return ok ? {} : fail("no_effect", "the filter did not change");
+            })(args),
+        },
+        links[0]!,
+        resolve,
+      );
     }
   };
 
@@ -1065,7 +1075,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
                   return withRows(targets, async (rendered) => {
                     const bulk = model.bulk;
                     const allShown = rows().length === records().length;
-                    if (allShown && bulk && isShown(bulk) && bulk.checked !== desired) {
+                    if (allShown && bulk && isShown(bulk, mode) && bulk.checked !== desired) {
                       bulk.click();
                       await tick();
                     } else {

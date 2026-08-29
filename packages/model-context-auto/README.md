@@ -168,6 +168,16 @@ React-rendered buttons at the default cap, medians of five: a boot scan of 2,000
 buttons costs 41 ms against 42 ms for the same page before those rules, and a
 later rescan 11 ms against 19 ms.
 
+Reading the markup is what the vocabulary above adds to that walk: a second
+`closest` per candidate, for the `form[toolname]` a declarative tool owns, and
+the six attributes of every button, of every filter link and of the sample row's
+remove control on every scan — which is how a marker or a name the page computes
+from state lands in the next task without polling. Its own run over the same
+jsdom page, medians of five (absolutes from one machine, so the pair is what to
+read): a boot scan of 2,000 buttons costs 19 ms with the vocabulary against 12 ms
+without it, and a later rescan 18 ms against 10 ms; over 500 buttons, 4.9 ms
+against 3.2 ms and 4.2 ms against 2.6 ms.
+
 Settling after boot is the other half of the bill: the client acknowledges every
 registration, and every acknowledgement notifies the registry. A notification
 re-examines only the claims on the names holding a slot — no DOM, because

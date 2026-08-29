@@ -116,6 +116,15 @@ describe("README: Auto mode", () => {
     expect(cost).toContain("live holders");
   });
 
+  it("carries what reading the markup adds to a scan", () => {
+    const cost = section("Auto mode");
+    expect(cost.replace(/\s+/g, " ")).toContain("a second `closest` per candidate");
+    expect(cost).toContain("form[toolname]");
+    for (const measured of ["19 ms", "18 ms", "4.9 ms", "4.2 ms"]) {
+      expect(cost, `${measured} is not in the Cost section`).toContain(measured);
+    }
+  });
+
   it("says an authored tool of the same name wins and hands the name back", () => {
     const overrides = section("Authored tools replace derived ones by name");
     expect(overrides).toContain('reason: "overridden"');

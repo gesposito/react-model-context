@@ -2,7 +2,7 @@ Estimate: 11 h
 
 ## 1. Subpath scaffold
 
-- [ ] 1.1 Add `src/panel/` with `index.ts`, the tsup entry and the `./panel` export in `packages/react-model-context` and verify `bun run build` emits `dist/panel/index.js` and `.d.ts` (test/panel-build.test.ts imports the built entry)
+- [x] 1.1 Add `src/panel/` with `index.ts`, the tsup entry and the `./panel` export in `packages/react-model-context` and verify `bun run build` emits `dist/panel/index.js` and `.d.ts` (test/panel-build.test.ts imports the built entry)
 
 ## 2. View model and helpers
 

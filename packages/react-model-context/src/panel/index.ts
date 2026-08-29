@@ -1,0 +1,3 @@
+// Public surface of the panel entry: <AgentPanel>, the tool-set view model
+// behind it and the helpers a page's own status pill can share with it.
+export { HOST_TAG } from "./styles";

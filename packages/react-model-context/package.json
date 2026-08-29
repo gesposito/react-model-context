@@ -23,6 +23,10 @@
     "./jsx": {
       "types": "./dist/jsx/index.d.ts",
       "import": "./dist/jsx/index.js"
+    },
+    "./panel": {
+      "types": "./dist/panel/index.d.ts",
+      "import": "./dist/panel/index.js"
     }
   },
   "files": [

@@ -147,6 +147,8 @@ interface Intent {
   resolve(): Element | null;
   handle: ToolHandle | null;
   reason: AutoToolReason;
+  /** Whether the target sat in a `data-webmcp="ignore"` subtree at the last scan; only a scan sets it. */
+  ignored: boolean;
   /** Buttons: the accessible name the tool was derived from, and that name with its digit runs folded. */
   label: string | null;
   normalized: string | null;
@@ -523,7 +525,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const refresh = (): void => {
     scan();
     learn();
-    reconcile();
+    reconcile(true);
   };
 
   /** Runs `body` between a before-snapshot and an after-snapshot; every result carries the diff and counts. */
@@ -767,6 +769,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       resolve,
       handle: null,
       reason,
+      ignored: false,
       label,
       normalized: kind === "button" ? foldDigits(final.name) : null,
       absent: 0,
@@ -1187,12 +1190,21 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
   // ---- registry reconciliation --------------------------------------------
 
-  const reconcile = (): void => {
+  /**
+   * Brings the registry in line with the intents. A `full` pass follows a scan
+   * and re-reads the opt-out subtree of every target; a pass answering a
+   * registry notification re-examines only the claims, because a notification
+   * can change what the registry knows and never what the page renders. That
+   * keeps settlement after boot — one notification per registration
+   * acknowledgement — free of DOM work.
+   */
+  const reconcile = (full: boolean): void => {
     if (stopped) return;
     for (const intent of [...intents.values()]) {
       if (intent.reason === "vetoed") continue;
+      if (full) intent.ignored = ignoredNow(intent);
       const overridden = registry.isClaimed(intent.name, "app");
-      const ignored = !overridden && ignoredNow(intent);
+      const ignored = !overridden && intent.ignored;
       const wanted = !overridden && !ignored;
       intent.reason = overridden ? "overridden" : ignored ? "ignored" : null;
       if (wanted && intent.handle === null) {
@@ -1223,7 +1235,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     reconcileQueued = true;
     queueMicrotask(() => {
       reconcileQueued = false;
-      if (!stopped) reconcile();
+      if (!stopped) reconcile(false);
     });
   };
 

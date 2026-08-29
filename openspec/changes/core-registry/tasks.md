@@ -3,7 +3,7 @@ Estimate: 24 h
 ## 1. Workspace bootstrap
 
 - [x] 1.1 Add `tsconfig.base.json`, `.gitignore`, root scripts (`build`, `test`, `typecheck`, `spec`) and `packages/model-context/package.json` (name, `exports` for `.` and `./testing`, `sideEffects: false`, scripts `build`/`test`/`typecheck`); verify `bun install` and `bun run typecheck` succeed on an empty `src/index.ts`
-- [ ] 1.2 Add `tsup.config.ts`, `vitest.config.ts` (jsdom) and `test/setup.ts` (act flag + unhandled-rejection trap); verify a placeholder `test/smoke.test.ts` fails when a promise is left rejected and passes otherwise, then delete it
+- [x] 1.2 Add `tsup.config.ts`, `vitest.config.ts` (jsdom) and `test/setup.ts` (act flag + unhandled-rejection trap); verify a placeholder `test/smoke.test.ts` fails when a promise is left rejected and passes otherwise, then delete it
 
 ## 2. Types and schema helpers
 

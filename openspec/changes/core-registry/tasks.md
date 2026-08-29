@@ -34,4 +34,4 @@ Estimate: 24 h
 
 ## 7. Surface and docs
 
-- [ ] 7.1 Write `src/index.ts` matching the design's API table and `README.md` (install via `bun link`, lifecycle in plain words, clients table, testing with the fake, security stance, wording rules applied); verify `bun run build` emits `dist/index.js`, `dist/testing/index.js` and their `.d.ts`, and that `bun run test` reports every spec requirement name at least once in a test title
+- [x] 7.1 Write `src/index.ts` matching the design's API table and `README.md` (install via `bun link`, lifecycle in plain words, clients table, testing with the fake, security stance, wording rules applied); verify `bun run build` emits `dist/index.js`, `dist/testing/index.js` and their `.d.ts`, and that `bun run test` reports every spec requirement name at least once in a test title

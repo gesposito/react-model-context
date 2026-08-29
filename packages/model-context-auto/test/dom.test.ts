@@ -5,12 +5,16 @@
 // there to do.
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  MARKUP_ATTRIBUTES,
   capitalize,
   doubleClick,
+  eligible,
   isIgnored,
   isSensitive,
   isShown,
+  markerOf,
   nameOf,
+  overridesOf,
   pressKey,
   setValue,
   singular,
@@ -112,6 +116,107 @@ describe("isIgnored and isShown", () => {
     expect(isShown(one("#ignored"))).toBe(false);
     expect(isShown(document.createElement("button"))).toBe(false);
     expect(isShown(null)).toBe(false);
+  });
+});
+
+describe('Opt-out with data-webmcp="ignore"', () => {
+  it("lets the nearest marker win, so derive re-includes inside an ignored subtree", () => {
+    html(`
+      <div data-webmcp="ignore">
+        <button id="inside">In</button>
+        <div data-webmcp="derive"><button id="derived">Derived</button></div>
+      </div>
+      <button id="outside">Out</button>
+    `);
+    expect(markerOf(one("#inside"))).toBe("ignore");
+    expect(markerOf(one("#derived"))).toBe("derive");
+    expect(markerOf(one("#outside"))).toBeNull();
+
+    expect(eligible(one("#inside"))).toBe(false);
+    expect(eligible(one("#derived"))).toBe(true);
+    expect(eligible(one("#outside"))).toBe(true);
+    expect(isIgnored(one("#derived"))).toBe(false);
+    expect(isShown(one("#derived"))).toBe(true);
+  });
+
+  it("takes only what carries the derive marker in opt-in mode", () => {
+    html(`
+      <div data-webmcp="derive">
+        <button id="inside">In</button>
+        <div data-webmcp="ignore"><button id="ignored">Ignored</button></div>
+      </div>
+      <button id="unmarked">Unmarked</button>
+    `);
+    expect(eligible(one("#inside"), "opt-in")).toBe(true);
+    expect(eligible(one("#ignored"), "opt-in")).toBe(false);
+    expect(eligible(one("#unmarked"), "opt-in")).toBe(false);
+    expect(isIgnored(one("#unmarked"), "opt-in")).toBe(true);
+    expect(isShown(one("#unmarked"), "opt-in")).toBe(false);
+    // The same page in the default mode derives from all three.
+    expect(eligible(one("#unmarked"))).toBe(true);
+    expect(eligible(null, "opt-in")).toBe(false);
+  });
+});
+
+describe("Controls of a declarative tool form are left to the browser", () => {
+  it("keeps every element of a form[toolname] out, marked or not, in both modes", () => {
+    html(`
+      <form toolname="sprint.start" data-webmcp="derive">
+        <input id="field" type="text" />
+        <button id="submit" type="submit">Start</button>
+      </form>
+      <form><button id="plain">Plain</button></form>
+    `);
+    for (const mode of ["opt-out", "opt-in"] as const) {
+      expect(eligible(one("#field"), mode), `#field in ${mode}`).toBe(false);
+      expect(eligible(one("#submit"), mode), `#submit in ${mode}`).toBe(false);
+      expect(isIgnored(one("#field"), mode), `#field in ${mode}`).toBe(true);
+    }
+    expect(eligible(one("#plain"))).toBe(true);
+  });
+});
+
+describe("Markup overrides annotations and sensitivity", () => {
+  it("reads the name, the item noun, the description and the annotation off an element", () => {
+    html(`
+      <ul id="list" data-webmcp-item="note"></ul>
+      <button
+        id="named"
+        data-webmcp-name="archive_done"
+        data-webmcp-description="Archive every completed todo"
+        data-webmcp-consequential="false"
+      >Clear completed</button>
+      <button id="bare">Bare</button>
+      <button id="odd" data-webmcp-consequential="maybe">Odd</button>
+    `);
+    expect(overridesOf(one("#named"))).toEqual({
+      name: "archive_done",
+      item: null,
+      description: "Archive every completed todo",
+      consequential: false,
+      sensitive: false,
+    });
+    expect(overridesOf(one("#list")).item).toBe("note");
+    expect(overridesOf(one("#bare"))).toEqual({
+      name: null,
+      item: null,
+      description: null,
+      consequential: null,
+      sensitive: false,
+    });
+    // Only "true" and "false" are an annotation; anything else leaves the default.
+    expect(overridesOf(one("#odd")).consequential).toBeNull();
+    expect(overridesOf(null).sensitive).toBe(false);
+    expect(MARKUP_ATTRIBUTES).toContain("data-webmcp-sensitive");
+  });
+
+  it("treats a field marked data-webmcp-sensitive as sensitive, whatever it is called", () => {
+    html('<input id="note" type="text" placeholder="What needs to be done?" data-webmcp-sensitive />');
+    expect(isSensitive(one("#note"))).toBe(true);
+    expect(overridesOf(one("#note")).sensitive).toBe(true);
+
+    one("#note").removeAttribute("data-webmcp-sensitive");
+    expect(isSensitive(one("#note"))).toBe(false);
   });
 });
 

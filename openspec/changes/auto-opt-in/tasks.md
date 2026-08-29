@@ -2,7 +2,7 @@ Estimate: 5 h
 
 ## 1. Vocabulary and eligibility
 
-- [ ] 1.1 Add `MARKUP_ATTRIBUTES`, `markerOf`, `overridesOf` and the mode-aware `eligible(element, mode)` to `dom.ts`; make `isIgnored` and `isSensitive` follow them (nearest marker wins, `form[toolname]` excluded, `data-webmcp-sensitive` unioned); verify `test/dom.test.ts` "Opt-out with data-webmcp=ignore: Derive inside an ignored subtree", "Controls of a declarative tool form are left to the browser" and "Markup overrides annotations and sensitivity: A sensitive note field".
+- [x] 1.1 Add `MARKUP_ATTRIBUTES`, `markerOf`, `overridesOf` and the mode-aware `eligible(element, mode)` to `dom.ts`; make `isIgnored` and `isSensitive` follow them (nearest marker wins, `form[toolname]` excluded, `data-webmcp-sensitive` unioned); verify `test/dom.test.ts` "Opt-out with data-webmcp=ignore: Derive inside an ignored subtree", "Controls of a declarative tool form are left to the browser" and "Markup overrides annotations and sensitivity: A sensitive note field".
 - [ ] 1.2 Thread `mode` through `StartAutoToolsOptions` and every eligibility call in `engine.ts` (candidates, `ignoredNow`, pre-action checks); verify `test/engine-opt-in.test.tsx` "Opt-in mode derives only marked controls" (all three scenarios) and that the full existing suite stays green in opt-out mode.
 
 ## 2. Overrides

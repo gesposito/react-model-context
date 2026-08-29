@@ -3,7 +3,7 @@ Estimate: 3 h
 ## 1. Settlement without DOM reads
 
 - [x] 1.1 Add `ignored` to the intent record and split `reconcile(full)`: full passes recompute it from `ignoredNow`, notification passes (`scheduleReconcile`) reuse it; verify `test/engine-settlement.test.tsx` "Registry notifications cost no DOM work: Settlement reads no DOM" (spies on `Element.prototype.closest` and `Document.prototype.querySelectorAll` stay at zero across 40 fake resolutions).
-- [ ] 1.2 Keep the microtask answer to an authored claim and the scan-driven ignore path; verify `test/engine-settlement.test.tsx` "An authored claim is still answered before the next task" and "A subtree ignored after a notification is seen by the next scan".
+- [x] 1.2 Keep the microtask answer to an authored claim and the scan-driven ignore path; verify `test/engine-settlement.test.tsx` "An authored claim is still answered before the next task" and "A subtree ignored after a notification is seen by the next scan".
 
 ## 2. Admission by priority
 

@@ -4,13 +4,25 @@
 // it by re-reading the claims and nothing else. The scan keeps the DOM half —
 // the opt-out subtree — to itself.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setup, start, teardown } from "./support/todomvc";
+import { setup, sleep, start, teardown } from "./support/todomvc";
 
 beforeEach(() => {
   location.hash = "";
 });
 
 afterEach(teardown);
+
+// The observer's callback is a microtask that schedules the scan on a timer, so
+// the scan a DOM change causes lands one turn after it.
+const settleScan = async (): Promise<void> => {
+  await sleep(0);
+  await sleep(0);
+};
+
+/** Drains the microtask queue without letting a macrotask through. */
+const microtasks = async (turns = 20): Promise<void> => {
+  for (let index = 0; index < turns; index += 1) await Promise.resolve();
+};
 
 /** A page of nothing but page-level buttons: every intent the engine holds is one of them. */
 function Buttons({ labels }: { labels: string[] }) {
@@ -21,6 +33,15 @@ function Buttons({ labels }: { labels: string[] }) {
           {label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** A button under a wrapper the page can opt out of after the fact. */
+function Toolbar() {
+  return (
+    <div data-testid="toolbar">
+      <button onClick={() => {}}>Clear completed</button>
     </div>
   );
 }
@@ -75,5 +96,81 @@ describe("Registry notifications cost no DOM work", () => {
     } finally {
       closest.mockRestore();
     }
+  });
+});
+
+describe("An authored claim is still answered before the next task", () => {
+  it("releases the derived tool and serves the authored descriptor within the microtask", async () => {
+    const h = await setup();
+    await h.render(<Buttons labels={["Add todo"]} />);
+    const controller = start(h);
+    await h.fake.settle();
+    expect(h.names()).toEqual(["add_todo"]);
+
+    let macrotaskRan = false;
+    setTimeout(() => {
+      macrotaskRan = true;
+    }, 0);
+
+    const authored = h.registry.acquire(
+      {
+        name: "add_todo",
+        description: "placeholder authored add tool",
+        inputSchema: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false },
+        execute: () => ({ ok: true, authored: true }),
+      },
+      { source: "app", owner: "PlaceholderComponent" },
+    );
+    await microtasks();
+
+    expect(macrotaskRan).toBe(false);
+    expect(controller.tools()).toEqual([
+      { name: "add_todo", kind: "button", status: "released", reason: "overridden" },
+    ]);
+    const listed = h.fake.tools().filter((tool) => tool.name === "add_todo");
+    expect(listed).toHaveLength(1);
+    expect(listed[0]!.description).toBe("placeholder authored add tool");
+
+    authored.release();
+    await h.fake.settle();
+    expect(controller.tools()).toEqual([
+      { name: "add_todo", kind: "button", status: "registered", reason: null },
+    ]);
+  });
+});
+
+describe("A subtree ignored after a notification is seen by the next scan", () => {
+  it("keeps the tool across the notification and releases it on the scan the attribute triggers", async () => {
+    const h = await setup();
+    await h.render(<Toolbar />);
+    const controller = start(h);
+    await h.fake.settle();
+    expect(h.names()).toEqual(["clear_completed"]);
+
+    h.container.querySelector('[data-testid="toolbar"]')!.setAttribute("data-webmcp", "ignore");
+
+    // A notification of its own: the engine re-reads the claims, not the page.
+    const unrelated = h.registry.acquire(
+      {
+        name: "placeholder_authored_tool",
+        description: "placeholder authored tool that shares no name with a derived one",
+        execute: () => ({ ok: true }),
+      },
+      { source: "app", owner: "PlaceholderComponent" },
+    );
+    await microtasks();
+
+    expect(controller.tools()).toEqual([
+      { name: "clear_completed", kind: "button", status: "registered", reason: null },
+    ]);
+
+    await settleScan();
+    await h.fake.settle();
+
+    expect(controller.tools()).toEqual([
+      { name: "clear_completed", kind: "button", status: "released", reason: "ignored" },
+    ]);
+    expect(h.names()).toEqual(["placeholder_authored_tool"]);
+    unrelated.release();
   });
 });

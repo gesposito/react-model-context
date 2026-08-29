@@ -1,3 +1,4 @@
+export { unwrapResult } from "./transcript.js";
 export type {
   DriveOptions,
   Step,

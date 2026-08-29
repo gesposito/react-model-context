@@ -92,9 +92,15 @@ to hand the deriver a new tool on every scan. Four rules bound the set:
   digit runs is skipped: with `page_1_of_5` derived, a "Page 2 of 5" button
   registers nothing. It takes over the existing tool when the element that tool
   came from is gone.
-- `maxTools` (64 by default) bounds what the engine holds. Beyond it, candidates
-  are reported by `tools()` as `{ status: "released", reason: "capped" }` and one
-  warning is written to the console.
+- `maxTools` (64 by default) bounds what the engine holds, and the slots go out
+  in a fixed order whatever the scan found first: the list tool, the entry tool,
+  `set_filter`, the per-row tools, then page-level buttons in document order — so
+  a page of hundreds of buttons still gets the tools that make derived mode worth
+  having. Candidates that find no slot are reported by `tools()` as
+  `{ status: "released", reason: "capped" }` and one warning is written to the
+  console. A button holding a slot yields it when a list, an entry field or a
+  per-row tool appears in a later scan, and is acquired again with the same
+  descriptor once a slot frees.
 - A button tool whose element is gone, and whose name no page-level button
   carries, is released with `reason: "gone"` after two consecutive scans — two,
   so that a re-render replacing the element in one commit costs nothing. The same
@@ -102,6 +108,29 @@ to hand the deriver a new tool on every scan. Four rules bound the set:
   newest `maxTools` of these released records and no more, so a page whose
   controls come and went forever (a toast per row, an "Undo delete of …" per
   deletion) grows neither the tool set nor the report.
+
+### Cost
+
+Measured on Chrome for Testing 153 (`--enable-features=WebMCP`) against
+synthetic pages of 20 to 2,000 controls, medians of five runs:
+
+| Page | Boot scan |
+| --- | --- |
+| 20 controls | 6.4 ms |
+| 100 controls | 7.3 ms |
+| 500 controls | 8.8 ms |
+| 2,000 controls | 12 ms |
+
+The scan is linear in the number of controls and runs at most once per task,
+however many mutations the page made in it. Settling after boot is the other
+half of the bill: the client acknowledges every registration, and every
+acknowledgement notifies the registry. A notification re-examines only the
+claims on the derived names — one lookup per intent, no DOM — because nothing
+the registry reports can change what the page renders; the opt-out subtree is
+re-read by the scan alone. Re-reading it on the notification path instead, a
+`closest()` walk per intent per notification, measured 4.6 ms at 64 tools, 28 ms
+at 131 and about 428 ms at 506 (with `maxTools` raised to 4,096) — against the
+6.3 ms it takes to register 506 tools on `document.modelContext` directly.
 
 ## Authored tools replace derived ones by name
 

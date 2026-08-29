@@ -12,4 +12,4 @@ Estimate: 3 h
 
 ## 3. Docs and build
 
-- [ ] 3.1 Update the package README's growth-guard bullets under "Auto mode" (priority order, capped buttons) and add a "Cost" subsection there with the measured scan and settlement numbers; rebuild `dist/standalone.global.js` and verify `test/build.test.ts` (size under 64 KB) plus the full package suite with `bun run test`, `bun run typecheck`, `bun run build`.
+- [x] 3.1 Update the package README's growth-guard bullets under "Auto mode" (priority order, capped buttons) and add a "Cost" subsection there with the measured scan and settlement numbers; rebuild `dist/standalone.global.js` and verify `test/build.test.ts` (size under 64 KB) plus the full package suite with `bun run test`, `bun run typecheck`, `bun run build`.

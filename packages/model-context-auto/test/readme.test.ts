@@ -62,7 +62,7 @@ describe("README: Auto mode", () => {
     expect(auto).toContain('data-webmcp="ignore"');
   });
 
-  it("writes down the four rules of the guard", () => {
+  it("writes down the four rules of the guard, priority order included", () => {
     const guard = section("Auto mode");
     expect(guard).toContain("### The guard on a growing tool set");
     expect(guard).toContain("keyed by the element they came from");
@@ -70,6 +70,17 @@ describe("README: Auto mode", () => {
     expect(guard).toContain('reason: "capped"');
     expect(guard).toContain('reason: "gone"');
     expect(guard).toContain("two consecutive scans");
+    expect(guard).toContain("page-level buttons in document order");
+    expect(guard).toContain("yields it");
+  });
+
+  it("carries the measured cost of a scan and of settling", () => {
+    const cost = section("Auto mode");
+    expect(cost).toContain("### Cost");
+    expect(cost).toContain("Chrome for Testing 153");
+    for (const measured of ["6.4 ms", "12 ms", "4.6 ms", "428 ms", "6.3 ms"]) {
+      expect(cost, `${measured} is not in the Cost section`).toContain(measured);
+    }
   });
 
   it("says an authored tool of the same name wins and hands the name back", () => {

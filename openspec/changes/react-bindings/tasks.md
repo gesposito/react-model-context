@@ -7,7 +7,7 @@ Estimate: 16 h
 
 ## 2. Provider and host
 
-- [ ] 2.1 Port `src/context.tsx` (`ScopeContext`, `joinToolName`, default registry and fallback host, `ModelContextProvider` with the commit queue, touched store, `useRegistry`, `useTouched`); verify `test/provider.test.tsx` covers every `react-provider` requirement (injected fake, shared registry, no provider, commit after commit, owner unmount, touched marker, invocation ids, no dispose on unmount)
+- [x] 2.1 Port `src/context.tsx` (`ScopeContext`, `joinToolName`, default registry and fallback host, `ModelContextProvider` with the commit queue, touched store, `useRegistry`, `useTouched`); verify `test/provider.test.tsx` covers every `react-provider` requirement (injected fake, shared registry, no provider, commit after commit, owner unmount, touched marker, invocation ids, no dispose on unmount)
 
 ## 3. Hooks
 

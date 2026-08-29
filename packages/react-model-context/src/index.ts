@@ -77,3 +77,6 @@ export type {
   AgentActivityStatus,
   AgentPresence,
 } from "model-context";
+
+export { getDefaultRegistry, joinToolName, ModelContextProvider, useRegistry, useTouched } from "./context";
+export type { ModelContextProviderProps, ScopeValue, ToolHost, TouchedMarker } from "./context";

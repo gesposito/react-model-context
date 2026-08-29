@@ -483,6 +483,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
   let joinTimer: ReturnType<typeof setTimeout> | null = null;
   let flushingJoined = false;
 
+  /** Runs the joined aborts and drops the cap timer; safe to call with nothing joined, which is how the timer is disarmed. */
   const flushJoinedAborts = (): void => {
     if (joinTimer !== null) {
       clearTimeout(joinTimer);
@@ -514,7 +515,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     advance(reg.name);
     forget(reg.name);
     notifyRegistry();
-    if (joinedAborts.size > 0 && !draining()) flushJoinedAborts();
+    if (!draining()) flushJoinedAborts();
   };
 
   const scheduleAbort = (reg: Registration, when: "now" | "microtask" | "macrotask"): void => {
@@ -569,7 +570,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     setStatus(holder, reg.status);
     blockQueue(reg.name);
     // The drain this registration was in ends here, without an abort.
-    if (joinedAborts.size > 0 && !draining()) flushJoinedAborts();
+    if (!draining()) flushJoinedAborts();
   };
 
   const buildDescriptor = (holder: Holder, reg: Registration): ToolDefinition<any> => {
@@ -958,6 +959,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     dispose() {
       disposed = true;
       for (const holder of [...holders]) releaseHolder(holder);
+      flushJoinedAborts();
       support.stop();
       activity.clear();
     },

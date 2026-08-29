@@ -239,6 +239,55 @@ describe.each(FAKE_PRESETS)("registry breaker [%s]", (preset) => {
     expect(fake.tools()).toEqual([]);
   });
 
+  // ---- the joined-abort cap timer ---------------------------------------------
+
+  it("registry: Drain before abort — cancelling the last joined abort disarms the 2 s cap", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    setup();
+    const slow = slowExecute();
+    const sibling = registry.acquire(defineTool("placeholder_cap_a"));
+    const busy = registry.acquire(defineTool("placeholder_cap_b", { execute: slow.execute }));
+    await vi.advanceTimersByTimeAsync(10);
+    const call = fake.executeTool("placeholder_cap_b");
+    await vi.advanceTimersByTimeAsync(10);
+    sibling.release();
+    busy.release();
+    await microtasks();
+    // The sibling's abort joined the drain and armed the cap; an equal-fingerprint
+    // re-acquire cancels it, and the flush at the end of the drain disarms the timer.
+    expect(registry.acquire(defineTool("placeholder_cap_a")).status).toBe("registered");
+    slow.finish.resolve("done");
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(call).resolves.toBe("done");
+    expect(fake.tools().map((t) => t.name)).toEqual(["placeholder_cap_a"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("registry: Dispose releases everything — dispose() with an abort joined to a stuck drain leaves no timer armed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    setup();
+    const slow = slowExecute();
+    const sibling = registry.acquire(defineTool("placeholder_cap_dispose_a"));
+    const busy = registry.acquire(defineTool("placeholder_cap_dispose_b", { execute: slow.execute }));
+    await vi.advanceTimersByTimeAsync(10);
+    const call = fake.executeTool("placeholder_cap_dispose_b");
+    await vi.advanceTimersByTimeAsync(10);
+    // The ChatGPT shim arms its own 20 s timeout for the call in flight.
+    const callTimers = vi.getTimerCount();
+    sibling.release();
+    busy.release();
+    await microtasks();
+    expect(vi.getTimerCount()).toBe(callTimers + 1);
+    registry.dispose();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(vi.getTimerCount()).toBe(callTimers);
+    expect(counts()).toEqual({ register: 2, abort: 1 });
+    slow.finish.resolve("done");
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(call).resolves.toBe("done");
+    expect(fake.tools()).toEqual([]);
+  });
+
   // ---- double release ---------------------------------------------------------
 
   it("registry: Release is idempotent and stale handles are inert — a second release and a stale update leave the successor alone", async () => {

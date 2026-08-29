@@ -1,0 +1,44 @@
+## ADDED Requirements
+
+### Requirement: Registry notifications cost no DOM work
+On a registry notification the engine SHALL re-examine only the claims on its intents' names (`registry.isClaimed(name, "app")`) and SHALL NOT read the DOM; the ignore subtree (`data-webmcp="ignore"`) SHALL be re-evaluated only by a scan. The notification path SHALL keep answering an authored claim in a microtask, so the derived tool is released before the browser's next `getTools()` (Chrome commits the tool set once per task; the testing fake does the same).
+
+#### Scenario: Settlement reads no DOM
+- **GIVEN** an engine holding 40 derived tools on the `chrome152` fake, with a spy on `Element.prototype.closest` and `Document.prototype.querySelectorAll`
+- **WHEN** the fake resolves each `registerTool` and the registry notifies its listeners 40 times
+- **THEN** neither spy is called during those notifications, and `tools()` still lists 40 registered tools
+
+#### Scenario: An authored claim is still answered before the next task
+- **GIVEN** a derived `add_todo`
+- **WHEN** an authored `add_todo` is acquired in the same registry
+- **THEN** before the next macrotask `tools()` reports the derived `add_todo` as released, overridden, and the fake's tool set lists the authored descriptor once
+
+#### Scenario: A subtree ignored after a notification is seen by the next scan
+- **GIVEN** a derived `clear_completed` button tool
+- **WHEN** the button's parent gains `data-webmcp="ignore"`
+- **THEN** the attribute mutation triggers a scan and the next scan releases `clear_completed` with `reason: "ignored"`; a registry notification alone would not have
+
+## MODIFIED Requirements
+
+### Requirement: Bounded growth
+A scan SHALL NOT register a button tool whose slug differs from an existing derived button tool's slug only in digits; the number of tools the engine holds SHALL never exceed `maxTools` (default 64), and reaching it SHALL warn once on the console and report further candidates in `tools()` with `status: "released", reason: "capped"`. Slots under the cap SHALL be admitted in a fixed priority regardless of discovery order: the list tool, the entry tool, `set_filter`, the per-row tools (`set_*`, `edit_*`, `delete_*`), then page-level buttons in document order; a page-level button holding a slot SHALL yield it (`reason: "capped"`) when a higher-priority intent appears in a later scan, and SHALL be acquired again with the same descriptor when a slot frees.
+
+#### Scenario: Digits-only variant is not a new tool
+- **GIVEN** a derived `page_1_of_5` tool
+- **WHEN** a second button named "Page 2 of 5" appears
+- **THEN** no `page_2_of_5` tool registers
+
+#### Scenario: The cap holds
+- **GIVEN** `maxTools: 3`
+- **WHEN** five distinct buttons render
+- **THEN** three tools register, one console warning is emitted and `tools()` lists two entries as capped
+
+#### Scenario: Structure outranks buttons
+- **GIVEN** `maxTools: 8` and a page with a two-row todo list, an entry field, three filter links and ten distinct page-level buttons
+- **WHEN** the engine starts
+- **THEN** the registered set is `list_todos`, `add_todo`, `set_filter`, `set_todo_completed`, `edit_todo`, `delete_todo` and the first two buttons in document order, and `tools()` lists the other eight buttons as capped
+
+#### Scenario: A late list takes a button's slot
+- **GIVEN** `maxTools: 4` and four distinct page-level buttons registered
+- **WHEN** a todo list with an entry field renders and a scan runs
+- **THEN** `list_todos` and `add_todo` register, the last two buttons in document order are released as capped, and the registry counted one tool-set change for the scan

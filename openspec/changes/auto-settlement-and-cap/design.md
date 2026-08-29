@@ -1,0 +1,34 @@
+## Context
+
+`packages/model-context-auto/src/engine.ts` keeps one `reconcile()` (line ~1190) that loops over every intent, asks `registry.isClaimed(name, "app")`, then `ignoredNow(intent)` — `closest('[data-webmcp="ignore"]')` on the intent's element — and acquires or releases accordingly. It runs from `refresh()` (scan → learn → reconcile) and from `registry.subscribe(scheduleReconcile)` in a microtask. Admission under `maxTools` happens inside `learn` as intents are produced, in `learnCore` order (list, entry, page buttons, filters) followed by the per-row tools, so whoever comes first fills the cap.
+
+Measured on Chrome for Testing 153 (`--enable-features=WebMCP`, synthetic pages, medians of five): boot scan 6.4 / 7.3 / 8.8 / 12 ms at 20 / 100 / 500 / 2,000 controls; post-boot settlement 4.6 ms at 64 tools, 28 ms at 131, ~428 ms at 506 (`maxTools: 4096`); registering 506 tools straight on `document.modelContext` costs 6.3 ms, so the engine's reconcile passes are the cost. At 500 controls with the default cap the registered kinds are `list 1, add 1, button 62`.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Settlement cost linear in the number of registry notifications, with no DOM reads on that path.
+- The structural tools survive the cap on any page; buttons are what gets capped.
+- No public API change; every existing scenario of `auto-engine` still passes.
+
+**Non-Goals:**
+- Changing what the MutationObserver watches, the HUD's update cadence, or the default cap of 64.
+- Making `maxTools` count only buttons (the archived open question): every intent still counts.
+
+## Decisions
+
+**D1. Two reconcile entry points, one loop.** `reconcile(full: boolean)`: the registry-notification path calls `reconcile(false)`, which computes `overridden` from `registry.isClaimed` and keeps each intent's last known `ignored` flag; the scan path calls `reconcile(true)`, which recomputes `ignored` from the DOM. The flag lives on the intent (`intent.ignored`), set only by full passes. Alternative considered: coalescing notification reconciles to one per macrotask — rejected, it would break the microtask answer to an authored claim that "Authored tools replace derived ones by name" relies on, and it does not remove the DOM walk, only spreads it.
+
+**D2. Admission by priority after candidate collection.** `learn` first collects every candidate for the scan into a list tagged with its kind, then admits in priority order — `list`, `add`, `filter`, `set`/`edit`/`delete`, `button` (document order) — until `intents.size` reaches `maxTools`; the rest go to `withheldCapped`. Because the whole candidate set is known per scan, a page button admitted in an earlier scan is released (`reason: "capped"`, handle released in the same reconcile) when a higher-priority candidate needs its slot, and re-admitted with its stored descriptor when a slot frees. Element-keyed button intents and digit folding are untouched. Alternative considered: reserving a fixed number of slots for structure — rejected, the structural set is at most six tools and the priority order makes the reservation implicit.
+
+**D3. Yielding counts as one tool-set change per scan.** Releases and acquisitions from one scan happen inside one `reconcile(true)` call in one task, so the registry's per-task coalescing reports one change (the "A late list takes a button's slot" scenario asserts it on the fake).
+
+**Public API surface:** unchanged. `StartAutoToolsOptions`, `AutoToolsController`, `AutoToolInfo` keep their shapes; `tools()` keeps reporting capped buttons with `reason: "capped"`.
+
+**Modules:** all in `packages/model-context-auto/src/engine.ts` (the engine owns admission and reconcile); tests in `packages/model-context-auto/test/`.
+
+## Risks / Trade-offs
+
+- [A subtree ignored between scans is not honoured until the next scan] → already true today for the DOM part; the observer's `data-webmcp` attribute filter triggers that scan in the same task, so the window is one `setTimeout(0)`.
+- [A button flickers out when a list mounts late] → intended and reported as `capped`; the list, entry and row tools are the reason derived mode exists.
+- [Order of buttons changes which ones survive] → document order is the stable, explainable rule; the previous behaviour was discovery order, which was the same for buttons.

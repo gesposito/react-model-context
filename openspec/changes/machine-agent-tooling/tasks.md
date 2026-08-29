@@ -2,7 +2,7 @@ Estimate: 5 h
 
 ## 1. Package
 
-- [ ] 1.1 Create `packages/model-context-drive` (private, `bin/mcd.mjs`, `puppeteer-core` 25.9.x dep, tsup + vitest) and verify `bun run build` emits `dist/index.js` and `bun run mcd --help` prints the four commands
+- [x] 1.1 Create `packages/model-context-drive` (private, `bin/mcd.mjs`, `puppeteer-core` 25.9.x dep, tsup + vitest) and verify `bun run build` emits `dist/index.js` and `bun run mcd --help` prints the four commands
 
 ## 2. Driver core
 

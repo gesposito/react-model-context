@@ -1,0 +1,51 @@
+{
+  "name": "model-context-drive",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drives a page's WebMCP tools from outside the tab through DevTools: a puppeteer-core shell, a step runner and the mcd command, printing a JSON transcript.",
+  "keywords": [
+    "webmcp",
+    "model-context",
+    "mcp",
+    "agents",
+    "tools",
+    "puppeteer",
+    "devtools"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "mcd": "./bin/mcd.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "mcd": "node bin/mcd.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "puppeteer-core": "~25.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.0",
+    "jsdom": "^27.0.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

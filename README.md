@@ -7,6 +7,7 @@ WebMCP (`document.modelContext`) packages for the web, planned and built spec-fi
 | `packages/model-context` | framework-free core: registry, client adapters, change budget, activity feed, schema helpers, testing fakes (`./testing`) |
 | `packages/react-model-context` | React 19 bindings: provider, hooks, `<Tool>`, `<ToolScope>`, declarative forms (`./jsx`), collaboration layer, agent panel (`./panel`), auto-mode wrapper (`./auto`) |
 | `packages/model-context-auto` | derives tools from the live DOM; standalone bundle, HUD and bookmarklet |
+| `packages/model-context-drive` | private: drives a page's tools from outside the tab through DevTools; the `mcd` command and its JSON transcript |
 
 Nothing is published to npm yet. Consumers install with `bun link` or a packed tarball (`bun pm pack` in a package directory).
 

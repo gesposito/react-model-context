@@ -391,6 +391,59 @@ describe("Tools of controls that are gone are released", () => {
     expect(controller.tools()).toEqual([{ name: "got_it", kind: "button", status: "registered", reason: null }]);
   });
 
+  it("hands a list's slots to the live buttons when the list unmounts", async () => {
+    const h = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await h.render(<LateList list labels={["One", "Two", "Three", "Four"]} />);
+      const controller = start(h, { maxTools: 4 });
+      await h.fake.settle();
+      expect(h.names()).toEqual(["add_todo", "list_todos", "one", "two"]);
+      const structure = descriptors(
+        (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter((tool) =>
+          ["list_todos", "add_todo"].includes(tool.name as string),
+        ),
+      );
+
+      // The list leaves the page. Its two tools would otherwise answer for
+      // something that is not rendered, holding slots two live buttons need.
+      await h.render(<LateList list={false} labels={["One", "Two", "Three", "Four"]} />);
+      await settleScan();
+      await h.fake.settle();
+      // One scan is not enough: an element replaced in a single commit costs nothing.
+      expect(h.names()).toEqual(["add_todo", "list_todos", "one", "two"]);
+
+      controller.rescan();
+      await h.fake.settle();
+
+      expect(h.names()).toEqual(["four", "one", "three", "two"]);
+      expect(controller.tools()).toEqual([
+        { name: "list_todos", kind: "list", status: "released", reason: "gone" },
+        { name: "add_todo", kind: "add", status: "released", reason: "gone" },
+        { name: "one", kind: "button", status: "registered", reason: null },
+        { name: "two", kind: "button", status: "registered", reason: null },
+        { name: "three", kind: "button", status: "registered", reason: null },
+        { name: "four", kind: "button", status: "registered", reason: null },
+      ]);
+
+      // The list comes back and takes its slots again, descriptors unchanged.
+      await h.render(<LateList list labels={["One", "Two", "Three", "Four"]} />);
+      controller.rescan();
+      await h.fake.settle();
+
+      expect(h.names()).toEqual(["add_todo", "list_todos", "one", "two"]);
+      expect(
+        descriptors(
+          (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter((tool) =>
+            ["list_todos", "add_todo"].includes(tool.name as string),
+          ),
+        ),
+      ).toBe(structure);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("keeps a tool whose control is still on the page but opted out", async () => {
     const h = await setup();
     await h.render(<Buttons labels={["Undo"]} />);

@@ -47,3 +47,15 @@ A scan SHALL NOT register a button tool whose slug differs from an existing deri
 - **GIVEN** `maxTools: 4` and four distinct page-level buttons registered
 - **WHEN** a todo list with an entry field renders and a scan runs
 - **THEN** `list_todos` and `add_todo` register, the last two buttons in document order are released as capped, and the registry counted one tool-set change for the scan
+
+### Requirement: Tools of controls that are gone are released
+A derived tool whose target left the page SHALL be released with `reason: "gone"` after two consecutive scans without it, and SHALL be acquired again with the same descriptor when the target renders again: for a page-level button the target is gone when its element is disconnected and no page-level button carries its accessible name; for the list, the entry field and the filter links it is gone when the intent resolves to no connected element. A released tool SHALL give its slot back, so a candidate the cap turned away takes it on that same scan.
+
+#### Scenario: A dialog's button
+- **WHEN** the help dialog closes and two scans run
+- **THEN** `got_it` is released, and reopening the dialog registers it again unchanged
+
+#### Scenario: A list that unmounts frees its slots
+- **GIVEN** `maxTools: 4`, a page of four distinct page-level buttons and a todo list with an entry field, so `list_todos`, `add_todo` and the first two buttons hold the slots
+- **WHEN** the list and its entry field unmount and two scans run
+- **THEN** `list_todos` and `add_todo` are released as gone, all four buttons are registered, and remounting the list registers both again with the descriptors they had

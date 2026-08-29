@@ -107,7 +107,11 @@ to hand the deriver a new tool on every scan. Four rules bound the set:
   button coming back registers the same descriptor again. `tools()` reports the
   newest `maxTools` of these released records and no more, so a page whose
   controls come and went forever (a toast per row, an "Undo delete of …" per
-  deletion) grows neither the tool set nor the report.
+  deletion) grows neither the tool set nor the report. A list, an entry field or
+  a set of filter links that unmounts is released the same way and on the same
+  two scans, and the slots it gives back go to the candidates the cap had turned
+  away — a tool that outlived its target would otherwise answer for something the
+  page no longer renders.
 
 ### Cost
 

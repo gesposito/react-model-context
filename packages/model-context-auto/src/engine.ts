@@ -152,10 +152,12 @@ interface Intent {
   admitted: boolean;
   /** Whether the target sat in a `data-webmcp="ignore"` subtree at the last scan; only a scan sets it. */
   ignored: boolean;
+  /** Whether the target left the page: the intent keeps its descriptor, gives its slot back and reports `gone`. */
+  missing: boolean;
   /** Buttons: the accessible name the tool was derived from, and that name with its digit runs folded. */
   label: string | null;
   normalized: string | null;
-  /** Buttons: consecutive scans in which no control carried this intent. */
+  /** Consecutive scans in which no control carried this intent. */
   absent: number;
 }
 
@@ -788,6 +790,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       reason,
       admitted: false,
       ignored: false,
+      missing: false,
       label,
       normalized: kind === "button" ? foldDigits(final.name) : null,
       absent: 0,
@@ -1201,20 +1204,44 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   };
 
   /**
+   * Ages the intents a page-level button does not carry. The list, the entry
+   * field and the filter links resolve to one element each, and the button loop
+   * above has no say over them; a tool that outlives its element answers for
+   * something the page no longer renders and holds a slot a live control needs.
+   * Two scans of grace, the same a button gets, so an element replaced in one
+   * commit costs nothing.
+   */
+  const ageStructure = (): void => {
+    for (const intent of intents.values()) {
+      if (intent.kind === "button") continue;
+      const anchor = intent.anchor && intent.anchor.isConnected ? intent.anchor : intent.resolve();
+      if (anchor && anchor.isConnected) {
+        intent.anchor = anchor;
+        intent.absent = 0;
+        intent.missing = false;
+        continue;
+      }
+      intent.absent += 1;
+      intent.missing = intent.absent >= 2;
+    }
+  };
+
+  /**
    * Hands out the slots under `maxTools` once the scan has collected every
    * candidate, so what survives the cap is decided by priority instead of by
    * discovery order. A page-level button that loses its slot to a structural
    * intent keeps its record and its descriptor and is acquired again unchanged
    * when a slot frees; `reconcile` releases and acquires for the whole scan in
-   * one pass, so the registry counts one tool-set change for it.
+   * one pass, so the registry counts one tool-set change for it. An intent whose
+   * target is gone takes no slot, so its own return costs a scan and no more.
    */
   const admit = (): void => {
     const collected = [...intents.values()];
     admitted = [];
     if (collected.length <= maxTools) {
       for (const intent of collected) {
-        intent.admitted = true;
-        admitted.push(intent);
+        intent.admitted = !intent.missing;
+        if (intent.admitted) admitted.push(intent);
       }
       return;
     }
@@ -1233,6 +1260,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     });
     let slots = maxTools;
     for (const intent of ranked) {
+      if (intent.missing) {
+        intent.admitted = false;
+        continue;
+      }
       intent.admitted = slots > 0;
       if (intent.admitted) {
         slots -= 1;
@@ -1252,6 +1283,7 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     ensureFields();
     learnCaps();
     learnItems();
+    ageStructure();
     admit();
   };
 
@@ -1279,7 +1311,15 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       const overridden = registry.isClaimed(intent.name, "app");
       const ignored = !overridden && intent.ignored;
       const wanted = !overridden && !ignored && intent.admitted;
-      intent.reason = overridden ? "overridden" : ignored ? "ignored" : intent.admitted ? null : "capped";
+      intent.reason = overridden
+        ? "overridden"
+        : intent.missing
+          ? "gone"
+          : ignored
+            ? "ignored"
+            : intent.admitted
+              ? null
+              : "capped";
       if (wanted && intent.handle === null) {
         // Every failure of a derived tool is typed and carries the current
         // snapshot, so the registry's own schema validation stays off: it would

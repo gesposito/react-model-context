@@ -35,13 +35,19 @@ Constraints: no React bundled in the standalone; the engine must not mutate fibe
 | `HUD_TAG`, `UNSUPPORTED_MESSAGE` | constants | `model-context-auto` |
 | `StandaloneApi` | `{ alive, reinjections, version, tools(), stop(), registry }` | `model-context-auto` (type only; runtime is `window.__webmcpAuto`) |
 | `AutoTools`, `AutoToolsProps`, `SCOPE_ATTRIBUTE` | component, props, constant | `react-model-context/auto` |
-| `startAutoTools` and the types above | re-exports | `react-model-context/auto` |
+| `startAutoTools`, `HUD_TAG` and the types above | re-exports | `react-model-context/auto` |
+
+`HUD_TAG` is re-exported because the `hud` prop mounts that host and a caller
+(or a test) needs the tag to find it; `UNSUPPORTED_MESSAGE`, `mountHud` and
+`mountHudFor` stay behind `model-context-auto`, which is where a page that wants
+its own panel goes.
 
 ### The growth guard
 - Button intents are keyed by element identity (a `WeakRef`-free `Map<Element, Intent>` cleared on release) instead of by slug. A label change on a connected element keeps the intent; `resolve()` prefers the anchor while it is connected and falls back to a label search.
 - A candidate whose slug differs from an existing button intent's slug only by digit runs (compare after `replace(/\d+/g, "#")`) is skipped. The registry's budget stays untouched because nothing registers.
 - `maxTools` (default 64) bounds `intents.size`; beyond it candidates are recorded as `capped` (visible in `tools()`, never acquired) and one `console.warn` is emitted per engine.
 - A button intent whose anchor is disconnected and whose label no page-level button carries is marked absent; on the second consecutive absent scan it is released with `reason: "gone"` and dropped, so the same button returning produces the same descriptor (a fresh intent under the same key). Two scans, not one, so a re-render that replaces the element in one commit costs nothing.
+- The records the guard keeps are bounded by `maxTools` too, each reason on its own and the oldest evicted first, and a name is held under one reason at a time (a control that comes back only to meet the cap reads `capped`, not `gone`). Without that bound a page of transient named controls (a toast per row, "Undo delete of <name>") grows `tools()` and the HUD without end while the registered set stays inside the cap.
 - Alternative considered: never releasing (the prototype) - rejected: 31 tools of which several fail with `unavailable` is what the measurement counted against derived mode.
 
 ### Scanning and reconciliation
@@ -90,3 +96,16 @@ then the deriver and the panel. Tree shaking already drops the confirmation stor
 and the execute wrapper, and nothing else can go without dropping a behaviour the
 specs require. The test's budget is 64 KB, which leaves the same headroom over
 what is measured as the original note did.
+
+### 2026-08-29 — the `./auto` subpath's edge to the deriver
+
+The proposal's Impact says `react-model-context` "gains a peer edge" to
+`model-context-auto`; this design's Package layout says it depends on it, and
+the implementation follows the design: `"model-context-auto": "workspace:*"` in
+`dependencies`. A peer edge would make `react-model-context/auto` resolve only
+in applications that install the deriver themselves, for one wrapper whose whole
+job is to start it — an install step for the one import and one wrapper the
+change exists to offer. The cost is the one the proposal's wording was guarding
+against: the deriver is in the dependency tree of every consumer, including the
+ones that never import `/auto`. It is ESM and side-effect-free, so nothing of it
+reaches a bundle that does not import the subpath.

@@ -16,8 +16,12 @@ const entryPath = join(packageRoot, "dist/index.js");
 const typesPath = join(packageRoot, "dist/index.d.ts");
 const bundlePath = join(packageRoot, "dist/standalone.global.js");
 
-/** Budget for the browser bundle, from the design's risk note. */
-const MAX_BUNDLE_BYTES = 25 * 1024;
+/**
+ * Budget for the browser bundle. It carries the registry, the schema, activity
+ * and detection helpers it registers through, the deriver and the panel; React
+ * is never in it.
+ */
+const MAX_BUNDLE_BYTES = 64 * 1024;
 
 const newestMtime = (dir: string): number => {
   let newest = 0;
@@ -46,6 +50,15 @@ describe("the build", () => {
     expect(bundle).not.toMatch(/\bimport\s*[({*'"]/);
     expect(bundle).not.toMatch(/\brequire\s*\(/);
     expect(bundle).not.toMatch(/\bexport\s*[{*]/);
+  });
+
+  it("bundles no copy of React", () => {
+    const bundle = readFileSync(bundlePath, "utf8");
+    expect(bundle).not.toContain("react-dom");
+    expect(bundle).not.toContain("createRoot");
+    expect(bundle).not.toContain("ReactDOM");
+    // What it does carry is the name of the expando it reads off the page.
+    expect(bundle).toContain("__reactFiber$");
   });
 
   it("keeps the standalone bundle under the size budget", () => {

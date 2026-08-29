@@ -6,6 +6,10 @@ export { startAutoTools } from "./engine";
 export { HUD_TAG, UNSUPPORTED_MESSAGE, mountHud, mountHudFor } from "./hud";
 export type { HudController, HudOptions } from "./hud";
 
+// The browser bundle's own entry runs on import; only its type is re-exported
+// here, so importing this package never boots the standalone.
+export type { StandaloneApi } from "./standalone";
+
 export type {
   AutoDiscover,
   AutoErrorCode,

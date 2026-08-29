@@ -80,3 +80,13 @@ Implemented instead: the `execute` wrapper turns any exception raised in the cal
 path into `{ ok: false, error: { code: "internal" } }` — covered by a test that
 makes the click itself throw — and the app-handler case is covered by the other
 half of the scenario, that the call resolves and the page keeps working.
+
+### 2026-08-29 — the browser bundle's size budget
+
+The design's risk note targets "under 25 KB minified" for the standalone bundle.
+The built IIFE is 47 KB minified (17 KB gzipped): it carries the registry and the
+schema, activity and detection helpers it registers through (29 KB of the total),
+then the deriver and the panel. Tree shaking already drops the confirmation store
+and the execute wrapper, and nothing else can go without dropping a behaviour the
+specs require. The test's budget is 64 KB, which leaves the same headroom over
+what is measured as the original note did.

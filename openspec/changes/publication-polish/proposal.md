@@ -6,7 +6,7 @@ The repository goes public before the submission closes. A first visitor meets t
 
 - Root `package.json`: `"license": "MIT"`.
 - README package table: the `model-context-drive` row starts "not published to npm:" instead of "private:".
-- README: one line under the table naming the demo site's repository, https://github.com/gesposito/withreact, and the live site, https://webmcp.withreact.com.
+- README: one line under the table naming the demo site's repository, `withreact`, and linking the live site, https://webmcp.withreact.com.
 
 ## Non-goals
 

@@ -18,9 +18,10 @@ None.
 
 ## Deviation
 
-**2026-09-02 — the site line names the repository, not its URL.** Task 1.1 asks the
-README line to name the demo site's repository by its GitHub URL. That URL carries a
-personal handle, and the repository's privacy rule keeps a personal handle out of every
-tracked file, so the line names the repository by its name, `withreact`, and links only
-the live site, https://webmcp.withreact.com. A visitor still learns where the packages
-run, and the handle stays out of the tree.
+**2026-09-02 — the site line names the repository, not its URL.** The proposal and task
+1.1 first asked the README line to name the demo site's repository by its GitHub URL.
+That URL carries a personal handle, and the repository's privacy rule keeps a personal
+handle out of every tracked file — the proposal and the task line included — so all
+three name the repository by its name, `withreact`, and link only the live site,
+https://webmcp.withreact.com. A visitor still learns where the packages run, and the
+handle stays out of the tree.

@@ -1028,7 +1028,7 @@ function Console({
     setInstalling(true);
     try {
       const { createFakeModelContext } = await import("model-context/testing");
-      createFakeModelContext({ preset: "chrome152" }).install();
+      createFakeModelContext({ preset: "polyfill" }).install();
       registry.support.check();
     } finally {
       setInstalling(false);

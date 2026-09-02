@@ -7,4 +7,4 @@ Estimate: 1.5 h
 
 ## 2. react-model-context
 
-- [ ] 2.1 `src/panel/panel.tsx`: the console installs `preset: "polyfill"`; verify `test/panel.test.tsx`: "Polyfill installed" (no context, one page tool, press "Use the in-page polyfill" → `detectClient(document.modelContext)` is `polyfill`, the client line reads `polyfill`, the console offers the tool) beside "offers the in-page polyfill when no client is present"; README panel section names the preset — 0.5 h
+- [x] 2.1 `src/panel/panel.tsx`: the console installs `preset: "polyfill"`; verify `test/panel.test.tsx`: "Polyfill installed" (no context, one page tool, press "Use the in-page polyfill" → `detectClient(document.modelContext)` is `polyfill`, the client line reads `polyfill`, the console offers the tool) beside "offers the in-page polyfill when no client is present"; README panel section names the preset — 0.5 h

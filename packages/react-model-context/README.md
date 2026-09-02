@@ -342,6 +342,13 @@ links. Drop it into a React tree: it reads the nearest
 confirmation is shown as the outcome on its row; the dialog stays the page's
 own.
 
+**Without a client.** Where nothing answers on the page, the console offers
+**Use the in-page polyfill**: it installs the testing fake's `polyfill`
+preset on `document.modelContext`, which drives tools exactly as `chrome152`
+does and carries the marker `detectClient` reads. The client line and the
+head's short label then read `polyfill`, and the console offers the page's
+own tools.
+
 It renders into the **open shadow root** of a `<rmc-agent-panel>` host
 appended to `document.body` through a portal, so React context reaches it
 while the page's CSS does not and the panel's stays inside. Server render

@@ -14,6 +14,7 @@ import {
   createRegistry,
   declined,
   defineSchema,
+  detectClient,
   ModelContextProvider,
   useWebMCPTool,
   type WebMCPToolDefinition,
@@ -509,7 +510,32 @@ describe("AgentPanel", () => {
       await act(async () => {
         fireEvent.click(q(".rmc-btn-ghost"));
       });
-      await waitFor(() => expect(q(".rmc-client b").textContent).toContain("chrome-native"));
+      await waitFor(() => expect(q(".rmc-client b").textContent).toContain("polyfill"));
+    } finally {
+      delete (document as { modelContext?: unknown }).modelContext;
+      registry.dispose();
+    }
+  });
+
+  it("Polyfill installed: the client line reads polyfill and the console offers the page's tool", async () => {
+    const registry = createRegistry({ dev: false });
+    render(
+      <ModelContextProvider registry={registry}>
+        <Tool name="one" />
+        <AgentPanel />
+      </ModelContextProvider>,
+    );
+    await waitFor(() => expect(q(".rmc-client b").textContent).toBe("no client"));
+
+    try {
+      await act(async () => {
+        fireEvent.click(q(".rmc-btn-ghost"));
+      });
+      await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+      expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("polyfill");
+      expect(q(".rmc-client b").textContent).toBe("polyfill");
+      const select = q<HTMLSelectElement>(".rmc-console-select");
+      expect([...select.options].map((option) => option.value)).toEqual(["one"]);
     } finally {
       delete (document as { modelContext?: unknown }).modelContext;
       registry.dispose();

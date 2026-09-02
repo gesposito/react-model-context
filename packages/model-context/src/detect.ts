@@ -1,8 +1,9 @@
-// Client detection and the support store. Detection is duck-typed on
-// `registerTool`; the client kind decides which limits and quirks the registry
-// applies. The store is shaped for an external-store subscription: its snapshot
-// stays 'unknown' until `start()` runs from a mount effect, so a server render
-// and the hydration that follows see the same value.
+// Client detection and the support store. Detection reads the polyfill marker
+// first and is duck-typed on `registerTool` for the rest; the kind names which
+// client answers, and only the ChatGPT shim changes the limits and quirks the
+// registry applies. The store is shaped for an external-store subscription: its
+// snapshot stays 'unknown' until `start()` runs from a mount effect, so a server
+// render and the hydration that follows see the same value.
 import type { ModelContextLike } from "./types";
 
 export type ClientKind = "chrome-native" | "chatgpt-shim" | "polyfill" | "none";

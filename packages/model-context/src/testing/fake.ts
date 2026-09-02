@@ -1,7 +1,10 @@
 // A behavioural fake of `document.modelContext` for tests. Each preset pins one
 // client shape observed on a real client: Chrome 150, 152, 153 and the ChatGPT
 // desktop preload shim. Every row of `PROFILES` is an observed fact, so adding a
-// new client version is one row.
+// new client version is one row. The `polyfill` preset is the exception: it is
+// the in-page polyfill a page installs for itself, Chrome 152's row plus the
+// marker `detectClient` reads.
+import { POLYFILL_MARKER } from "../detect";
 import {
   TOOL_NAME_PATTERN,
   type ExecuteToolInput,
@@ -14,9 +17,15 @@ import {
   type ToolDefinition,
 } from "../types";
 
-export type FakePreset = "chrome150" | "chrome152" | "chrome153" | "chatgpt";
+export type FakePreset = "chrome150" | "chrome152" | "chrome153" | "chatgpt" | "polyfill";
 
-export const FAKE_PRESETS: readonly FakePreset[] = ["chrome150", "chrome152", "chrome153", "chatgpt"];
+export const FAKE_PRESETS: readonly FakePreset[] = [
+  "chrome150",
+  "chrome152",
+  "chrome153",
+  "chatgpt",
+  "polyfill",
+];
 
 export interface FakeChatGPTOptions {
   /** Observed tool-set changes the host tolerates per document before it disables WebMCP (default 10). */
@@ -136,6 +145,20 @@ interface Profile {
   echoConsequentialHint: boolean;
 }
 
+const CHROME_152: Profile = {
+  registerReturnsPromise: true,
+  ack: "microtask",
+  preAborted: "reject",
+  getToolsAsync: true,
+  toolchange: true,
+  executeInput: "json-string",
+  executeContext: "none",
+  executeFailure: "unknown-error",
+  cancelPendingOnUnregister: true,
+  shape: "chrome",
+  echoConsequentialHint: false,
+};
+
 const PROFILES: Record<FakePreset, Profile> = {
   chrome150: {
     registerReturnsPromise: false,
@@ -150,19 +173,7 @@ const PROFILES: Record<FakePreset, Profile> = {
     shape: "chrome",
     echoConsequentialHint: false,
   },
-  chrome152: {
-    registerReturnsPromise: true,
-    ack: "microtask",
-    preAborted: "reject",
-    getToolsAsync: true,
-    toolchange: true,
-    executeInput: "json-string",
-    executeContext: "none",
-    executeFailure: "unknown-error",
-    cancelPendingOnUnregister: true,
-    shape: "chrome",
-    echoConsequentialHint: false,
-  },
+  chrome152: CHROME_152,
   chrome153: {
     registerReturnsPromise: true,
     ack: "microtask",
@@ -189,6 +200,9 @@ const PROFILES: Record<FakePreset, Profile> = {
     shape: "chatgpt",
     echoConsequentialHint: false,
   },
+  // The in-page polyfill emulates Chrome 152 exactly; the same object keeps the
+  // two from drifting apart. Only the marker on the context tells them apart.
+  polyfill: CHROME_152,
 };
 
 interface PendingCall {
@@ -779,6 +793,12 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
       getTools,
       registerTool,
     });
+  }
+  if (preset === "polyfill") {
+    // An own property so a `POLYFILL_MARKER in context` test sees it, and
+    // non-enumerable so `Object.keys` and a JSON view of the context are the
+    // same as on the Chrome presets.
+    Object.defineProperty(modelContext, POLYFILL_MARKER, { value: true, enumerable: false });
   }
 
   // ---- install ------------------------------------------------------------

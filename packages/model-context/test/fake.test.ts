@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { POLYFILL_MARKER, detectClient } from "../src/detect";
 import { FAKE_PRESETS, createFakeModelContext, type FakeModelContext, type FakePreset } from "../src/testing";
 import type { ExecuteContext, RegisteredToolLike, ToolDefinition } from "../src/types";
 
@@ -46,11 +47,45 @@ describe.each(FAKE_PRESETS)("testing-fake: Presets [%s]", (preset) => {
     await settled;
   });
 
-  it("defaults to chrome152 and pins the four preset names", () => {
-    expect(FAKE_PRESETS).toEqual(["chrome150", "chrome152", "chrome153", "chatgpt"]);
+  it("defaults to chrome152 and pins the five preset names", () => {
+    expect(FAKE_PRESETS).toEqual(["chrome150", "chrome152", "chrome153", "chatgpt", "polyfill"]);
     expect(createFakeModelContext().preset).toBe("chrome152");
     fake = createFakeModelContext({ preset });
     expect(fake.preset).toBe(preset);
+  });
+});
+
+describe("testing-fake: Presets, the in-page polyfill", () => {
+  let fake: FakeModelContext;
+  afterEach(() => fake?.uninstall());
+
+  it("Polyfill preset is chrome152 with a marker: a Promise, toolchange, a JSON-string inputSchema, and a polyfill kind", async () => {
+    fake = createFakeModelContext({ preset: "polyfill" });
+    const events: string[][] = [];
+    fake.modelContext.addEventListener!("toolchange", () => events.push(fake.tools().map((t) => t.name)));
+
+    const { result, settled } = register(fake, defineTool("placeholder_polyfill"));
+    expect(result).toBeInstanceOf(Promise);
+    await settled;
+    await fake.settle();
+    expect(events).toEqual([["placeholder_polyfill"]]);
+
+    const listed = await fake.modelContext.getTools();
+    expect(typeof listed[0]!.inputSchema).toBe("string");
+    expect(JSON.parse(listed[0]!.inputSchema as string)).toEqual(defineTool("placeholder_polyfill").inputSchema);
+
+    expect(detectClient(fake.modelContext)).toBe("polyfill");
+    expect(detectClient(createFakeModelContext({ preset: "chrome152" }).modelContext)).toBe("chrome-native");
+  });
+
+  it("carries the marker as an own, non-enumerable property and keeps the Chrome shape", () => {
+    fake = createFakeModelContext({ preset: "polyfill" });
+    const context = fake.modelContext as object;
+    expect(Object.prototype.hasOwnProperty.call(context, POLYFILL_MARKER)).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(context, POLYFILL_MARKER)?.enumerable).toBe(false);
+    expect(Object.keys(context)).toEqual(Object.keys(createFakeModelContext({ preset: "chrome152" }).modelContext));
+    expect(fake.modelContext).toBeInstanceOf(EventTarget);
+    expect(Object.prototype.toString.call(fake.modelContext)).toBe("[object ModelContext]");
   });
 });
 

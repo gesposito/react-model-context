@@ -3,7 +3,14 @@
 // Suspense, useId-derived names and server rendering / hydration.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Activity, StrictMode, Suspense, useState, type ReactNode } from "react";
-import { createRegistry, defineSchema, TOOL_NAME_PATTERN, type Registry, type ToolFailure } from "model-context";
+import {
+  createRegistry,
+  defineSchema,
+  TOOL_NAME_PATTERN,
+  type ClientKind,
+  type Registry,
+  type ToolFailure,
+} from "model-context";
 import { createFakeModelContext, FAKE_PRESETS, type FakeModelContext, type FakePreset } from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot, hydrateRoot } from "react-dom/client";
@@ -38,7 +45,14 @@ const SCHEMA = defineSchema<{ value?: string }>({
 });
 
 /** Chrome <= 152 rejects a page-side caller whose tool unregisters before the result is committed. */
-const CANCELS_PENDING: FakePreset[] = ["chrome150", "chrome152"];
+const CANCELS_PENDING: FakePreset[] = ["chrome150", "chrome152", "polyfill"];
+const CLIENT_KIND: Record<FakePreset, ClientKind> = {
+  chrome150: "chrome-native",
+  chrome152: "chrome-native",
+  chrome153: "chrome-native",
+  chatgpt: "chatgpt-shim",
+  polyfill: "polyfill",
+};
 
 const EXPOSED_TO = ["https://placeholder.example"];
 
@@ -594,7 +608,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       mount(<Probe />);
       expect(seen[0]).toBe("unknown");
       await settle();
-      const client = preset === "chatgpt" ? "chatgpt-shim" : "chrome-native";
+      const client = CLIENT_KIND[preset];
       expect(screen.getByTestId("support").textContent).toBe(`available ${client} false`);
 
       const prototype = SubmitEvent.prototype as { respondWith?: unknown };

@@ -40,7 +40,9 @@ describe("client-adapters: Client detection", () => {
 
   it.each(FAKE_PRESETS)("classifies the %s fake", (preset) => {
     const fake = createFakeModelContext({ preset });
-    expect(detectClient(fake.modelContext)).toBe(preset === "chatgpt" ? "chatgpt-shim" : "chrome-native");
+    const expected =
+      preset === "chatgpt" ? "chatgpt-shim" : preset === "polyfill" ? "polyfill" : "chrome-native";
+    expect(detectClient(fake.modelContext)).toBe(expected);
   });
 
   it("lets the EventTarget shape win when the shim marker is also present", () => {
@@ -52,11 +54,16 @@ describe("client-adapters: Client detection", () => {
     expect(detectClient(new Hybrid())).toBe("chrome-native");
   });
 
-  it("Polyfill marker wins over shape: a marked EventTarget is a polyfill, chrome152 stays chrome-native", () => {
+  it("Polyfill marker wins over shape: a marked EventTarget and the installed polyfill preset are polyfills, chrome152 stays chrome-native", () => {
     const marked = new EventTargetContext();
     Object.defineProperty(marked, POLYFILL_MARKER, { value: true, enumerable: false });
     expect(detectClient(marked)).toBe("polyfill");
     expect(Symbol.for("model-context.polyfill")).toBe(POLYFILL_MARKER);
+
+    const polyfill = createFakeModelContext({ preset: "polyfill" });
+    const uninstallPolyfill = polyfill.install();
+    expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("polyfill");
+    uninstallPolyfill();
 
     const chrome = createFakeModelContext({ preset: "chrome152" });
     const uninstall = chrome.install();

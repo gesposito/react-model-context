@@ -63,7 +63,7 @@ const rawExecute = (
 const parsed = (raw: string | null): unknown => (raw === null ? null : JSON.parse(raw));
 
 /** Chrome <= 152 rejects a page-side caller whose tool unregisters before the result is committed. */
-const CANCELS_PENDING: FakePreset[] = ["chrome150", "chrome152"];
+const CANCELS_PENDING: FakePreset[] = ["chrome150", "chrome152", "polyfill"];
 
 describe.each(FAKE_PRESETS)("registry breaker [%s]", (preset) => {
   let fake: FakeModelContext;

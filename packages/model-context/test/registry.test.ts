@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ClientKind } from "../src/detect";
 import { CHANGE_BUDGET, createRegistry, type Registry, type ToolFailure } from "../src/registry";
 import { createFakeModelContext, FAKE_PRESETS, type FakeModelContext, type FakePreset } from "../src/testing";
 import type { ExecuteContext, ModelContextLike, ToolDefinition } from "../src/types";
@@ -30,7 +31,14 @@ function defineTool(name: string, overrides: Partial<ToolDefinition<any>> = {}):
 }
 
 /** Chrome <= 152 rejects a page-side caller whose tool unregisters before the result is committed. */
-const CANCELS_PENDING: FakePreset[] = ["chrome150", "chrome152"];
+const CANCELS_PENDING: FakePreset[] = ["chrome150", "chrome152", "polyfill"];
+const CLIENT_KIND: Record<FakePreset, ClientKind> = {
+  chrome150: "chrome-native",
+  chrome152: "chrome-native",
+  chrome153: "chrome-native",
+  chatgpt: "chatgpt-shim",
+  polyfill: "polyfill",
+};
 
 describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
   let fake: FakeModelContext;
@@ -55,7 +63,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
   describe("registry: Acquire registers a closed descriptor and routes calls", () => {
     it("registers an object schema with additionalProperties: false and hands execute the parsed args", async () => {
       setup();
-      expect(registry.client).toBe(preset === "chatgpt" ? "chatgpt-shim" : "chrome-native");
+      expect(registry.client).toBe(CLIENT_KIND[preset]);
       const handle = registry.acquire(
         defineTool("placeholder_a", { inputSchema: { type: "object", properties: { value: { type: "string" } } } }),
       );

@@ -137,7 +137,7 @@ each column.
 import { createFakeModelContext } from "model-context/testing";
 import { createRegistry } from "model-context";
 
-const fake = createFakeModelContext({ preset: "chrome152" }); // chrome150 | chrome152 | chrome153 | chatgpt
+const fake = createFakeModelContext({ preset: "chrome152" }); // chrome150 | chrome152 | chrome153 | chatgpt | polyfill
 const registry = createRegistry({ modelContext: fake.modelContext });
 
 registry.acquire(moveCard);
@@ -147,6 +147,12 @@ expect(fake.calls.register).toHaveLength(1);
 expect(fake.calls.abort).toHaveLength(0);
 await expect(fake.executeTool("move_card", { cardId: "c1", column: "done" })).resolves.toMatchObject({ ok: true });
 ```
+
+The `polyfill` preset is Chrome 152's row plus a marker under a well-known
+symbol (`POLYFILL_MARKER`, an own non-enumerable property of the context):
+`detectClient` reads that marker before the shape, so a context that emulates
+Chrome and drives tools exactly as `chrome152` does still reports itself as
+`polyfill`. It is what a page installs when it offers an in-page polyfill.
 
 `fake.install()` puts the fake on `document.modelContext` for the duration of a
 test and returns `uninstall`. The fake reproduces each client's `registerTool`

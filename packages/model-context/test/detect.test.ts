@@ -30,7 +30,7 @@ class EventTargetContext extends EventTarget {
 }
 
 describe("client-adapters: Client detection", () => {
-  it("classifies the four shapes as none, polyfill, chrome-native and chatgpt-shim", () => {
+  it("Four shapes: none, polyfill, chrome-native and chatgpt-shim", () => {
     expect(detectClient(undefined)).toBe("none");
     expect(detectClient({})).toBe("none");
     expect(detectClient(stubContext())).toBe("polyfill");
@@ -45,7 +45,7 @@ describe("client-adapters: Client detection", () => {
     expect(detectClient(fake.modelContext)).toBe(expected);
   });
 
-  it("lets the EventTarget shape win when the shim marker is also present", () => {
+  it("Shim marker wins over shape: only a non-EventTarget carries the shim marker, so a hybrid is chrome-native", () => {
     class Hybrid extends EventTargetContext {
       codexGetTools(): [] {
         return [];

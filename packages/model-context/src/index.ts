@@ -37,6 +37,7 @@ export { wrapRegistry } from "./wrap-registry";
 export type { ExecuteWrapper } from "./wrap-registry";
 
 export {
+  POLYFILL_MARKER,
   SERVER_SUPPORT_SNAPSHOT,
   createSupportStore,
   detectClient,

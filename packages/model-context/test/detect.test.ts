@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  POLYFILL_MARKER,
   SERVER_SUPPORT_SNAPSHOT,
   createSupportStore,
   detectClient,
@@ -49,6 +50,18 @@ describe("client-adapters: Client detection", () => {
       }
     }
     expect(detectClient(new Hybrid())).toBe("chrome-native");
+  });
+
+  it("Polyfill marker wins over shape: a marked EventTarget is a polyfill, chrome152 stays chrome-native", () => {
+    const marked = new EventTargetContext();
+    Object.defineProperty(marked, POLYFILL_MARKER, { value: true, enumerable: false });
+    expect(detectClient(marked)).toBe("polyfill");
+    expect(Symbol.for("model-context.polyfill")).toBe(POLYFILL_MARKER);
+
+    const chrome = createFakeModelContext({ preset: "chrome152" });
+    const uninstall = chrome.install();
+    expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("chrome-native");
+    uninstall();
   });
 });
 

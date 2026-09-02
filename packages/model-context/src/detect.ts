@@ -25,14 +25,24 @@ const isEventTarget = (value: object): boolean =>
   typeof EventTarget !== "undefined" && value instanceof EventTarget;
 
 /**
- * Classifies a `modelContext` object. The ChatGPT desktop shim is checked
- * first: a frozen plain object exposing `codexGetTools` and no events. A
- * Chromium ModelContext is an EventTarget. Anything else with `registerTool`
- * is treated as a polyfill.
+ * Marks a context as an in-page polyfill whatever its shape. A polyfill that
+ * emulates Chrome is an EventTarget like Chrome's own context, so the shape
+ * alone cannot tell the two apart; the marker can. `Symbol.for` keeps it one
+ * key across two copies of this package in the same page.
+ */
+export const POLYFILL_MARKER: unique symbol = Symbol.for("model-context.polyfill");
+
+/**
+ * Classifies a `modelContext` object. A context carrying `POLYFILL_MARKER` is
+ * a polyfill however it is shaped. The ChatGPT desktop shim comes next: a
+ * frozen plain object exposing `codexGetTools` and no events. A Chromium
+ * ModelContext is an EventTarget. Anything else with `registerTool` is
+ * treated as a polyfill too.
  */
 export function detectClient(modelContext: unknown): ClientKind {
   if (!hasRegisterTool(modelContext)) return "none";
   const target = modelContext as object;
+  if (POLYFILL_MARKER in target) return "polyfill";
   if ("codexGetTools" in target && !isEventTarget(target)) return "chatgpt-shim";
   if (isEventTarget(target)) return "chrome-native";
   return "polyfill";

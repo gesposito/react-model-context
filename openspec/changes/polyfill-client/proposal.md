@@ -6,7 +6,7 @@ The panel's console offers "Use the in-page polyfill" when a page has no client;
 
 - A `polyfill` preset for `createFakeModelContext`: the `chrome152` profile plus a marker under a well-known symbol, so the context behaves like Chrome 152 and reports itself as a polyfill.
 - `detectClient` reads the marker first: a context carrying it is `polyfill` whatever its shape; the four existing shapes classify as before.
-- The panel's polyfill install uses the `polyfill` preset; the client line then reads the polyfill (`describeClient("polyfill")`) and the head's short label follows.
+- The panel's polyfill install uses the `polyfill` preset; the client line in the head then reads the polyfill (`describeClient("polyfill").line1`).
 - READMEs: the preset in the fake's preset list, the marker in the detection notes, the panel's polyfill line.
 
 ## Non-goals

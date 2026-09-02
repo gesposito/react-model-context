@@ -73,7 +73,7 @@ Each tool SHALL render with its name split into namespace and method, its badges
 - **THEN** the tool appears under `not right now` with `scope off`, the group count excludes it and the console does not offer it
 
 ### Requirement: Console
-With `showConsole` (default true) the panel SHALL offer every live, enabled tool of the page, seed its arguments from the catalog `sample` or the schema's required properties as empty strings, run it through `document.modelContext.executeTool` with the browser's own descriptor (a JSON string payload where the descriptor is Chromium's, an object for the shim), never retry with the other shape, and show the result as `describeResult(tool, result)` when defined, else a JSON summary; without a client it SHALL offer the in-page polyfill.
+With `showConsole` (default true) the panel SHALL offer every live, enabled tool of the page, seed its arguments from the catalog `sample` or the schema's required properties as empty strings, run it through `document.modelContext.executeTool` with the browser's own descriptor (a JSON string payload where the descriptor is Chromium's, an object for the shim), never retry with the other shape, and show the result as `describeResult(tool, result)` when defined, else a JSON summary; without a client it SHALL offer the in-page polyfill, which installs the fake's `polyfill` preset so that the client line then reads the polyfill and the console offers the page's tools.
 
 #### Scenario: Run a tool from the console
 - **WHEN** `board.add_notes` is run with the sample arguments
@@ -82,6 +82,11 @@ With `showConsole` (default true) the panel SHALL offer every live, enabled tool
 #### Scenario: No client
 - **WHEN** no model context exists
 - **THEN** the console offers "Use the in-page polyfill" and no tool
+
+#### Scenario: Polyfill installed
+- **GIVEN** no model context exists and the page registers one tool
+- **WHEN** the person uses "Use the in-page polyfill"
+- **THEN** `document.modelContext` classifies as `polyfill`, the client line reads `polyfill`, and the console offers that tool
 
 ### Requirement: Activity and presence
 With `showActivity` (default true) the panel SHALL show the presence line and the last eight calls from the registry's activity feed - hook and derived calls alike, with or without an `<AgentProvider>` - and, only under an `<AgentProvider>`, the confirmation outcome linked to an entry; a pending confirmation SHALL not open a dialog in the panel.

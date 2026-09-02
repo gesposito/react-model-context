@@ -457,104 +457,106 @@ describe("AgentPanel", () => {
     expect(rowOf("app.step").querySelector(".rmc-why")?.textContent).toBe("phase b");
   });
 
-  it("runs a live tool from the console through the browser's executeTool", async () => {
-    const execute = vi.fn(({ text }: { text?: string }) => ({ ok: true, added: text }));
-    mount(<Tool name="notes.add" execute={execute} />, {
-      catalog: { entries: [{ name: "notes.add", sample: { text: "hello" } }] },
-    });
-    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
-    const form = q("#rmc-console-form");
-    expect(form.hasAttribute("hidden")).toBe(true);
-    fireEvent.click(q(".rmc-console-head"));
-    expect(form.hasAttribute("hidden")).toBe(false);
-    expect(q<HTMLSelectElement>(".rmc-console-select").value).toBe("notes.add");
-    const args = q<HTMLTextAreaElement>(".rmc-console-args");
-    expect(args.value).toBe('{ "text": "hello" }');
-    fireEvent.change(args, { target: { value: '{ "text": "typed" }' } });
-    expect(args.value).toBe('{ "text": "typed" }');
-    fireEvent.click(q(".rmc-btn-primary"));
-    await waitFor(() => expect(q(".rmc-console-result").textContent).toMatch(/^→ ok · \{"added":"typed"\} · \d+ ms$/));
-    expect(execute).toHaveBeenCalledWith({ text: "typed" }, expect.anything());
-    expect(fake.calls.execute).toEqual([{ name: "notes.add", args: { text: "typed" } }]);
-
-    fireEvent.change(args, { target: { value: "not json" } });
-    fireEvent.click(q(".rmc-btn-primary"));
-    await waitFor(() => expect(q(".rmc-console-result").textContent).toBe("→ args must be a JSON object"));
-    expect(q(".rmc-console-result").classList.contains("rmc-console-result-err")).toBe(true);
-  });
-
-  it("seeds the arguments of a tool the catalog does not name from the schema's required properties", async () => {
-    mount(<Tool name="notes.add" />);
-    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
-    fireEvent.click(q(".rmc-console-head"));
-    // The schema of this tool requires nothing, so the console starts from an empty object.
-    expect(q<HTMLTextAreaElement>(".rmc-console-args").value).toBe("{}");
-  });
-
-  it("offers the in-page polyfill when no client is present", async () => {
-    const registry = createRegistry({ dev: false });
-    render(
-      <ModelContextProvider registry={registry}>
-        <Tool name="one" />
-        <AgentPanel />
-      </ModelContextProvider>,
-    );
-    await waitFor(() => expect(q(".rmc-client b").textContent).toBe("no client"));
-    expect(q(".rmc-big-num").textContent).toBe("0");
-    expect(q("#rmc-console-form").hasAttribute("hidden")).toBe(false);
-    expect(q(".rmc-btn-ghost").textContent).toContain("polyfill");
-    expect(root().querySelector(".rmc-console-select")).toBeNull();
-
-    // Taking the offer installs the library's testing fake on this document and the client line follows.
-    try {
-      await act(async () => {
-        fireEvent.click(q(".rmc-btn-ghost"));
-      });
-      await waitFor(() => expect(q(".rmc-client b").textContent).toContain("polyfill"));
-    } finally {
-      delete (document as { modelContext?: unknown }).modelContext;
-      registry.dispose();
-    }
-  });
-
-  it("Polyfill installed: the client line reads polyfill and the console offers the page's tool", async () => {
-    const registry = createRegistry({ dev: false });
-    render(
-      <ModelContextProvider registry={registry}>
-        <Tool name="one" />
-        <AgentPanel />
-      </ModelContextProvider>,
-    );
-    await waitFor(() => expect(q(".rmc-client b").textContent).toBe("no client"));
-
-    try {
-      await act(async () => {
-        fireEvent.click(q(".rmc-btn-ghost"));
+  describe("agent-panel: Console", () => {
+    it("Run a tool from the console: a live tool runs through the browser's executeTool", async () => {
+      const execute = vi.fn(({ text }: { text?: string }) => ({ ok: true, added: text }));
+      mount(<Tool name="notes.add" execute={execute} />, {
+        catalog: { entries: [{ name: "notes.add", sample: { text: "hello" } }] },
       });
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
-      expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("polyfill");
-      expect(q(".rmc-client b").textContent).toBe("polyfill");
-      const select = q<HTMLSelectElement>(".rmc-console-select");
-      expect([...select.options].map((option) => option.value)).toEqual(["one"]);
-    } finally {
-      delete (document as { modelContext?: unknown }).modelContext;
-      registry.dispose();
-    }
-  });
+      const form = q("#rmc-console-form");
+      expect(form.hasAttribute("hidden")).toBe(true);
+      fireEvent.click(q(".rmc-console-head"));
+      expect(form.hasAttribute("hidden")).toBe(false);
+      expect(q<HTMLSelectElement>(".rmc-console-select").value).toBe("notes.add");
+      const args = q<HTMLTextAreaElement>(".rmc-console-args");
+      expect(args.value).toBe('{ "text": "hello" }');
+      fireEvent.change(args, { target: { value: '{ "text": "typed" }' } });
+      expect(args.value).toBe('{ "text": "typed" }');
+      fireEvent.click(q(".rmc-btn-primary"));
+      await waitFor(() => expect(q(".rmc-console-result").textContent).toMatch(/^→ ok · \{"added":"typed"\} · \d+ ms$/));
+      expect(execute).toHaveBeenCalledWith({ text: "typed" }, expect.anything());
+      expect(fake.calls.execute).toEqual([{ name: "notes.add", args: { text: "typed" } }]);
 
-  it("lets the page describe a console result in its own words", async () => {
-    const describeResult = vi.fn((tool: string, result: unknown) =>
-      tool === "notes.add" && isRecord(result) && "added" in result ? `added ${String(result.added)}` : undefined,
-    );
-    mount(<Tool name="notes.add" execute={({ text }) => ({ ok: true, added: text })} />, {
-      catalog: { entries: [{ name: "notes.add", sample: { text: "hi" } }] },
-      describeResult,
+      fireEvent.change(args, { target: { value: "not json" } });
+      fireEvent.click(q(".rmc-btn-primary"));
+      await waitFor(() => expect(q(".rmc-console-result").textContent).toBe("→ args must be a JSON object"));
+      expect(q(".rmc-console-result").classList.contains("rmc-console-result-err")).toBe(true);
     });
-    await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
-    fireEvent.click(q(".rmc-console-head"));
-    fireEvent.click(q(".rmc-btn-primary"));
-    await waitFor(() => expect(q(".rmc-console-result").textContent).toMatch(/^→ ok · added hi · \d+ ms$/));
-    expect(describeResult).toHaveBeenCalledWith("notes.add", { ok: true, added: "hi" });
+
+    it("seeds the arguments of a tool the catalog does not name from the schema's required properties", async () => {
+      mount(<Tool name="notes.add" />);
+      await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+      fireEvent.click(q(".rmc-console-head"));
+      // The schema of this tool requires nothing, so the console starts from an empty object.
+      expect(q<HTMLTextAreaElement>(".rmc-console-args").value).toBe("{}");
+    });
+
+    it("No client: the console offers the in-page polyfill and no tool", async () => {
+      const registry = createRegistry({ dev: false });
+      render(
+        <ModelContextProvider registry={registry}>
+          <Tool name="one" />
+          <AgentPanel />
+        </ModelContextProvider>,
+      );
+      await waitFor(() => expect(q(".rmc-client b").textContent).toBe("no client"));
+      expect(q(".rmc-big-num").textContent).toBe("0");
+      expect(q("#rmc-console-form").hasAttribute("hidden")).toBe(false);
+      expect(q(".rmc-btn-ghost").textContent).toContain("polyfill");
+      expect(root().querySelector(".rmc-console-select")).toBeNull();
+
+      // Taking the offer installs the library's testing fake on this document and the client line follows.
+      try {
+        await act(async () => {
+          fireEvent.click(q(".rmc-btn-ghost"));
+        });
+        await waitFor(() => expect(q(".rmc-client b").textContent).toContain("polyfill"));
+      } finally {
+        delete (document as { modelContext?: unknown }).modelContext;
+        registry.dispose();
+      }
+    });
+
+    it("Polyfill installed: the client line reads polyfill and the console offers the page's tool", async () => {
+      const registry = createRegistry({ dev: false });
+      render(
+        <ModelContextProvider registry={registry}>
+          <Tool name="one" />
+          <AgentPanel />
+        </ModelContextProvider>,
+      );
+      await waitFor(() => expect(q(".rmc-client b").textContent).toBe("no client"));
+
+      try {
+        await act(async () => {
+          fireEvent.click(q(".rmc-btn-ghost"));
+        });
+        await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+        expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("polyfill");
+        expect(q(".rmc-client b").textContent).toBe("polyfill");
+        const select = q<HTMLSelectElement>(".rmc-console-select");
+        expect([...select.options].map((option) => option.value)).toEqual(["one"]);
+      } finally {
+        delete (document as { modelContext?: unknown }).modelContext;
+        registry.dispose();
+      }
+    });
+
+    it("lets the page describe a console result in its own words", async () => {
+      const describeResult = vi.fn((tool: string, result: unknown) =>
+        tool === "notes.add" && isRecord(result) && "added" in result ? `added ${String(result.added)}` : undefined,
+      );
+      mount(<Tool name="notes.add" execute={({ text }) => ({ ok: true, added: text })} />, {
+        catalog: { entries: [{ name: "notes.add", sample: { text: "hi" } }] },
+        describeResult,
+      });
+      await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
+      fireEvent.click(q(".rmc-console-head"));
+      fireEvent.click(q(".rmc-btn-primary"));
+      await waitFor(() => expect(q(".rmc-console-result").textContent).toMatch(/^→ ok · added hi · \d+ ms$/));
+      expect(describeResult).toHaveBeenCalledWith("notes.add", { ok: true, added: "hi" });
+    });
   });
 
   it("lists the registry's calls in the activity section without an AgentProvider, and with one", async () => {

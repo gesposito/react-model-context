@@ -1,4 +1,5 @@
 schema: spec-driven
+skillsScope: project
 
 context: |
   Monorepo of WebMCP packages: Bun 1.4 workspaces, TypeScript 5.9, tsup for builds,

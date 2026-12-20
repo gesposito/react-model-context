@@ -58,11 +58,11 @@ export const slug = (value: unknown): string =>
 
 /** Singular of a plural array-prop name, for the `<item>` half of a tool name. */
 export const singular = (word: string): string =>
-  /ies$/.test(word)
+  word.endsWith("ies")
     ? word.replace(/ies$/, "y")
     : /(ss|us|is)$/.test(word)
       ? word
-      : /s$/.test(word)
+      : word.endsWith("s")
         ? word.slice(0, -1)
         : word;
 

@@ -36,7 +36,7 @@
     "build": "tsup",
     "mcd": "node bin/mcd.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check --no-script"
   },
   "dependencies": {
     "puppeteer-core": "~25.9.0"

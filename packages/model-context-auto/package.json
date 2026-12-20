@@ -30,7 +30,7 @@
     "build": "tsup && bun run build:standalone",
     "build:standalone": "bun build src/standalone.ts --format iife --minify --target browser --outfile dist/standalone.global.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check --no-script"
   },
   "dependencies": {
     "model-context": "workspace:*"

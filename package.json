@@ -10,10 +10,15 @@
     "build": "bun run --filter './packages/*' build",
     "test": "bun run --filter './packages/*' test",
     "typecheck": "bun run --filter './packages/*' typecheck",
+    "lint": "oxlint --deny-warnings -A unicorn/no-useless-spread",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "check": "bun run typecheck && bun run format:check && bun run lint && bun run test",
     "drive": "bun run --cwd packages/model-context-drive mcd",
     "spec": "openspec validate --all --strict"
   },
   "devDependencies": {
+    "oxlint": "1.97.0",
     "typescript": "7.0.2"
   },
   "packageManager": "bun@1.4.5"

@@ -23,7 +23,13 @@
 // update of the descriptor in place. Drain-before-abort comes from the
 // registry.
 import { TOOL_NAME_PATTERN } from "model-context";
-import type { JsonSchema, Registry, ToolDefinition, ToolHandle, ToolStatus } from "model-context";
+import type {
+  JsonSchema,
+  Registry,
+  ToolDefinition,
+  ToolHandle,
+  ToolStatus,
+} from "model-context";
 import {
   MARKUP_ATTRIBUTES,
   capitalize,
@@ -45,13 +51,22 @@ import {
   type AutoMode,
   type MarkupOverrides,
 } from "./dom";
-import { collectionOf, fiberOf, ownerOf, propsOf, recordOf, renderingComponentOf, type Collection } from "./react-internals";
+import {
+  collectionOf,
+  fiberOf,
+  ownerOf,
+  propsOf,
+  recordOf,
+  renderingComponentOf,
+  type Collection,
+} from "./react-internals";
 
 export type AutoDiscover = "lists" | "controls";
 
 export type { AutoMode };
 
-export type AutoIntentKind = "list" | "add" | "button" | "filter" | "set" | "edit" | "delete";
+export type AutoIntentKind =
+  "list" | "add" | "button" | "filter" | "set" | "edit" | "delete";
 
 export type AutoErrorCode =
   | "unavailable"
@@ -90,10 +105,14 @@ export interface StartAutoToolsOptions {
   /** Cap on the tools the engine holds (default 64); further candidates are reported as `capped`. */
   maxTools?: number;
   /** Inspects each derived definition before registration: `false` skips it, a definition replaces it. */
-  onTool?: (def: ToolDefinition<any>, meta: AutoToolMeta) => ToolDefinition<any> | false | void;
+  onTool?: (
+    def: ToolDefinition<any>,
+    meta: AutoToolMeta,
+  ) => ToolDefinition<any> | false | void;
 }
 
-export type AutoToolReason = "ignored" | "overridden" | "vetoed" | "capped" | "gone" | null;
+export type AutoToolReason =
+  "ignored" | "overridden" | "vetoed" | "capped" | "gone" | null;
 
 export interface AutoToolInfo {
   name: string;
@@ -227,15 +246,20 @@ const PRIORITY: Record<AutoIntentKind, number> = {
 };
 
 const isFailure = (value: unknown): value is AutoFailure =>
-  value !== null && typeof value === "object" && (value as { ok?: unknown }).ok === false;
+  value !== null &&
+  typeof value === "object" &&
+  (value as { ok?: unknown }).ok === false;
 
 /** Filter labels that render every record; tried first when a hidden row has to be reached. */
 const ALL_FILTER = /^(all|everything|show_all)$/;
 
-export function startAutoTools(options: StartAutoToolsOptions): AutoToolsController {
+export function startAutoTools(
+  options: StartAutoToolsOptions,
+): AutoToolsController {
   const registry = options.registry;
   const root: Element | Document = options.root ?? document;
-  const doc: Document = root.nodeType === 9 ? (root as Document) : (root as Element).ownerDocument;
+  const doc: Document =
+    root.nodeType === 9 ? (root as Document) : (root as Element).ownerDocument;
   const prefix = options.prefix ?? "";
   const discover: AutoDiscover = options.discover ?? "lists";
   const mode: AutoMode = options.mode ?? "opt-out";
@@ -267,14 +291,19 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const variants = new Map<string, Intent>();
   const rememberName = (intent: Intent): void => {
     named.set(intent.name, (named.get(intent.name) ?? 0) + 1);
-    if (intent.normalized !== null && !variants.has(intent.normalized)) variants.set(intent.normalized, intent);
+    if (intent.normalized !== null && !variants.has(intent.normalized))
+      variants.set(intent.normalized, intent);
     withheldGone.delete(intent.name);
   };
   const forgetName = (intent: Intent): void => {
     const carrying = (named.get(intent.name) ?? 1) - 1;
     if (carrying > 0) named.set(intent.name, carrying);
     else named.delete(intent.name);
-    if (intent.normalized !== null && variants.get(intent.normalized) === intent) variants.delete(intent.normalized);
+    if (
+      intent.normalized !== null &&
+      variants.get(intent.normalized) === intent
+    )
+      variants.delete(intent.normalized);
   };
   /** The intents holding a slot, in the order the slots went out; `admit` rebuilds it on every scan. */
   let admitted: Intent[] = [];
@@ -285,7 +314,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   let stopped = false;
 
   /** The singular the list family is named after when the list carries `data-webmcp-item`. */
-  const markedItem = (): string | null => (model.list ? slug(overridesOf(model.list).item) || null : null);
+  const markedItem = (): string | null =>
+    model.list ? slug(overridesOf(model.list).item) || null : null;
   const plural = (): string => {
     const marked = markedItem();
     if (marked) return pluralise(marked);
@@ -300,7 +330,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    * and when what it carries is not a tool name — which warns once and leaves
    * the derived slug in place.
    */
-  const markupName = (element: Element | null, wanted: string | null): string | null => {
+  const markupName = (
+    element: Element | null,
+    wanted: string | null,
+  ): string | null => {
     if (!element || wanted === null) return null;
     if (TOOL_NAME_PATTERN.test(wanted)) return wanted;
     if (!warned.has(element)) {
@@ -312,24 +345,34 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return null;
   };
   const nameOfKind = (kind: AutoIntentKind): string | null => {
-    for (const intent of intents.values()) if (intent.kind === kind) return intent.name;
+    for (const intent of intents.values())
+      if (intent.kind === kind) return intent.name;
     return null;
   };
 
-  const fail = (code: AutoErrorCode, message: string, extra?: Args): AutoFailure => ({
+  const fail = (
+    code: AutoErrorCode,
+    message: string,
+    extra?: Args,
+  ): AutoFailure => ({
     ok: false,
     error: { code, message },
     ...extra,
   });
 
   const capList = <T>(list: T[]): { items: T[]; truncated: boolean } =>
-    list.length > maxItems ? { items: list.slice(0, maxItems), truncated: true } : { items: list, truncated: false };
+    list.length > maxItems
+      ? { items: list.slice(0, maxItems), truncated: true }
+      : { items: list, truncated: false };
 
   // ---- scanning -----------------------------------------------------------
 
-  const queryAll = (selector: string): Element[] => [...root.querySelectorAll(selector)];
+  const queryAll = (selector: string): Element[] => [
+    ...root.querySelectorAll(selector),
+  ];
 
-  const listRows = (list: Element): Element[] => [...list.children].filter((child) => child.tagName === "LI");
+  const listRows = (list: Element): Element[] =>
+    [...list.children].filter((child) => child.tagName === "LI");
 
   const rowRecord = (li: Element, list: Element): RecordValue | null => {
     const owner = ownerOf(li, list);
@@ -343,7 +386,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    * component rendering it is the one holding the array, so a filter that hides
    * every row keeps the list recognised.
    */
-  const findList = (fixedProp: string | null): { list: Element; prop: string } | null => {
+  const findList = (
+    fixedProp: string | null,
+  ): { list: Element; prop: string } | null => {
     let fallback: { list: Element; prop: string } | null = null;
     for (const candidate of queryAll("ul, ol")) {
       if (isIgnored(candidate, mode) || !fiberOf(candidate)) continue;
@@ -358,7 +403,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         if (matches) return { list: candidate, prop: collection.prop };
         continue;
       }
-      if (fixedProp || collection.array.length === 0) return { list: candidate, prop: collection.prop };
+      if (fixedProp || collection.array.length === 0)
+        return { list: candidate, prop: collection.prop };
       if (!fallback && renderingComponentOf(candidate) === collection.fiber) {
         fallback = { list: candidate, prop: collection.prop };
       }
@@ -369,7 +415,12 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const scan = (): void => {
     if (discover === "lists") {
       const known = model.list;
-      if (!(known && known.isConnected && !isIgnored(known, mode) && collectionOf(known, model.prop))) {
+      if (!(
+        known &&
+        known.isConnected &&
+        !isIgnored(known, mode) &&
+        collectionOf(known, model.prop)
+      )) {
         const found = findList(model.prop);
         if (found) {
           model.list = found.list;
@@ -379,26 +430,36 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         }
       }
     }
-    const inList = (element: Element): boolean => model.list !== null && model.list.contains(element);
+    const inList = (element: Element): boolean =>
+      model.list !== null && model.list.contains(element);
 
     model.entry = null;
     model.entryStrategy = null;
     model.bulk = null;
     for (const element of queryAll("input, textarea")) {
-      if (inList(element) || isSensitive(element) || isIgnored(element, mode)) continue;
+      if (inList(element) || isSensitive(element) || isIgnored(element, mode))
+        continue;
       const props = propsOf(element);
       if (!props) continue;
       const type = (
-        element.getAttribute("type") ?? (element.tagName === "TEXTAREA" ? "textarea" : "text")
+        element.getAttribute("type") ??
+        (element.tagName === "TEXTAREA" ? "textarea" : "text")
       ).toLowerCase();
       if (type === "checkbox") {
-        if (typeof props.onChange === "function" && !model.bulk) model.bulk = element as HTMLInputElement;
-      } else if (/^(text|search|textarea|url|email|tel|number)$/.test(type) && !model.entry) {
+        if (typeof props.onChange === "function" && !model.bulk)
+          model.bulk = element as HTMLInputElement;
+      } else if (
+        /^(text|search|textarea|url|email|tel|number)$/.test(type) &&
+        !model.entry
+      ) {
         const field = element as Field;
         if (typeof props.onKeyDown === "function") {
           model.entry = field;
           model.entryStrategy = "enter";
-        } else if (field.form && typeof propsOf(field.form)?.onSubmit === "function") {
+        } else if (
+          field.form &&
+          typeof propsOf(field.form)?.onSubmit === "function"
+        ) {
           model.entry = field;
           model.entryStrategy = "submit";
         }
@@ -408,20 +469,30 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     model.buttons = queryAll('button, [role="button"]').filter((button) => {
       if (inList(button)) return false;
       const props = propsOf(button);
-      if (!props || typeof props.onClick !== "function" || nameOf(button) === "") return false;
+      if (
+        !props ||
+        typeof props.onClick !== "function" ||
+        nameOf(button) === ""
+      )
+        return false;
       return !isIgnored(button, mode);
     });
 
     model.filters = queryAll('a[href^="#"]').filter(
       (anchor) =>
-        !inList(anchor) && fiberOf(anchor) !== null && textOf(anchor) !== "" && !isIgnored(anchor, mode),
+        !inList(anchor) &&
+        fiberOf(anchor) !== null &&
+        textOf(anchor) !== "" &&
+        !isIgnored(anchor, mode),
     ) as HTMLAnchorElement[];
   };
 
   // ---- page model readers -------------------------------------------------
 
   const liveList = (): Element | null =>
-    model.list && model.list.isConnected && !isIgnored(model.list, mode) ? model.list : null;
+    model.list && model.list.isConnected && !isIgnored(model.list, mode)
+      ? model.list
+      : null;
 
   const collection = (): Collection | null => {
     const list = liveList();
@@ -430,7 +501,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
   const records = (): RecordValue[] => {
     const found = collection();
-    return found ? found.array.filter((r): r is RecordValue => r !== null && typeof r === "object") : [];
+    return found
+      ? found.array.filter(
+          (r): r is RecordValue => r !== null && typeof r === "object",
+        )
+      : [];
   };
 
   const rows = (): Row[] => {
@@ -456,8 +531,12 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   };
 
   const itemParts = (li: Element): ItemParts => {
-    const elements = [...li.querySelectorAll("*")].filter((e) => !isIgnored(e, mode));
-    const find = (predicate: (element: Element, props: Args) => boolean): Element | null =>
+    const elements = [...li.querySelectorAll("*")].filter(
+      (e) => !isIgnored(e, mode),
+    );
+    const find = (
+      predicate: (element: Element, props: Args) => boolean,
+    ): Element | null =>
       elements.find((element) => {
         const props = propsOf(element);
         return props !== null && predicate(element, props);
@@ -465,15 +544,21 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return {
       toggle: find(
         (e, p) =>
-          e.tagName === "INPUT" && (e as HTMLInputElement).type === "checkbox" && typeof p.onChange === "function",
+          e.tagName === "INPUT" &&
+          (e as HTMLInputElement).type === "checkbox" &&
+          typeof p.onChange === "function",
       ) as HTMLInputElement | null,
       editTrigger: find((_e, p) => typeof p.onDoubleClick === "function"),
       remove: find(
-        (e, p) => (e.tagName === "BUTTON" || e.getAttribute("role") === "button") && typeof p.onClick === "function",
+        (e, p) =>
+          (e.tagName === "BUTTON" || e.getAttribute("role") === "button") &&
+          typeof p.onClick === "function",
       ),
       editor: find(
         (e, p) =>
-          ((e.tagName === "INPUT" && (e as HTMLInputElement).type !== "checkbox") || e.tagName === "TEXTAREA") &&
+          ((e.tagName === "INPUT" &&
+            (e as HTMLInputElement).type !== "checkbox") ||
+            e.tagName === "TEXTAREA") &&
           typeof p.onKeyDown === "function" &&
           !isSensitive(e),
       ) as Field | null,
@@ -492,7 +577,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     if (li) {
       const parts = itemParts(li);
       const labelText = parts.label ? textOf(parts.label) : textOf(li);
-      const matchedText = strings.find((k) => (rec[k] as string).trim() === labelText);
+      const matchedText = strings.find(
+        (k) => (rec[k] as string).trim() === labelText,
+      );
       if (matchedText) text = matchedText;
       if (parts.toggle) {
         const checked = parts.toggle.checked;
@@ -503,7 +590,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return { id, text, bool };
   };
 
-  const idOf = (rec: RecordValue): string => String(rec[fields ? fields.id : "id"]);
+  const idOf = (rec: RecordValue): string =>
+    String(rec[fields ? fields.id : "id"]);
 
   /** The agent-visible shape of a record: its id, its text field and its flag. */
   const publish = (rec: RecordValue): RecordValue => {
@@ -511,7 +599,12 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       const out: RecordValue = {};
       for (const key of Object.keys(rec)) {
         const value = rec[key];
-        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") out[key] = value;
+        if (
+          typeof value === "string" ||
+          typeof value === "number" ||
+          typeof value === "boolean"
+        )
+          out[key] = value;
       }
       return out;
     }
@@ -535,8 +628,16 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     const removed = capList(before.filter((rec) => !afterById.has(rec.id)));
     const changed = capList(
       after
-        .filter((rec) => beforeById.has(rec.id) && JSON.stringify(beforeById.get(rec.id)) !== JSON.stringify(rec))
-        .map((rec) => ({ id: rec.id, before: beforeById.get(rec.id), after: rec })),
+        .filter(
+          (rec) =>
+            beforeById.has(rec.id) &&
+            JSON.stringify(beforeById.get(rec.id)) !== JSON.stringify(rec),
+        )
+        .map((rec) => ({
+          id: rec.id,
+          before: beforeById.get(rec.id),
+          after: rec,
+        })),
     );
     return {
       added: added.items,
@@ -550,13 +651,23 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     const href = anchor.getAttribute("href") ?? "";
     const hash = doc.location?.hash ?? "";
     if (hash === anchor.hash && hash !== "") return true;
-    if ((href === "#/" || href === "#") && (hash === "" || hash === "#/" || hash === "#")) return true;
-    return anchor.getAttribute("aria-current") === "page" || anchor.classList.contains("selected");
+    if (
+      (href === "#/" || href === "#") &&
+      (hash === "" || hash === "#/" || hash === "#")
+    )
+      return true;
+    return (
+      anchor.getAttribute("aria-current") === "page" ||
+      anchor.classList.contains("selected")
+    );
   };
 
   const filterLinks = (): HTMLAnchorElement[] =>
-    model.filters.filter((anchor) => anchor.isConnected && !isIgnored(anchor, mode));
-  const currentFilterLink = (): HTMLAnchorElement | null => filterLinks().find(isFilterCurrent) ?? null;
+    model.filters.filter(
+      (anchor) => anchor.isConnected && !isIgnored(anchor, mode),
+    );
+  const currentFilterLink = (): HTMLAnchorElement | null =>
+    filterLinks().find(isFilterCurrent) ?? null;
   const currentFilter = (): string | null => {
     const anchor = currentFilterLink();
     return anchor ? slug(textOf(anchor)) : null;
@@ -564,7 +675,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const orderedFilters = (): HTMLAnchorElement[] =>
     filterLinks()
       .slice()
-      .sort((x, y) => (ALL_FILTER.test(slug(textOf(y))) ? 1 : 0) - (ALL_FILTER.test(slug(textOf(x))) ? 1 : 0));
+      .sort(
+        (x, y) =>
+          (ALL_FILTER.test(slug(textOf(y))) ? 1 : 0) -
+          (ALL_FILTER.test(slug(textOf(x))) ? 1 : 0),
+      );
 
   /** Every record, capped, each marked with whether the current filter renders it. */
   const snapshot = (): {
@@ -576,7 +691,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   } => {
     const recs = records();
     const visible = new Set(rows().map((row) => idOf(row.rec)));
-    const capped = capList(recs.map((rec) => ({ ...publish(rec), visible: visible.has(idOf(rec)) })));
+    const capped = capList(
+      recs.map((rec) => ({ ...publish(rec), visible: visible.has(idOf(rec)) })),
+    );
     return {
       filter: currentFilter(),
       counts: countsOf(recs),
@@ -603,7 +720,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     if (fields || !liveList()) return;
     const rendered = rows();
     const recs = records();
-    if (rendered.length > 0) fields = inferFields(rendered[0]!.rec, rendered[0]!.li);
+    if (rendered.length > 0)
+      fields = inferFields(rendered[0]!.rec, rendered[0]!.li);
     else if (recs.length > 0) fields = inferFields(recs[0]!, null);
   };
 
@@ -636,10 +754,16 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    * which no derived tool may type into.
    */
   const ignoredNow = (intent: Intent): boolean => {
-    const element = intent.anchor && intent.anchor.isConnected ? intent.anchor : intent.resolve();
+    const element =
+      intent.anchor && intent.anchor.isConnected
+        ? intent.anchor
+        : intent.resolve();
     if (element && element.isConnected) intent.anchor = element;
     if (element === null || !element.isConnected) return false;
-    return isIgnored(element, mode) || (intent.kind === "add" && isSensitive(element));
+    return (
+      isIgnored(element, mode) ||
+      (intent.kind === "add" && isSensitive(element))
+    );
   };
 
   const refresh = (): void => {
@@ -649,11 +773,18 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   };
 
   /** Runs `body` between a before-snapshot and an after-snapshot; every result carries the diff and counts. */
-  const act = async (intent: Intent, action: string, body: Body): Promise<Args> => {
+  const act = async (
+    intent: Intent,
+    action: string,
+    body: Body,
+  ): Promise<Args> => {
     scan();
     if (ignoredNow(intent)) {
       return {
-        ...fail("unavailable", `"${intent.name}" is opted out (data-webmcp="ignore") right now`),
+        ...fail(
+          "unavailable",
+          `"${intent.name}" is opted out (data-webmcp="ignore") right now`,
+        ),
         ...snapshotFields(),
       };
     }
@@ -701,7 +832,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       serial(async () => {
         try {
           const intent = intents.get(key);
-          if (!intent) return failing("unavailable", `"${action}" is no longer derived from the page`);
+          if (!intent)
+            return failing(
+              "unavailable",
+              `"${action}" is no longer derived from the page`,
+            );
           const input = args && typeof args === "object" ? (args as Args) : {};
           return await act(intent, action, body(input));
         } catch (error) {
@@ -716,20 +851,34 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     return ok === true;
   };
 
-  const restoreFilter = async (original: HTMLAnchorElement | null): Promise<void> => {
+  const restoreFilter = async (
+    original: HTMLAnchorElement | null,
+  ): Promise<void> => {
     if (original && !isFilterCurrent(original)) await switchFilter(original);
   };
 
-  const switchedLabel = (to: HTMLAnchorElement, from: HTMLAnchorElement | null): string =>
+  const switchedLabel = (
+    to: HTMLAnchorElement,
+    from: HTMLAnchorElement | null,
+  ): string =>
     `${slug(textOf(to))} -> ${from ? slug(textOf(from)) : "restored"}`;
 
   /** The record an action targets: by id, or by its text field when that is unique. */
-  const resolveTarget = (args: Args): { rec: RecordValue } | { error: AutoFailure } => {
+  const resolveTarget = (
+    args: Args,
+  ): { rec: RecordValue } | { error: AutoFailure } => {
     const recs = records();
     const textField = fields?.text ?? null;
     if (args.id != null && args.id !== "") {
       const rec = recs.find((candidate) => idOf(candidate) === String(args.id));
-      return rec ? { rec } : { error: fail("not_found", `no ${noun()} with id "${String(args.id)}"`) };
+      return rec
+        ? { rec }
+        : {
+            error: fail(
+              "not_found",
+              `no ${noun()} with id "${String(args.id)}"`,
+            ),
+          };
     }
     const wanted = textField ? args[textField] : undefined;
     if (typeof wanted !== "string") {
@@ -742,16 +891,27 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     }
     let matches = recs.filter((rec) => rec[textField!] === wanted);
     if (matches.length === 0) {
-      matches = recs.filter((rec) => String(rec[textField!]).trim().toLowerCase() === wanted.trim().toLowerCase());
+      matches = recs.filter(
+        (rec) =>
+          String(rec[textField!]).trim().toLowerCase() ===
+          wanted.trim().toLowerCase(),
+      );
     }
-    if (matches.length === 0) return { error: fail("not_found", `no ${noun()} with ${textField} "${wanted}"`) };
+    if (matches.length === 0)
+      return {
+        error: fail("not_found", `no ${noun()} with ${textField} "${wanted}"`),
+      };
     if (matches.length > 1) {
       const candidates = capList(matches.map(publish));
       return {
-        error: fail("ambiguous", `${matches.length} ${plural()} have ${textField} "${wanted}"; pass id`, {
-          candidates: candidates.items,
-          truncated: candidates.truncated,
-        }),
+        error: fail(
+          "ambiguous",
+          `${matches.length} ${plural()} have ${textField} "${wanted}"; pass id`,
+          {
+            candidates: candidates.items,
+            truncated: candidates.truncated,
+          },
+        ),
       };
     }
     return { rec: matches[0]! };
@@ -763,7 +923,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     fn: (row: Row) => Promise<Args | AutoFailure>,
   ): Promise<Args | AutoFailure> => {
     const id = idOf(rec);
-    const find = (): Row | null => rows().find((row) => idOf(row.rec) === id) ?? null;
+    const find = (): Row | null =>
+      rows().find((row) => idOf(row.rec) === id) ?? null;
     let row = find();
     if (row) return fn(row);
     const original = currentFilterLink();
@@ -778,7 +939,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
     }
     try {
-      if (!row) return fail("not_rendered", `the ${noun()} exists in the data but no filter renders it`);
+      if (!row)
+        return fail(
+          "not_rendered",
+          `the ${noun()} exists in the data but no filter renders it`,
+        );
       const result = await fn(row);
       if (isFailure(result)) return result;
       return { ...result, filterSwitched: switchedLabel(switched!, original) };
@@ -793,7 +958,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     fn: (rendered: Row[]) => Promise<Args | AutoFailure>,
   ): Promise<Args | AutoFailure> => {
     const ids = new Set(recs.map(idOf));
-    const rendered = (): Row[] => rows().filter((row) => ids.has(idOf(row.rec)));
+    const rendered = (): Row[] =>
+      rows().filter((row) => ids.has(idOf(row.rec)));
     if (rendered().length === ids.size) return fn(rendered());
     const original = currentFilterLink();
     let best: HTMLAnchorElement | null = null;
@@ -806,7 +972,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
     }
     try {
-      if (!best) return fail("not_rendered", `no filter renders all the targeted ${plural()} at once`);
+      if (!best)
+        return fail(
+          "not_rendered",
+          `no filter renders all the targeted ${plural()} at once`,
+        );
       const result = await fn(rendered());
       if (isFailure(result)) return result;
       return { ...result, filterSwitched: switchedLabel(best, original) };
@@ -819,7 +989,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
 
   const targetSchema = (): Record<string, JsonSchema> => {
     const properties: Record<string, JsonSchema> = {
-      id: { type: "string", description: `id from ${nameOfKind("list") ?? fullName(`list_${plural()}`)}` },
+      id: {
+        type: "string",
+        description: `id from ${nameOfKind("list") ?? fullName(`list_${plural()}`)}`,
+      },
     };
     if (fields?.text) {
       properties[fields.text] = {
@@ -854,7 +1027,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    * and a changed name is a release of the old name and an acquire of the new
    * one inside the same reconcile.
    */
-  const retargetIntent = (intent: Intent, def: ToolDefinition<any>, marks: Marks): Intent => {
+  const retargetIntent = (
+    intent: Intent,
+    def: ToolDefinition<any>,
+    marks: Marks,
+  ): Intent => {
     let final: ToolDefinition<any> = def;
     let vetoed = false;
     if (onTool) {
@@ -865,7 +1042,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     if (intent.name !== final.name) {
       forgetName(intent);
       intent.name = final.name;
-      intent.normalized = intent.kind === "button" && !marks.explicit ? foldDigits(final.name) : null;
+      intent.normalized =
+        intent.kind === "button" && !marks.explicit
+          ? foldDigits(final.name)
+          : null;
       rememberName(intent);
     }
     intent.def = final;
@@ -916,7 +1096,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       label,
       // A name the markup chose is the author's, digits and all; only a derived
       // slug is folded, and only a folded slug can swallow a later candidate.
-      normalized: kind === "button" && !marks.explicit ? foldDigits(final.name) : null,
+      normalized:
+        kind === "button" && !marks.explicit ? foldDigits(final.name) : null,
       explicit: marks.explicit,
       markup: marks.signature,
       absent: 0,
@@ -957,13 +1138,23 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     description:
       overrides.description ??
       `Click the page-level "${label}" button (outside the list). Returns the list diff it caused (diff.removed/changed/added) and the updated list. Fails with error.code "unavailable" while the app hides the button.`,
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    annotations: { untrustedContentHint: true, consequentialHint: overrides.consequential ?? true },
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+    annotations: {
+      untrustedContentHint: true,
+      consequentialHint: overrides.consequential ?? true,
+    },
     execute: (args: unknown) =>
       execute(key, name, () => async () => {
         const element = resolve();
         if (!isShown(element, mode)) {
-          return fail("unavailable", `the "${label}" button is hidden by the app right now`);
+          return fail(
+            "unavailable",
+            `the "${label}" button is hidden by the app right now`,
+          );
         }
         (element as HTMLElement).click();
         await tick();
@@ -976,13 +1167,26 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    * name the tool was derived under stays put, so a control that renames itself
    * keeps its descriptor while the markup on it decides the rest.
    */
-  const relabelButton = (intent: Intent, button: Element, signature: string): void => {
+  const relabelButton = (
+    intent: Intent,
+    button: Element,
+    signature: string,
+  ): void => {
     const label = intent.label ?? nameOf(button);
     const overrides = overridesOf(button);
     const authored = markupName(button, overrides.name);
     const name = fullName(authored ?? (slug(label) || "button"));
-    const definition = buttonDefinition(intent.key, label, name, overrides, intent.resolve);
-    addIntent(intent.key, "button", definition, button, intent.resolve, { signature, explicit: authored !== null });
+    const definition = buttonDefinition(
+      intent.key,
+      label,
+      name,
+      overrides,
+      intent.resolve,
+    );
+    addIntent(intent.key, "button", definition, button, intent.resolve, {
+      signature,
+      explicit: authored !== null,
+    });
   };
 
   /**
@@ -993,7 +1197,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
    */
   const filterOverrides = (
     links: Element[],
-  ): { source: Element | null; name: string | null; description: string | null } => {
+  ): {
+    source: Element | null;
+    name: string | null;
+    description: string | null;
+  } => {
     let source: Element | null = null;
     let name: string | null = null;
     let description: string | null = null;
@@ -1021,7 +1229,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
           {
             name,
             description: `Read-only snapshot of the ${plural()} list: every ${noun()} with its stable id and fields (including ones hidden by the current filter, marked visible:false), counts, and the current filter. Call it to get ids; action tools already return the same snapshot.`,
-            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            inputSchema: {
+              type: "object",
+              properties: {},
+              additionalProperties: false,
+            },
             annotations: { readOnlyHint: true, untrustedContentHint: true },
             // The read-only tool answers from the page model instead of acting
             // on it, so it does not go through `execute`; it owes the same typed
@@ -1030,10 +1242,17 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
               serial(async () => {
                 try {
                   const self = intents.get("list");
-                  if (!self) return failing("unavailable", "the list is no longer derived from the page");
+                  if (!self)
+                    return failing(
+                      "unavailable",
+                      "the list is no longer derived from the page",
+                    );
                   scan();
                   if (ignoredNow(self)) {
-                    return failing("unavailable", `"${self.name}" is opted out (data-webmcp="ignore") right now`);
+                    return failing(
+                      "unavailable",
+                      `"${self.name}" is opted out (data-webmcp="ignore") right now`,
+                    );
                   }
                   learn();
                   return { ok: true, ...snapshotFields() };
@@ -1055,9 +1274,16 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       const overrides = overridesOf(entry);
       const authored = markupName(entry, overrides.name);
       const name = fullName(authored ?? `add_${noun()}`);
-      const marks: Marks = { signature: markupOf(entry), explicit: authored !== null };
+      const marks: Marks = {
+        signature: markupOf(entry),
+        explicit: authored !== null,
+      };
       const existing = intents.get("add");
-      if (!existing || existing.name !== name || existing.markup !== marks.signature) {
+      if (
+        !existing ||
+        existing.name !== name ||
+        existing.markup !== marks.signature
+      ) {
         const resolve = (): Element | null => model.entry;
         addIntent(
           "add",
@@ -1069,7 +1295,13 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
               `Add a ${noun()}: types text into the "${entryName}" field and ${strategy === "submit" ? "submits the form" : "presses Enter"}. Returns the created ${noun()} (diff.added, with its id) and the updated list. Per-${noun()} tools appear once the list has at least one ${noun()}.`,
             inputSchema: {
               type: "object",
-              properties: { text: { type: "string", minLength: 1, description: "text to enter" } },
+              properties: {
+                text: {
+                  type: "string",
+                  minLength: 1,
+                  description: "text to enter",
+                },
+              },
               required: ["text"],
               additionalProperties: false,
             },
@@ -1077,22 +1309,33 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
             execute: (args: unknown) =>
               execute("add", "add", (input) => async () => {
                 const anchor = intents.get("add")?.anchor ?? null;
-                const field = (anchor && anchor.isConnected ? anchor : model.entry) as Field | null;
+                const field = (
+                  anchor && anchor.isConnected ? anchor : model.entry
+                ) as Field | null;
                 if (!isShown(field, mode)) {
-                  return fail("unavailable", `the "${entryName}" field is not on the page right now`);
+                  return fail(
+                    "unavailable",
+                    `the "${entryName}" field is not on the page right now`,
+                  );
                 }
                 const text = String(input.text ?? "").trim();
-                if (!text) return fail("invalid_args", "text must be non-empty");
+                if (!text)
+                  return fail("invalid_args", "text must be non-empty");
                 const beforeIds = new Set(records().map(idOf));
                 const hadCollection = collection() !== null;
                 setValue(field!, text);
-                if (model.entryStrategy === "submit" && field!.form) field!.form.requestSubmit();
+                if (model.entryStrategy === "submit" && field!.form)
+                  field!.form.requestSubmit();
                 else pressKey(field!, "Enter");
                 await tick();
                 refresh();
                 if (!hadCollection) return { unverified: true };
                 const added = records().filter((r) => !beforeIds.has(idOf(r)));
-                if (added.length === 0) return fail("no_effect", `the app did not add anything for "${text}"`);
+                if (added.length === 0)
+                  return fail(
+                    "no_effect",
+                    `the app did not add anything for "${text}"`,
+                  );
                 return {};
               })(args),
           },
@@ -1126,7 +1369,8 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         if (variant) {
           // Same control, renumbered: it takes over the intent when the element
           // it was derived from is gone, and is otherwise skipped.
-          if (!(variant.anchor && variant.anchor.isConnected)) rebind(variant, button);
+          if (!(variant.anchor && variant.anchor.isConnected))
+            rebind(variant, button);
           variant.absent = 0;
           seen.add(variant);
           continue;
@@ -1137,12 +1381,21 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       const resolve = (): Element | null => {
         const anchor = intents.get(key)?.anchor ?? null;
         if (anchor && anchor.isConnected) return anchor;
-        return model.buttons.find((candidate) => nameOf(candidate) === label) ?? null;
+        return (
+          model.buttons.find((candidate) => nameOf(candidate) === label) ?? null
+        );
       };
-      const created = addIntent(key, "button", buttonDefinition(key, label, name, overrides, resolve), button, resolve, {
-        signature,
-        explicit: authored !== null,
-      });
+      const created = addIntent(
+        key,
+        "button",
+        buttonDefinition(key, label, name, overrides, resolve),
+        button,
+        resolve,
+        {
+          signature,
+          explicit: authored !== null,
+        },
+      );
       buttonIntents.set(button, created);
       seen.add(created);
     }
@@ -1156,7 +1409,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         intent.absent = 0;
         continue;
       }
-      const replacement = model.buttons.find((candidate) => nameOf(candidate) === intent.label);
+      const replacement = model.buttons.find(
+        (candidate) => nameOf(candidate) === intent.label,
+      );
       if (replacement) {
         rebind(intent, replacement);
         intent.absent = 0;
@@ -1173,7 +1428,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
     // The markup of every link, so an attribute on any of them re-derives the tool.
     const filterMarkup = links.map(markupOf).join("\0");
     const knownFilter = intents.get("filter");
-    if (links.length > 0 && (!knownFilter || knownFilter.markup !== filterMarkup)) {
+    if (
+      links.length > 0 &&
+      (!knownFilter || knownFilter.markup !== filterMarkup)
+    ) {
       const first = links[0]!;
       const overrides = filterOverrides(links);
       const authored = markupName(overrides.source, overrides.name);
@@ -1202,9 +1460,14 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
           execute: (args: unknown) =>
             execute("filter", "set_filter", (input) => async () => {
               const wanted = slug(input.filter);
-              const anchor = filterLinks().find((a) => slug(textOf(a)) === wanted);
+              const anchor = filterLinks().find(
+                (a) => slug(textOf(a)) === wanted,
+              );
               if (!anchor) {
-                return fail("invalid_args", `unknown filter "${String(input.filter)}"; options: ${optionsList.join(", ")}`);
+                return fail(
+                  "invalid_args",
+                  `unknown filter "${String(input.filter)}"; options: ${optionsList.join(", ")}`,
+                );
               }
               if (isFilterCurrent(anchor)) return { noop: true };
               const ok = await switchFilter(anchor);
@@ -1241,7 +1504,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
               properties: {
                 ...targetSchema(),
                 [bool]: { type: "boolean", default: true },
-                all: { type: "boolean", description: `apply to all ${plural()} instead of one` },
+                all: {
+                  type: "boolean",
+                  description: `apply to all ${plural()} instead of one`,
+                },
               },
               additionalProperties: false,
             },
@@ -1250,12 +1516,19 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
               execute("set", name, (input) => async () => {
                 const desired = input[bool] !== false;
                 if (input.all === true) {
-                  const targets = records().filter((rec) => !!rec[bool] !== desired);
+                  const targets = records().filter(
+                    (rec) => !!rec[bool] !== desired,
+                  );
                   if (targets.length === 0) return { noop: true };
                   return withRows(targets, async (rendered) => {
                     const bulk = model.bulk;
                     const allShown = rows().length === records().length;
-                    if (allShown && bulk && isShown(bulk, mode) && bulk.checked !== desired) {
+                    if (
+                      allShown &&
+                      bulk &&
+                      isShown(bulk, mode) &&
+                      bulk.checked !== desired
+                    ) {
                       bulk.click();
                       await tick();
                     } else {
@@ -1267,9 +1540,14 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
                         }
                       }
                     }
-                    const left = records().filter((rec) => !!rec[bool] !== desired).length;
+                    const left = records().filter(
+                      (rec) => !!rec[bool] !== desired,
+                    ).length;
                     return left > 0
-                      ? fail("no_effect", `${left} ${plural()} still have ${bool} != ${String(desired)}`)
+                      ? fail(
+                          "no_effect",
+                          `${left} ${plural()} still have ${bool} != ${String(desired)}`,
+                        )
                       : {};
                   });
                 }
@@ -1278,12 +1556,21 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
                 return withRow(target.rec, async (row) => {
                   if (!!row.rec[bool] === desired) return { noop: true };
                   const parts = itemParts(row.li);
-                  if (!parts.toggle) return fail("unsupported", `this ${noun()} has no toggle checkbox`);
+                  if (!parts.toggle)
+                    return fail(
+                      "unsupported",
+                      `this ${noun()} has no toggle checkbox`,
+                    );
                   parts.toggle.click();
                   await tick();
-                  const after = records().find((rec) => idOf(rec) === idOf(row.rec));
+                  const after = records().find(
+                    (rec) => idOf(rec) === idOf(row.rec),
+                  );
                   if (!after || !!after[bool] !== desired) {
-                    return fail("no_effect", `clicked the checkbox but ${bool} did not change`);
+                    return fail(
+                      "no_effect",
+                      `clicked the checkbox but ${bool} did not change`,
+                    );
                   }
                   return {};
                 });
@@ -1308,7 +1595,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
             description: `Change the ${text} of one ${noun()} in a single call, driving the app's own edit flow (double-click the ${text}, type, Enter). Target by id or current ${text}. Returns before/after (diff.changed) and the updated list.`,
             inputSchema: {
               type: "object",
-              properties: { ...targetSchema(), [newKey]: { type: "string", minLength: 1 } },
+              properties: {
+                ...targetSchema(),
+                [newKey]: { type: "string", minLength: 1 },
+              },
               required: [newKey],
               additionalProperties: false,
             },
@@ -1329,25 +1619,42 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
                   const id = idOf(row.rec);
                   if (row.rec[text] === next) return { noop: true };
                   const parts = itemParts(row.li);
-                  if (!parts.editTrigger) return fail("unsupported", `this ${noun()} has no edit affordance`);
+                  if (!parts.editTrigger)
+                    return fail(
+                      "unsupported",
+                      `this ${noun()} has no edit affordance`,
+                    );
                   doubleClick(parts.editTrigger);
                   await tick();
                   const editor = await until(() => {
                     const candidate = itemParts(row.li).editor;
-                    return candidate && candidate !== model.entry ? candidate : null;
+                    return candidate && candidate !== model.entry
+                      ? candidate
+                      : null;
                   }, 500);
-                  if (!editor) return fail("unsupported", `no editable field appeared after double-clicking the ${text}`);
+                  if (!editor)
+                    return fail(
+                      "unsupported",
+                      `no editable field appeared after double-clicking the ${text}`,
+                    );
                   setValue(editor, next);
                   pressKey(editor, "Enter");
                   await tick();
                   const after = records().find((rec) => idOf(rec) === id);
-                  if (!after) return fail("no_effect", `the ${noun()} disappeared while editing`);
+                  if (!after)
+                    return fail(
+                      "no_effect",
+                      `the ${noun()} disappeared while editing`,
+                    );
                   if (after[text] !== next) {
                     if (editor.isConnected) {
                       pressKey(editor, "Escape");
                       await tick();
                     }
-                    return fail("no_effect", `the app did not accept the new ${text}`);
+                    return fail(
+                      "no_effect",
+                      `the app did not accept the new ${text}`,
+                    );
                   }
                   return {};
                 });
@@ -1369,7 +1676,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       // keeps what the last row said.
       const remove = sample ? itemParts(sample.li).remove : null;
       const signature = remove ? markupOf(remove) : (existing?.markup ?? "");
-      if (!existing || existing.name !== name || existing.markup !== signature) {
+      if (
+        !existing ||
+        existing.name !== name ||
+        existing.markup !== signature
+      ) {
         const removeLabel = nameOf(remove) || "remove";
         const consequential = overridesOf(remove).consequential ?? true;
         addIntent(
@@ -1378,8 +1689,15 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
           {
             name,
             description: `Remove one ${noun()} by clicking its "${removeLabel}" button. Target by id${known.text ? ` or ${known.text}` : ""}. Returns the removed ${noun()} (diff.removed) and the updated list.`,
-            inputSchema: { type: "object", properties: targetSchema(), additionalProperties: false },
-            annotations: { untrustedContentHint: true, consequentialHint: consequential },
+            inputSchema: {
+              type: "object",
+              properties: targetSchema(),
+              additionalProperties: false,
+            },
+            annotations: {
+              untrustedContentHint: true,
+              consequentialHint: consequential,
+            },
             execute: (args: unknown) =>
               execute("delete", name, (input) => async () => {
                 const target = resolveTarget(input);
@@ -1387,11 +1705,18 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
                 return withRow(target.rec, async (row) => {
                   const id = idOf(row.rec);
                   const parts = itemParts(row.li);
-                  if (!parts.remove) return fail("unsupported", `this ${noun()} has no remove button`);
+                  if (!parts.remove)
+                    return fail(
+                      "unsupported",
+                      `this ${noun()} has no remove button`,
+                    );
                   (parts.remove as HTMLElement).click();
                   await tick();
                   if (records().some((rec) => idOf(rec) === id)) {
-                    return fail("no_effect", `clicked "${removeLabel}" but the ${noun()} is still there`);
+                    return fail(
+                      "no_effect",
+                      `clicked "${removeLabel}" but the ${noun()} is still there`,
+                    );
                   }
                   return {};
                 });
@@ -1416,7 +1741,10 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
   const ageStructure = (): void => {
     for (const intent of intents.values()) {
       if (intent.kind === "button") continue;
-      const anchor = intent.anchor && intent.anchor.isConnected ? intent.anchor : intent.resolve();
+      const anchor =
+        intent.anchor && intent.anchor.isConnected
+          ? intent.anchor
+          : intent.resolve();
       if (anchor && anchor.isConnected) {
         intent.anchor = anchor;
         intent.absent = 0;
@@ -1448,7 +1776,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       }
       return;
     }
-    const discovered = new Map(collected.map((intent, index) => [intent, index] as const));
+    const discovered = new Map(
+      collected.map((intent, index) => [intent, index] as const),
+    );
     const inDocument = new Map<Intent, number>();
     model.buttons.forEach((button, index) => {
       const intent = buttonIntents.get(button);
@@ -1461,7 +1791,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
       // takes a slot before the buttons the scan named on its own.
       const byExplicit = (first.explicit ? 0 : 1) - (second.explicit ? 0 : 1);
       if (byExplicit !== 0) return byExplicit;
-      const byDocument = (inDocument.get(first) ?? OFF_PAGE) - (inDocument.get(second) ?? OFF_PAGE);
+      const byDocument =
+        (inDocument.get(first) ?? OFF_PAGE) -
+        (inDocument.get(second) ?? OFF_PAGE);
       if (byDocument !== 0) return byDocument;
       return discovered.get(first)! - discovered.get(second)!;
     });
@@ -1543,7 +1875,11 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         // Every failure of a derived tool is typed and carries the current
         // snapshot, so the registry's own schema validation stays off: it would
         // answer INVALID_INPUT without either.
-        intent.handle = registry.acquire(intent.def, { source: "auto", owner: OWNER, validateInput: false });
+        intent.handle = registry.acquire(intent.def, {
+          source: "auto",
+          owner: OWNER,
+          validateInput: false,
+        });
       } else if (!wanted && intent.handle !== null) {
         intent.handle.release();
         intent.handle = null;
@@ -1605,7 +1941,9 @@ export function startAutoTools(options: StartAutoToolsOptions): AutoToolsControl
         live.push({
           name: intent.name,
           kind: intent.kind,
-          status: intent.handle ? intent.handle.status : ("released" as ToolStatus),
+          status: intent.handle
+            ? intent.handle.status
+            : ("released" as ToolStatus),
           reason: intent.reason,
         });
       }

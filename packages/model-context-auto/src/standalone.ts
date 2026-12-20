@@ -68,14 +68,19 @@ const querySafe = (selector: string): Element | null => {
 const readMode = (value: string | undefined): AutoMode => {
   if (value === undefined || value === "opt-out") return "opt-out";
   if (value === "opt-in") return "opt-in";
-  console.warn(`${LOG_PREFIX} data-mode "${value}" is not a mode (opt-out, opt-in); deriving in opt-out mode`);
+  console.warn(
+    `${LOG_PREFIX} data-mode "${value}" is not a mode (opt-out, opt-in); deriving in opt-out mode`,
+  );
   return "opt-out";
 };
 
 const readOptions = (): StandaloneOptions => {
   const data: DOMStringMap = document.currentScript?.dataset ?? {};
   const root = data.root ? querySafe(data.root) : null;
-  if (data.root && !root) console.warn(`${LOG_PREFIX} data-root "${data.root}" matched nothing; using the document`);
+  if (data.root && !root)
+    console.warn(
+      `${LOG_PREFIX} data-root "${data.root}" matched nothing; using the document`,
+    );
   return {
     prefix: data.prefix ?? "",
     discover: data.discover === "controls" ? "controls" : "lists",
@@ -106,10 +111,13 @@ const boot = (): StandaloneApi => {
     console.warn(`${LOG_PREFIX} ${UNSUPPORTED_MESSAGE}`);
   }
   let stopped = false;
-  const tools = (): AutoToolInfo[] => (controller && !stopped ? controller.tools() : []);
+  const tools = (): AutoToolInfo[] =>
+    controller && !stopped ? controller.tools() : [];
 
   // A panel the page refuses (a strict CSP, a claimed tag) is a warning; the tools stay.
-  const hud: HudController | null = options.hud ? mountHudFor(registry, tools, LOG_PREFIX, options.mode) : null;
+  const hud: HudController | null = options.hud
+    ? mountHudFor(registry, tools, LOG_PREFIX, options.mode)
+    : null;
 
   const api: StandaloneApi = {
     alive: true,
@@ -129,7 +137,10 @@ const boot = (): StandaloneApi => {
   return api;
 };
 
-const globalWindow = window as unknown as Record<string, StandaloneApi | undefined>;
+const globalWindow = window as unknown as Record<
+  string,
+  StandaloneApi | undefined
+>;
 const previous = globalWindow[NAMESPACE];
 
 if (previous && previous.alive) {
@@ -137,8 +148,15 @@ if (previous && previous.alive) {
 } else {
   try {
     const api = boot();
-    Object.defineProperty(window, NAMESPACE, { value: api, configurable: true, enumerable: false, writable: true });
+    Object.defineProperty(window, NAMESPACE, {
+      value: api,
+      configurable: true,
+      enumerable: false,
+      writable: true,
+    });
   } catch (error) {
-    console.warn(`${LOG_PREFIX} did not start: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(
+      `${LOG_PREFIX} did not start: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }

@@ -30,7 +30,13 @@ const descriptors = (tools: Array<Record<string, unknown>>): string =>
   );
 
 /** A page of nothing but page-level buttons: every intent the engine holds is one of them. */
-function Buttons({ labels, onClick }: { labels: string[]; onClick?: (label: string) => void }) {
+function Buttons({
+  labels,
+  onClick,
+}: {
+  labels: string[];
+  onClick?: (label: string) => void;
+}) {
   return (
     <div>
       {labels.map((label) => (
@@ -47,7 +53,9 @@ function LiveCountToggle({ count }: { count: number }) {
   const [clicks, setClicks] = useState(0);
   return (
     <div>
-      <button onClick={() => setClicks((value) => value + 1)}>{`WebMCP on · ${count} tools`}</button>
+      <button
+        onClick={() => setClicks((value) => value + 1)}
+      >{`WebMCP on · ${count} tools`}</button>
       <span data-testid="clicks">{clicks}</span>
     </div>
   );
@@ -86,7 +94,13 @@ function LateList({ labels, list }: { labels: string[]; list: boolean }) {
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               const title = event.currentTarget.value.trim();
-              if (title) setTodos((current) => current.concat({ id: `placeholder-id-${current.length + 1}`, title }));
+              if (title)
+                setTodos((current) =>
+                  current.concat({
+                    id: `placeholder-id-${current.length + 1}`,
+                    title,
+                  }),
+                );
             }}
           />
           <BoardList todos={todos} />
@@ -97,7 +111,17 @@ function LateList({ labels, list }: { labels: string[]; list: boolean }) {
 }
 
 /** Nine more page-level buttons around a page that already has one. */
-const NINE = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India"];
+const NINE = [
+  "Alpha",
+  "Bravo",
+  "Charlie",
+  "Delta",
+  "Echo",
+  "Foxtrot",
+  "Golf",
+  "Hotel",
+  "India",
+];
 
 /** A dialog whose button exists only while it is open. */
 function HelpDialog({ open }: { open: boolean }) {
@@ -121,7 +145,12 @@ describe("Name stability for a control whose accessible name changes", () => {
 
     expect(h.names()).toEqual(["webmcp_on_21_tools"]);
     expect(controller.tools()).toEqual([
-      { name: "webmcp_on_21_tools", kind: "button", status: "registered", reason: null },
+      {
+        name: "webmcp_on_21_tools",
+        kind: "button",
+        status: "registered",
+        reason: null,
+      },
     ]);
     expect(h.fake.calls.register).toHaveLength(registrations);
     expect(h.fake.calls.abort).toHaveLength(0);
@@ -130,19 +159,31 @@ describe("Name stability for a control whose accessible name changes", () => {
     // Still bound to that button: the call reaches the control the page shows now.
     const result = await h.call("webmcp_on_21_tools");
     expect(result.ok).toBe(true);
-    expect(h.container.querySelector('[data-testid="clicks"]')!.textContent).toBe("1");
+    expect(
+      h.container.querySelector('[data-testid="clicks"]')!.textContent,
+    ).toBe("1");
   });
 
   it("follows the control to the element a re-render put in its place", async () => {
     const h = await setup();
     const clicked: string[] = [];
-    await h.render(<Buttons labels={["Page 1 of 5"]} onClick={(label) => clicked.push(label)} />);
+    await h.render(
+      <Buttons
+        labels={["Page 1 of 5"]}
+        onClick={(label) => clicked.push(label)}
+      />,
+    );
     const controller = start(h);
     await h.fake.settle();
     expect(h.names()).toEqual(["page_1_of_5"]);
 
     // A different key means a different element, so the intent has to re-anchor.
-    await h.render(<Buttons labels={["Page 2 of 5"]} onClick={(label) => clicked.push(label)} />);
+    await h.render(
+      <Buttons
+        labels={["Page 2 of 5"]}
+        onClick={(label) => clicked.push(label)}
+      />,
+    );
     controller.rescan();
     await h.fake.settle();
 
@@ -173,7 +214,9 @@ describe("Bounded growth", () => {
     const h = await setup();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      await h.render(<Buttons labels={["One", "Two", "Three", "Four", "Five"]} />);
+      await h.render(
+        <Buttons labels={["One", "Two", "Three", "Four", "Five"]} />,
+      );
       const controller = start(h, { maxTools: 3 });
       await h.fake.settle();
 
@@ -203,7 +246,9 @@ describe("Bounded growth", () => {
     try {
       // Twelve buttons against three slots: nine of them find no slot, and the
       // report a status panel renders stays bounded by the cap.
-      await h.render(<Buttons labels={["One", "Two", "Three", "Four", ...NINE]} />);
+      await h.render(
+        <Buttons labels={["One", "Two", "Three", "Four", ...NINE]} />,
+      );
       const controller = start(h, { maxTools: 3 });
       await h.fake.settle();
 
@@ -242,8 +287,19 @@ describe("Bounded growth", () => {
       await h.fake.settle();
 
       expect(h.names()).toEqual([...FULL, "alpha"].sort());
-      expect(controller.tools().filter((tool) => tool.reason === "capped")).toEqual(
-        ["bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india"].map((name) => ({
+      expect(
+        controller.tools().filter((tool) => tool.reason === "capped"),
+      ).toEqual(
+        [
+          "bravo",
+          "charlie",
+          "delta",
+          "echo",
+          "foxtrot",
+          "golf",
+          "hotel",
+          "india",
+        ].map((name) => ({
           name,
           kind: "button",
           status: "released",
@@ -260,21 +316,25 @@ describe("Bounded growth", () => {
     const h = await setup();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      await h.render(<LateList list={false} labels={["One", "Two", "Three", "Four"]} />);
+      await h.render(
+        <LateList list={false} labels={["One", "Two", "Three", "Four"]} />,
+      );
       const controller = start(h, { maxTools: 4 });
       await h.fake.settle();
       expect(h.names()).toEqual(["four", "one", "three", "two"]);
       const registrations = h.fake.calls.register.length;
       const yielded = descriptors(
-        (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter((tool) =>
-          ["three", "four"].includes(tool.name as string),
+        (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter(
+          (tool) => ["three", "four"].includes(tool.name as string),
         ),
       );
       // The counter a ChatGPT-style host reads: the registry coalesces every
       // registration and release of one task into a single observed change.
       const changes = h.registry.budget.changes;
 
-      await h.render(<LateList list labels={["One", "Two", "Three", "Four"]} />);
+      await h.render(
+        <LateList list labels={["One", "Two", "Three", "Four"]} />,
+      );
       controller.rescan();
       await h.fake.settle();
 
@@ -284,14 +344,21 @@ describe("Bounded growth", () => {
         { name: "two", kind: "button", status: "registered", reason: null },
         { name: "three", kind: "button", status: "released", reason: "capped" },
         { name: "four", kind: "button", status: "released", reason: "capped" },
-        { name: "list_todos", kind: "list", status: "registered", reason: null },
+        {
+          name: "list_todos",
+          kind: "list",
+          status: "registered",
+          reason: null,
+        },
         { name: "add_todo", kind: "add", status: "registered", reason: null },
       ]);
-      expect(h.fake.calls.abort.map((call) => call.name)).toEqual(["three", "four"]);
-      expect(h.fake.calls.register.slice(registrations).map((call) => call.name)).toEqual([
-        "list_todos",
-        "add_todo",
+      expect(h.fake.calls.abort.map((call) => call.name)).toEqual([
+        "three",
+        "four",
       ]);
+      expect(
+        h.fake.calls.register.slice(registrations).map((call) => call.name),
+      ).toEqual(["list_todos", "add_todo"]);
       expect(h.registry.budget.changes).toBe(changes + 1);
 
       // The first two buttons leave; the two that yielded take the slots back
@@ -305,15 +372,20 @@ describe("Bounded growth", () => {
       expect(controller.tools()).toEqual([
         { name: "three", kind: "button", status: "registered", reason: null },
         { name: "four", kind: "button", status: "registered", reason: null },
-        { name: "list_todos", kind: "list", status: "registered", reason: null },
+        {
+          name: "list_todos",
+          kind: "list",
+          status: "registered",
+          reason: null,
+        },
         { name: "add_todo", kind: "add", status: "registered", reason: null },
         { name: "one", kind: "button", status: "released", reason: "gone" },
         { name: "two", kind: "button", status: "released", reason: "gone" },
       ]);
       expect(
         descriptors(
-          (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter((tool) =>
-            ["three", "four"].includes(tool.name as string),
+          (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter(
+            (tool) => ["three", "four"].includes(tool.name as string),
           ),
         ),
       ).toBe(yielded);
@@ -329,7 +401,20 @@ describe("Bounded growth", () => {
 
     // A toast per name: each one registers a tool, then leaves the page for
     // good. Nothing shares a slug, so the digit fold never merges two of them.
-    const names = ["ada", "bo", "cy", "dee", "eve", "fay", "gil", "hal", "ivy", "jo", "kit", "lou"];
+    const names = [
+      "ada",
+      "bo",
+      "cy",
+      "dee",
+      "eve",
+      "fay",
+      "gil",
+      "hal",
+      "ivy",
+      "jo",
+      "kit",
+      "lou",
+    ];
     for (const name of names) {
       await h.render(<Buttons labels={[`Undo delete of ${name}`]} />);
       controller.rescan();
@@ -342,9 +427,24 @@ describe("Bounded growth", () => {
     expect(h.names()).toEqual([]);
     // The reported set is bounded by maxTools too, and holds the newest releases.
     expect(controller.tools()).toEqual([
-      { name: "undo_delete_of_jo", kind: "button", status: "released", reason: "gone" },
-      { name: "undo_delete_of_kit", kind: "button", status: "released", reason: "gone" },
-      { name: "undo_delete_of_lou", kind: "button", status: "released", reason: "gone" },
+      {
+        name: "undo_delete_of_jo",
+        kind: "button",
+        status: "released",
+        reason: "gone",
+      },
+      {
+        name: "undo_delete_of_kit",
+        kind: "button",
+        status: "released",
+        reason: "gone",
+      },
+      {
+        name: "undo_delete_of_lou",
+        kind: "button",
+        status: "released",
+        reason: "gone",
+      },
     ]);
   });
 
@@ -392,46 +492,60 @@ describe("Tools of controls that are gone are released", () => {
     const controller = start(h);
     await h.fake.settle();
     expect(h.names()).toEqual(["got_it"]);
-    const descriptor = descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>);
+    const descriptor = descriptors(
+      h.fake.tools() as unknown as Array<Record<string, unknown>>,
+    );
 
     await h.render(<HelpDialog open={false} />);
     await settleScan();
     await h.fake.settle();
     // One scan is not enough: an element replaced in a single commit costs nothing.
     expect(h.names()).toEqual(["got_it"]);
-    expect(controller.tools()).toEqual([{ name: "got_it", kind: "button", status: "registered", reason: null }]);
+    expect(controller.tools()).toEqual([
+      { name: "got_it", kind: "button", status: "registered", reason: null },
+    ]);
 
     controller.rescan();
     await h.fake.settle();
     expect(h.names()).toEqual([]);
-    expect(controller.tools()).toEqual([{ name: "got_it", kind: "button", status: "released", reason: "gone" }]);
+    expect(controller.tools()).toEqual([
+      { name: "got_it", kind: "button", status: "released", reason: "gone" },
+    ]);
     expect(h.fake.calls.abort.map((call) => call.name)).toEqual(["got_it"]);
 
     await h.render(<HelpDialog open />);
     await settleScan();
     await h.fake.settle();
     expect(h.names()).toEqual(["got_it"]);
-    expect(descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>)).toBe(descriptor);
-    expect(controller.tools()).toEqual([{ name: "got_it", kind: "button", status: "registered", reason: null }]);
+    expect(
+      descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>),
+    ).toBe(descriptor);
+    expect(controller.tools()).toEqual([
+      { name: "got_it", kind: "button", status: "registered", reason: null },
+    ]);
   });
 
   it("hands a list's slots to the live buttons when the list unmounts", async () => {
     const h = await setup();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      await h.render(<LateList list labels={["One", "Two", "Three", "Four"]} />);
+      await h.render(
+        <LateList list labels={["One", "Two", "Three", "Four"]} />,
+      );
       const controller = start(h, { maxTools: 4 });
       await h.fake.settle();
       expect(h.names()).toEqual(["add_todo", "list_todos", "one", "two"]);
       const structure = descriptors(
-        (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter((tool) =>
-          ["list_todos", "add_todo"].includes(tool.name as string),
+        (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter(
+          (tool) => ["list_todos", "add_todo"].includes(tool.name as string),
         ),
       );
 
       // The list leaves the page. Its two tools would otherwise answer for
       // something that is not rendered, holding slots two live buttons need.
-      await h.render(<LateList list={false} labels={["One", "Two", "Three", "Four"]} />);
+      await h.render(
+        <LateList list={false} labels={["One", "Two", "Three", "Four"]} />,
+      );
       await settleScan();
       await h.fake.settle();
       // One scan is not enough: an element replaced in a single commit costs nothing.
@@ -442,7 +556,12 @@ describe("Tools of controls that are gone are released", () => {
 
       expect(h.names()).toEqual(["four", "one", "three", "two"]);
       expect(controller.tools()).toEqual([
-        { name: "list_todos", kind: "list", status: "released", reason: "gone" },
+        {
+          name: "list_todos",
+          kind: "list",
+          status: "released",
+          reason: "gone",
+        },
         { name: "add_todo", kind: "add", status: "released", reason: "gone" },
         { name: "one", kind: "button", status: "registered", reason: null },
         { name: "two", kind: "button", status: "registered", reason: null },
@@ -451,15 +570,17 @@ describe("Tools of controls that are gone are released", () => {
       ]);
 
       // The list comes back and takes its slots again, descriptors unchanged.
-      await h.render(<LateList list labels={["One", "Two", "Three", "Four"]} />);
+      await h.render(
+        <LateList list labels={["One", "Two", "Three", "Four"]} />,
+      );
       controller.rescan();
       await h.fake.settle();
 
       expect(h.names()).toEqual(["add_todo", "list_todos", "one", "two"]);
       expect(
         descriptors(
-          (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter((tool) =>
-            ["list_todos", "add_todo"].includes(tool.name as string),
+          (h.fake.tools() as unknown as Array<Record<string, unknown>>).filter(
+            (tool) => ["list_todos", "add_todo"].includes(tool.name as string),
           ),
         ),
       ).toBe(structure);
@@ -481,7 +602,9 @@ describe("Tools of controls that are gone are released", () => {
     await h.fake.settle();
 
     expect(h.names()).toEqual([]);
-    expect(controller.tools()).toEqual([{ name: "undo", kind: "button", status: "released", reason: "ignored" }]);
+    expect(controller.tools()).toEqual([
+      { name: "undo", kind: "button", status: "released", reason: "ignored" },
+    ]);
 
     h.container.querySelector("button")!.removeAttribute("data-webmcp");
     controller.rescan();

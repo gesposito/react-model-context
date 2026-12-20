@@ -1,10 +1,19 @@
 // The read-only snapshot tool: forced hints, an input schema that tolerates
 // stray members, a result read at call time and no browser call for a
 // re-render.
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { useState } from "react";
 import { createRegistry, type Registry } from "model-context";
-import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+} from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ToolScope } from "../src/components";
 import { ModelContextProvider } from "../src/context";
@@ -18,7 +27,11 @@ describe("Snapshot tool", () => {
 
   beforeEach(() => {
     fake = createFakeModelContext({ preset: "chrome152" });
-    registry = createRegistry({ modelContext: fake.modelContext, dev: true, warn: () => {} });
+    registry = createRegistry({
+      modelContext: fake.modelContext,
+      dev: true,
+      warn: () => {},
+    });
   });
 
   afterEach(() => {
@@ -31,10 +44,17 @@ describe("Snapshot tool", () => {
     useSnapshotTool("get_board", () => ({ notes, revision: notes.length }), {
       description: "Everything on the board.",
       title: "Board",
-      annotations: { readOnlyHint: false, untrustedContentHint: false, consequentialHint: false },
+      annotations: {
+        readOnlyHint: false,
+        untrustedContentHint: false,
+        consequentialHint: false,
+      },
     });
     return (
-      <button type="button" onClick={() => setNotes((previous) => [...previous, "b"])}>
+      <button
+        type="button"
+        onClick={() => setNotes((previous) => [...previous, "b"])}
+      >
         add
       </button>
     );
@@ -54,7 +74,10 @@ describe("Snapshot tool", () => {
     });
     // Chrome 152 reflects the two hints it knows; `consequentialHint` lands from 153.
     const listed = fake.tools().find((tool) => tool.name === "get_board")!;
-    expect(listed.annotations).toMatchObject({ readOnlyHint: true, untrustedContentHint: true });
+    expect(listed.annotations).toMatchObject({
+      readOnlyHint: true,
+      untrustedContentHint: true,
+    });
     expect(listed.title).toBe("Board");
   });
 
@@ -66,14 +89,19 @@ describe("Snapshot tool", () => {
     );
     await settle();
     await act(async () => {
-      await expect(fake.executeTool("get_board", {})).resolves.toEqual({ notes: ["a"], revision: 1 });
+      await expect(fake.executeTool("get_board", {})).resolves.toEqual({
+        notes: ["a"],
+        revision: 1,
+      });
     });
 
     await act(async () => {
       fireEvent.click(screen.getByText("add"));
     });
     await act(async () => {
-      await expect(fake.executeTool("get_board", { stray: 1 })).resolves.toEqual({
+      await expect(
+        fake.executeTool("get_board", { stray: 1 }),
+      ).resolves.toEqual({
         notes: ["a", "b"],
         revision: 2,
       });
@@ -94,7 +122,10 @@ describe("Snapshot tool", () => {
     await settle();
     expect(fake.tools().map((tool) => tool.name)).toEqual(["board.get_board"]);
     await act(async () => {
-      await expect(fake.executeTool("board.get_board", {})).resolves.toEqual({ notes: ["a"], revision: 1 });
+      await expect(fake.executeTool("board.get_board", {})).resolves.toEqual({
+        notes: ["a"],
+        revision: 1,
+      });
     });
   });
 });

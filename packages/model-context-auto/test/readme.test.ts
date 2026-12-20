@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
+const read = (path: string): string =>
+  readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
 
 const readme = read("README.md");
 const engine = read("src/engine.ts");
@@ -63,17 +64,30 @@ describe("README: Auto mode", () => {
 
   it("names every tool kind the engine derives", () => {
     const auto = section("Auto mode");
-    for (const tool of ["list_<items>", "add_<item>", "set_filter", "set_<item>_<flag>", "edit_<item>", "delete_<item>"]) {
+    for (const tool of [
+      "list_<items>",
+      "add_<item>",
+      "set_filter",
+      "set_<item>_<flag>",
+      "edit_<item>",
+      "delete_<item>",
+    ]) {
       expect(auto, `${tool} is undocumented`).toContain(`\`${tool}\``);
     }
-    expect(auto).toContain("four tools from an empty list and seven once a row exists");
+    expect(auto).toContain(
+      "four tools from an empty list and seven once a row exists",
+    );
   });
 
   it("states the result shape, every failure code and the annotations", () => {
     const auto = section("Auto mode");
     const codes = /export type AutoErrorCode =([\s\S]*?);/.exec(engine)![1]!;
-    for (const code of [...codes.matchAll(/"(\w+)"/g)].map((match) => match[1]!)) {
-      expect(auto, `error code ${code} is undocumented`).toContain(`\`${code}\``);
+    for (const code of [...codes.matchAll(/"(\w+)"/g)].map(
+      (match) => match[1]!,
+    )) {
+      expect(auto, `error code ${code} is undocumented`).toContain(
+        `\`${code}\``,
+      );
     }
     expect(auto).toContain("untrustedContentHint");
     expect(auto).toContain("readOnlyHint");
@@ -108,7 +122,9 @@ describe("README: Auto mode", () => {
     expect(cost).toContain("### Cost");
     expect(cost).toContain("Chrome for Testing 153");
     for (const measured of ["6.4 ms", "12 ms", "4.6 ms", "428 ms", "6.3 ms"]) {
-      expect(cost, `${measured} is not in the Cost section`).toContain(measured);
+      expect(cost, `${measured} is not in the Cost section`).toContain(
+        measured,
+      );
     }
     // What a notification actually costs: a claim lookup per slot, and a claim
     // lookup is a walk of the registry's holders rather than an index read.
@@ -118,10 +134,14 @@ describe("README: Auto mode", () => {
 
   it("carries what reading the markup adds to a scan", () => {
     const cost = section("Auto mode");
-    expect(cost.replace(/\s+/g, " ")).toContain("a second `closest` per candidate");
+    expect(cost.replace(/\s+/g, " ")).toContain(
+      "a second `closest` per candidate",
+    );
     expect(cost).toContain("form[toolname]");
     for (const measured of ["19 ms", "18 ms", "4.9 ms", "4.2 ms"]) {
-      expect(cost, `${measured} is not in the Cost section`).toContain(measured);
+      expect(cost, `${measured} is not in the Cost section`).toContain(
+        measured,
+      );
     }
   });
 
@@ -137,8 +157,12 @@ describe("README: Standalone bundle and bookmarklet", () => {
   const bundle = section("Standalone bundle and bookmarklet");
 
   it("gives every data attribute the standalone reads a row in its table", () => {
-    const documented = tableRows(bundle.slice(bundle.indexOf("| Attribute | Value | Default |")));
-    const read = [...standalone.matchAll(/^\/\/\s{3}(data-[\w-]+)\s/gm)].map((match) => match[1]!);
+    const documented = tableRows(
+      bundle.slice(bundle.indexOf("| Attribute | Value | Default |")),
+    );
+    const read = [...standalone.matchAll(/^\/\/\s{3}(data-[\w-]+)\s/gm)].map(
+      (match) => match[1]!,
+    );
     expect(read).toHaveLength(5);
     expect(documented.sort()).toEqual([...read].sort());
   });
@@ -155,7 +179,9 @@ describe("README: Standalone bundle and bookmarklet", () => {
   it("names the browser requirement and what window.__webmcpAuto exposes", () => {
     expect(bundle).toContain("chrome://flags/#enable-webmcp-testing");
     expect(bundle).toContain("origin-trial token");
-    expect(bundle).toContain("`{ alive, reinjections, version, tools(), stop(), registry }`");
+    expect(bundle).toContain(
+      "`{ alive, reinjections, version, tools(), stop(), registry }`",
+    );
     expect(bundle).toContain("dist/standalone.global.js");
     expect(bundle).toContain("<rmc-auto-hud>");
   });

@@ -17,7 +17,8 @@ import {
   type ToolDefinition,
 } from "../types";
 
-export type FakePreset = "chrome150" | "chrome152" | "chrome153" | "chatgpt" | "polyfill";
+export type FakePreset =
+  "chrome150" | "chrome152" | "chrome153" | "chatgpt" | "polyfill";
 
 export const FAKE_PRESETS: readonly FakePreset[] = [
   "chrome150",
@@ -83,7 +84,10 @@ export interface FakeBudget {
 
 export interface ChatGPTShimExtras {
   codexGetTools(): Array<RegisteredToolLike & { registrationId: string }>;
-  codexExecuteTool(tool: { name: string; registrationId?: string }, input: string): Promise<string>;
+  codexExecuteTool(
+    tool: { name: string; registrationId?: string },
+    input: string,
+  ): Promise<string>;
 }
 
 export type FakeModelContextObject = ModelContextLike &
@@ -111,7 +115,11 @@ export interface FakeModelContext {
    * first, then `codexExecuteTool` with the listed registrationId, under the
    * host's call cap and budget cut-off). Resolves with the parsed result.
    */
-  executeTool(name: string, args?: Record<string, unknown>, options?: ExecuteToolOptions): Promise<unknown>;
+  executeTool(
+    name: string,
+    args?: Record<string, unknown>,
+    options?: ExecuteToolOptions,
+  ): Promise<unknown>;
   calls: {
     register: FakeRegisterCall[];
     abort: FakeAbortCall[];
@@ -222,19 +230,26 @@ interface Registration {
 
 const DISABLED_MESSAGE =
   "WebMCP is disabled for this page because the site's WebMCP configuration exceeds supported limits";
-const TRANSIENT_MESSAGE = "The operation failed for an unknown transient reason.";
+const TRANSIENT_MESSAGE =
+  "The operation failed for an unknown transient reason.";
 const THREW_MESSAGE =
   "Tool was executed but the invocation failed. For example, the script function threw an error.";
 
-const domException = (name: string, message: string): DOMException => new DOMException(message, name);
-const unknownError = (message: string): DOMException => domException("UnknownError", message);
+const domException = (name: string, message: string): DOMException =>
+  new DOMException(message, name);
+const unknownError = (message: string): DOMException =>
+  domException("UnknownError", message);
 
 const errorName = (error: unknown): string =>
-  error !== null && typeof error === "object" && "name" in error ? String(error.name) : String(error);
+  error !== null && typeof error === "object" && "name" in error
+    ? String(error.name)
+    : String(error);
 
-const compareNames = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const compareNames = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
-const utf8Length = (text: string): number => new TextEncoder().encode(text).length;
+const utf8Length = (text: string): number =>
+  new TextEncoder().encode(text).length;
 
 const isAbortSignalLike = (value: unknown): value is AbortSignal =>
   value !== null &&
@@ -246,8 +261,13 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 interface ChromeImpl {
-  registerTool(tool: ToolDefinition<any>, options?: RegisterToolOptions): void | Promise<void>;
-  getTools(options?: GetToolsOptions): RegisteredToolLike[] | Promise<RegisteredToolLike[]>;
+  registerTool(
+    tool: ToolDefinition<any>,
+    options?: RegisterToolOptions,
+  ): void | Promise<void>;
+  getTools(
+    options?: GetToolsOptions,
+  ): RegisteredToolLike[] | Promise<RegisteredToolLike[]>;
   executeTool(
     tool: RegisteredToolLike,
     input: ExecuteToolInput,
@@ -265,11 +285,16 @@ class FakeChromeModelContext extends EventTarget implements ModelContextLike {
     this.#impl = impl;
   }
 
-  registerTool(tool: ToolDefinition<any>, options?: RegisterToolOptions): void | Promise<void> {
+  registerTool(
+    tool: ToolDefinition<any>,
+    options?: RegisterToolOptions,
+  ): void | Promise<void> {
     return this.#impl.registerTool(tool, options);
   }
 
-  getTools(options?: GetToolsOptions): RegisteredToolLike[] | Promise<RegisteredToolLike[]> {
+  getTools(
+    options?: GetToolsOptions,
+  ): RegisteredToolLike[] | Promise<RegisteredToolLike[]> {
     return this.#impl.getTools(options);
   }
 
@@ -296,12 +321,17 @@ class FakeChromeModelContext extends EventTarget implements ModelContextLike {
   }
 }
 
-export function createFakeModelContext(options: FakeModelContextOptions = {}): FakeModelContext {
+export function createFakeModelContext(
+  options: FakeModelContextOptions = {},
+): FakeModelContext {
   const preset = options.preset ?? "chrome152";
   const profile = PROFILES[preset];
   const policy = options.policy ?? "allow";
   const origin =
-    options.origin ?? (typeof location !== "undefined" ? location.origin : "https://placeholder.test");
+    options.origin ??
+    (typeof location !== "undefined"
+      ? location.origin
+      : "https://placeholder.test");
   const chatgpt = {
     maxChanges: 10,
     maxDescriptorBytes: 65_536,
@@ -311,30 +341,52 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
 
   const registry = new Map<string, Registration>();
   const log: string[] = [];
-  const calls: FakeModelContext["calls"] = { register: [], abort: [], execute: [], toolchange: [] };
-  const budget: FakeBudget = { changes: 0, descriptorBytes: 0, disabled: false, reason: null };
+  const calls: FakeModelContext["calls"] = {
+    register: [],
+    abort: [],
+    execute: [],
+    toolchange: [],
+  };
+  const budget: FakeBudget = {
+    changes: 0,
+    descriptorBytes: 0,
+    disabled: false,
+    reason: null,
+  };
   let nextRegistrationId = 1;
   let lastObserved = "[]";
 
   const names = (): string[] => [...registry.keys()].sort(compareNames);
-  const sortedRegistrations = (): Registration[] => names().map((name) => registry.get(name)!);
+  const sortedRegistrations = (): Registration[] =>
+    names().map((name) => registry.get(name)!);
 
   // ---- registration -------------------------------------------------------
 
   function prepare(tool: unknown, opts: unknown): Registration {
-    if (!isPlainObject(tool)) throw new TypeError("registerTool: argument 1 is not an object.");
-    const { name, description, execute, inputSchema } = tool as Partial<ToolDefinition<any>>;
-    if (typeof name !== "string") throw new TypeError("registerTool: required member 'name' is not a string.");
+    if (!isPlainObject(tool))
+      throw new TypeError("registerTool: argument 1 is not an object.");
+    const { name, description, execute, inputSchema } = tool as Partial<
+      ToolDefinition<any>
+    >;
+    if (typeof name !== "string")
+      throw new TypeError(
+        "registerTool: required member 'name' is not a string.",
+      );
     if (typeof description !== "string") {
-      throw new TypeError("registerTool: required member 'description' is not a string.");
+      throw new TypeError(
+        "registerTool: required member 'description' is not a string.",
+      );
     }
     if (typeof execute !== "function") {
-      throw new TypeError("registerTool: required member 'execute' is not a function.");
+      throw new TypeError(
+        "registerTool: required member 'execute' is not a function.",
+      );
     }
     if (inputSchema !== undefined && !isPlainObject(inputSchema)) {
       throw new TypeError("registerTool: 'inputSchema' is not an object.");
     }
-    if (opts !== undefined && !isPlainObject(opts)) throw new TypeError("registerTool: argument 2 is not an object.");
+    if (opts !== undefined && !isPlainObject(opts))
+      throw new TypeError("registerTool: argument 2 is not an object.");
     const signal = (opts as RegisterToolOptions | undefined)?.signal;
     if (signal !== undefined && !isAbortSignalLike(signal)) {
       throw new TypeError("registerTool: 'signal' is not an AbortSignal.");
@@ -344,19 +396,30 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
       try {
         schemaJson = JSON.stringify(inputSchema);
       } catch (error) {
-        throw new TypeError(`registerTool: 'inputSchema' is not serialisable (${errorName(error)}).`);
+        throw new TypeError(
+          `registerTool: 'inputSchema' is not serialisable (${errorName(error)}).`,
+        );
       }
     }
     if (policy === "deny") {
-      throw domException("NotAllowedError", 'Access to the feature "tools" is disallowed by permissions policy.');
+      throw domException(
+        "NotAllowedError",
+        'Access to the feature "tools" is disallowed by permissions policy.',
+      );
     }
     if (!TOOL_NAME_PATTERN.test(name)) {
-      throw new TypeError(`registerTool: invalid tool name ${JSON.stringify(name)}.`);
+      throw new TypeError(
+        `registerTool: invalid tool name ${JSON.stringify(name)}.`,
+      );
     }
-    if (description === "") throw domException("InvalidStateError", "Description is required.");
+    if (description === "")
+      throw domException("InvalidStateError", "Description is required.");
     const exposedTo = (opts as RegisterToolOptions | undefined)?.exposedTo;
     if (profile.shape === "chrome" && exposedTo?.includes("*")) {
-      throw domException("SecurityError", "Only secure origins are allowed in the exposedTo list.");
+      throw domException(
+        "SecurityError",
+        "Only secure origins are allowed in the exposedTo list.",
+      );
     }
     if (registry.has(name)) {
       throw domException(
@@ -378,7 +441,10 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
 
   function add(reg: Registration, signal: AbortSignal | undefined): void {
     registry.set(reg.name, reg);
-    if (signal) signal.addEventListener("abort", () => unregister(reg, signal.reason), { once: true });
+    if (signal)
+      signal.addEventListener("abort", () => unregister(reg, signal.reason), {
+        once: true,
+      });
     onMutation();
   }
 
@@ -393,7 +459,10 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
     onMutation();
   }
 
-  function registerTool(tool: ToolDefinition<any>, opts?: RegisterToolOptions): void | Promise<void> {
+  function registerTool(
+    tool: ToolDefinition<any>,
+    opts?: RegisterToolOptions,
+  ): void | Promise<void> {
     const name = isPlainObject(tool) ? String(tool.name) : String(tool);
     calls.register.push({ name, tool, options: opts });
     log.push(`register ${name}`);
@@ -427,7 +496,9 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
       }
       const signal = opts?.signal;
       if (signal?.aborted) {
-        log.push(`register-rejected ${name} ${errorName(signal.reason)} pre-aborted`);
+        log.push(
+          `register-rejected ${name} ${errorName(signal.reason)} pre-aborted`,
+        );
         reject(signal.reason);
         return;
       }
@@ -468,14 +539,18 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
 
   // ---- listing ------------------------------------------------------------
 
-  function echoAnnotations(annotations: ToolAnnotations | undefined): ToolAnnotations | null {
-    if (profile.shape === "chatgpt") return annotations ? { ...annotations } : null;
+  function echoAnnotations(
+    annotations: ToolAnnotations | undefined,
+  ): ToolAnnotations | null {
+    if (profile.shape === "chatgpt")
+      return annotations ? { ...annotations } : null;
     if (!annotations) return null;
     const echoed: ToolAnnotations = {
       readOnlyHint: annotations.readOnlyHint === true,
       untrustedContentHint: annotations.untrustedContentHint === true,
     };
-    if (profile.echoConsequentialHint) echoed.consequentialHint = annotations.consequentialHint === true;
+    if (profile.echoConsequentialHint)
+      echoed.consequentialHint = annotations.consequentialHint === true;
     return echoed;
   }
 
@@ -514,8 +589,13 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
     return profile.getToolsAsync ? Promise.resolve(list) : list;
   }
 
-  function codexGetTools(): Array<RegisteredToolLike & { registrationId: string }> {
-    return sortedRegistrations().map((reg) => ({ ...toRegistered(reg), registrationId: reg.registrationId }));
+  function codexGetTools(): Array<
+    RegisteredToolLike & { registrationId: string }
+  > {
+    return sortedRegistrations().map((reg) => ({
+      ...toRegistered(reg),
+      registrationId: reg.registrationId,
+    }));
   }
 
   // The ChatGPT host lists the page's tools once per agent turn (and whenever
@@ -549,7 +629,9 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
     return profile.shape === "chrome" ? tools() : observeChatGPT();
   }
 
-  function observeChatGPT(): Array<RegisteredToolLike & { registrationId: string }> {
+  function observeChatGPT(): Array<
+    RegisteredToolLike & { registrationId: string }
+  > {
     log.push(`observe [${names().join(",")}]`);
     recordObservation();
     return codexGetTools();
@@ -566,7 +648,8 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
       } catch {
         serialized = undefined;
       }
-      if (serialized === undefined) throw new Error("WebMCP tool result is not JSON-serializable.");
+      if (serialized === undefined)
+        throw new Error("WebMCP tool result is not JSON-serializable.");
       return serialized;
     }
     if (result === undefined) return null;
@@ -624,17 +707,25 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
       callerSignal.addEventListener("abort", onCallerAbort, { once: true });
     }
 
-    const execute = reg.tool.execute as (args: unknown, ctx?: unknown) => unknown;
+    const execute = reg.tool.execute as (
+      args: unknown,
+      ctx?: unknown,
+    ) => unknown;
     let outcome: Promise<unknown>;
     try {
-      if (profile.executeContext === "none") outcome = Promise.resolve(execute(args));
+      if (profile.executeContext === "none")
+        outcome = Promise.resolve(execute(args));
       else if (profile.executeContext === "signal") {
-        outcome = Promise.resolve(execute(args, { signal: new AbortController().signal }));
+        outcome = Promise.resolve(
+          execute(args, { signal: new AbortController().signal }),
+        );
       } else {
         outcome = Promise.resolve(
           execute(args, {
             async requestUserInteraction() {
-              throw new Error("requestUserInteraction is not supported by the Codex WebMCP shim.");
+              throw new Error(
+                "requestUserInteraction is not supported by the Codex WebMCP shim.",
+              );
             },
           }),
         );
@@ -662,7 +753,10 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
       },
       (error) => {
         log.push(`execute-failed ${name} ${errorName(error)}`);
-        const surfaced = profile.executeFailure === "original" ? error : unknownError(THREW_MESSAGE);
+        const surfaced =
+          profile.executeFailure === "original"
+            ? error
+            : unknownError(THREW_MESSAGE);
         queueMicrotask(() => finish(() => reject(surfaced)));
       },
     );
@@ -675,11 +769,17 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
   ): Promise<string | null> {
     return new Promise((resolve, reject) => {
       if (!isPlainObject(tool) || typeof tool.name !== "string") {
-        reject(new TypeError("executeTool: argument 1 is not a RegisteredTool."));
+        reject(
+          new TypeError("executeTool: argument 1 is not a RegisteredTool."),
+        );
         return;
       }
       if (input === undefined) {
-        reject(new TypeError("executeTool: 2 arguments required, but only 1 present."));
+        reject(
+          new TypeError(
+            "executeTool: 2 arguments required, but only 1 present.",
+          ),
+        );
         return;
       }
       if (typeof input !== "string") {
@@ -697,7 +797,10 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
     });
   }
 
-  function executeToolChatGPT(tool: RegisteredToolLike, input: ExecuteToolInput): Promise<string | null> {
+  function executeToolChatGPT(
+    tool: RegisteredToolLike,
+    input: ExecuteToolInput,
+  ): Promise<string | null> {
     return new Promise((resolve, reject) => {
       if (!isPlainObject(input)) {
         reject(new Error("WebMCP executeTool requires an object input."));
@@ -709,21 +812,30 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
         if (serialized === undefined) throw new Error();
         args = JSON.parse(serialized);
       } catch {
-        reject(new Error("WebMCP executeTool requires a JSON-serializable object input."));
+        reject(
+          new Error(
+            "WebMCP executeTool requires a JSON-serializable object input.",
+          ),
+        );
         return;
       }
       invoke(String(tool?.name), args, undefined, resolve, reject);
     });
   }
 
-  function codexExecuteTool(tool: { name: string; registrationId?: string }, input: string): Promise<string> {
+  function codexExecuteTool(
+    tool: { name: string; registrationId?: string },
+    input: string,
+  ): Promise<string> {
     return new Promise((resolve, reject) => {
       let args: unknown;
       try {
         if (typeof input !== "string") throw new Error();
         args = JSON.parse(input);
       } catch {
-        reject(new Error("WebMCP executeTool requires a JSON-stringified input."));
+        reject(
+          new Error("WebMCP executeTool requires a JSON-stringified input."),
+        );
         return;
       }
       if (!isPlainObject(args)) {
@@ -733,10 +845,20 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
       const name = String(tool?.name);
       const reg = registry.get(name);
       if (reg && reg.registrationId !== tool.registrationId) {
-        reject(new Error(`WebMCP tool ${JSON.stringify(name)} is stale. Call fetchTools() again.`));
+        reject(
+          new Error(
+            `WebMCP tool ${JSON.stringify(name)} is stale. Call fetchTools() again.`,
+          ),
+        );
         return;
       }
-      invoke(name, args, undefined, (value) => resolve(value ?? "null"), reject);
+      invoke(
+        name,
+        args,
+        undefined,
+        (value) => resolve(value ?? "null"),
+        reject,
+      );
     });
   }
 
@@ -751,12 +873,20 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
       const observed = observeChatGPT();
       if (budget.disabled) throw new Error(DISABLED_MESSAGE);
       const listed = observed.find((tool) => tool.name === name);
-      const handle = listed ? { name, registrationId: listed.registrationId } : { name };
+      const handle = listed
+        ? { name, registrationId: listed.registrationId }
+        : { name };
       const call = codexExecuteTool(handle, JSON.stringify(args));
       call.catch(() => {});
       const raw = await new Promise<string>((resolve, reject) => {
         const timer = setTimeout(
-          () => reject(domException("TimeoutError", `WebMCP tool call timed out after ${chatgpt.callTimeoutMs} ms.`)),
+          () =>
+            reject(
+              domException(
+                "TimeoutError",
+                `WebMCP tool call timed out after ${chatgpt.callTimeoutMs} ms.`,
+              ),
+            ),
           chatgpt.callTimeoutMs,
         );
         call.then(
@@ -782,7 +912,11 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
 
   let modelContext: FakeModelContextObject;
   if (profile.shape === "chrome") {
-    const chrome = new FakeChromeModelContext({ registerTool, getTools, executeTool: executeToolChrome });
+    const chrome = new FakeChromeModelContext({
+      registerTool,
+      getTools,
+      executeTool: executeToolChrome,
+    });
     eventTarget = chrome;
     modelContext = chrome;
   } else {
@@ -798,12 +932,18 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
     // An own property so a `POLYFILL_MARKER in context` test sees it, and
     // non-enumerable so `Object.keys` and a JSON view of the context are the
     // same as on the Chrome presets.
-    Object.defineProperty(modelContext, POLYFILL_MARKER, { value: true, enumerable: false });
+    Object.defineProperty(modelContext, POLYFILL_MARKER, {
+      value: true,
+      enumerable: false,
+    });
   }
 
   // ---- install ------------------------------------------------------------
 
-  let installed: { target: object; previous: PropertyDescriptor | undefined } | null = null;
+  let installed: {
+    target: object;
+    previous: PropertyDescriptor | undefined;
+  } | null = null;
 
   function uninstall(): void {
     if (!installed) return;
@@ -814,10 +954,17 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
   }
 
   function install(target?: object): () => void {
-    const host = target ?? (typeof document !== "undefined" ? document : undefined);
-    if (!host) throw new TypeError("install: no target given and no document in this environment.");
+    const host =
+      target ?? (typeof document !== "undefined" ? document : undefined);
+    if (!host)
+      throw new TypeError(
+        "install: no target given and no document in this environment.",
+      );
     uninstall();
-    installed = { target: host, previous: Object.getOwnPropertyDescriptor(host, "modelContext") };
+    installed = {
+      target: host,
+      previous: Object.getOwnPropertyDescriptor(host, "modelContext"),
+    };
     Object.defineProperty(host, "modelContext", {
       value: modelContext,
       configurable: true,
@@ -828,7 +975,8 @@ export function createFakeModelContext(options: FakeModelContextOptions = {}): F
   }
 
   async function settle(): Promise<void> {
-    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let i = 0; i < 3; i += 1)
+      await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
   return {

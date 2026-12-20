@@ -35,7 +35,11 @@ describe("activity-feed: One entry per routed call", () => {
 
   it("gives every entry an id unique per page load", () => {
     const store = createActivityStore();
-    const ids = [store.begin("a", {}).id, store.begin("b", {}).id, createActivityStore().begin("c", {}).id];
+    const ids = [
+      store.begin("a", {}).id,
+      store.begin("b", {}).id,
+      createActivityStore().begin("c", {}).id,
+    ];
     expect(new Set(ids).size).toBe(3);
   });
 });
@@ -49,13 +53,23 @@ describe("activity-feed: Thrown errors close the entry", () => {
     store.fail(plain.id, new Error("boom"));
     const text = store.begin("placeholder_text", {});
     store.fail(text.id, "just a string");
-    expect(store.getSnapshot().map((entry) => [entry.status, entry.code, entry.message])).toEqual([
+    expect(
+      store
+        .getSnapshot()
+        .map((entry) => [entry.status, entry.code, entry.message]),
+    ).toEqual([
       ["error", "RangeError", "out of range"],
       ["error", "EXECUTE_FAILED", "boom"],
       ["error", "EXECUTE_FAILED", "just a string"],
     ]);
-    expect(classifyThrown(new RangeError("x"))).toEqual({ code: "RangeError", message: "x" });
-    expect(classifyThrown({ name: "Custom", message: "m" })).toEqual({ code: "Custom", message: "m" });
+    expect(classifyThrown(new RangeError("x"))).toEqual({
+      code: "RangeError",
+      message: "x",
+    });
+    expect(classifyThrown({ name: "Custom", message: "m" })).toEqual({
+      code: "Custom",
+      message: "m",
+    });
   });
 });
 
@@ -63,18 +77,33 @@ describe("activity-feed: Structured failures are errors", () => {
   it("classifies { ok: false, error } and { isError: true } as errors", () => {
     const store = createActivityStore();
     const declined = store.begin("placeholder_declined", {});
-    store.settle(declined.id, { ok: false, error: { code: "DECLINED", message: "no" } });
+    store.settle(declined.id, {
+      ok: false,
+      error: { code: "DECLINED", message: "no" },
+    });
     const mcp = store.begin("placeholder_mcp", {});
     store.settle(mcp.id, { isError: true, message: "tool said no" });
     const shapeless = store.begin("placeholder_shapeless", {});
     store.settle(shapeless.id, { ok: false });
-    expect(store.getSnapshot().map((entry) => [entry.status, entry.code, entry.message])).toEqual([
+    expect(
+      store
+        .getSnapshot()
+        .map((entry) => [entry.status, entry.code, entry.message]),
+    ).toEqual([
       ["error", "DECLINED", "no"],
       ["error", "EXECUTE_FAILED", "tool said no"],
       ["error", "EXECUTE_FAILED", null],
     ]);
-    expect(classifyResult({ ok: true })).toEqual({ status: "ok", code: null, message: null });
-    expect(classifyResult(null)).toEqual({ status: "ok", code: null, message: null });
+    expect(classifyResult({ ok: true })).toEqual({
+      status: "ok",
+      code: null,
+      message: null,
+    });
+    expect(classifyResult(null)).toEqual({
+      status: "ok",
+      code: null,
+      message: null,
+    });
   });
 });
 
@@ -84,11 +113,23 @@ describe("activity-feed: Presence", () => {
     expect(store.getPresence()).toBe(IDLE_PRESENCE);
     expect(store.getSnapshot()).toBe(EMPTY_ACTIVITY);
     const a = store.begin("a", {});
-    expect(store.getPresence()).toEqual({ status: "working", tool: "a", inFlight: 1 });
+    expect(store.getPresence()).toEqual({
+      status: "working",
+      tool: "a",
+      inFlight: 1,
+    });
     const b = store.begin("b", {});
-    expect(store.getPresence()).toEqual({ status: "working", tool: "b", inFlight: 2 });
+    expect(store.getPresence()).toEqual({
+      status: "working",
+      tool: "b",
+      inFlight: 2,
+    });
     store.settle(a.id, { ok: true });
-    expect(store.getPresence()).toEqual({ status: "working", tool: "b", inFlight: 1 });
+    expect(store.getPresence()).toEqual({
+      status: "working",
+      tool: "b",
+      inFlight: 1,
+    });
     store.settle(b.id, { ok: true });
     expect(store.getPresence()).toEqual(IDLE_PRESENCE);
     expect(Object.isFrozen(IDLE_PRESENCE)).toBe(true);
@@ -102,11 +143,21 @@ describe("activity-feed: Retention", () => {
       const entry = store.begin("placeholder_capped", { value });
       store.settle(entry.id, { ok: true });
     }
-    const running = store.begin("placeholder_running", { value: "x".repeat(50) });
+    const running = store.begin("placeholder_running", {
+      value: "x".repeat(50),
+    });
     const snapshot = store.getSnapshot();
     expect(snapshot).toHaveLength(4);
-    expect(snapshot.filter((entry) => entry.status === "running").map((entry) => entry.id)).toEqual([running.id]);
-    expect(snapshot.filter((entry) => entry.status !== "running").map((entry) => entry.tool)).toEqual([
+    expect(
+      snapshot
+        .filter((entry) => entry.status === "running")
+        .map((entry) => entry.id),
+    ).toEqual([running.id]);
+    expect(
+      snapshot
+        .filter((entry) => entry.status !== "running")
+        .map((entry) => entry.tool),
+    ).toEqual([
       "placeholder_capped",
       "placeholder_capped",
       "placeholder_capped",
@@ -128,7 +179,10 @@ describe("activity-feed: Retention", () => {
       "placeholder_4",
     ]);
     store.settle(first.id, { ok: true });
-    expect(store.getSnapshot().map((entry) => entry.tool)).toEqual(["placeholder_3", "placeholder_4"]);
+    expect(store.getSnapshot().map((entry) => entry.tool)).toEqual([
+      "placeholder_3",
+      "placeholder_4",
+    ]);
 
     const defaults = createActivityStore();
     for (let i = 0; i < 101; i += 1) {
@@ -155,7 +209,10 @@ describe("activity-feed: Links a wrapper adds", () => {
     const entry = store.begin("t", {});
     store.link(entry.id, "inv_1");
     store.touched("inv_1", "t", ["a", "b", "a"]);
-    expect(store.getSnapshot()[0]).toMatchObject({ invocationId: "inv_1", touched: ["a", "b"] });
+    expect(store.getSnapshot()[0]).toMatchObject({
+      invocationId: "inv_1",
+      touched: ["a", "b"],
+    });
     store.touched("inv_1", "t", ["b", "c"]);
     expect(store.getSnapshot()[0]!.touched).toEqual(["a", "b", "c"]);
   });
@@ -166,9 +223,15 @@ describe("activity-feed: Links a wrapper adds", () => {
     store.settle(older.id, { ok: true });
     const running = store.begin("t", {});
     store.touched("inv_unknown", "t", ["z"]);
-    expect(store.getSnapshot().map((entry) => entry.touched)).toEqual([[], ["z"]]);
+    expect(store.getSnapshot().map((entry) => entry.touched)).toEqual([
+      [],
+      ["z"],
+    ]);
     store.touched("inv_unknown", "other", ["ignored"]);
-    expect(store.getSnapshot().map((entry) => entry.touched)).toEqual([[], ["z"]]);
+    expect(store.getSnapshot().map((entry) => entry.touched)).toEqual([
+      [],
+      ["z"],
+    ]);
     expect(running.touched).toEqual([]);
   });
 
@@ -224,7 +287,8 @@ describe("activity-feed: Snapshot semantics", () => {
       expect(reported).toEqual([thrown]);
     } finally {
       process.off("uncaughtException", capture);
-      for (const listener of runnerListeners) process.on("uncaughtException", listener);
+      for (const listener of runnerListeners)
+        process.on("uncaughtException", listener);
       unsubscribe();
     }
   });

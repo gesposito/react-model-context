@@ -4,7 +4,13 @@
 // tab, collapse button, hotkey with focus management, Escape). React's
 // delegated events reach elements inside the shadow root through the portal's
 // container.
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,14 +26,19 @@ import {
   type WebMCPToolDefinition,
 } from "../src/index";
 import { AgentPanel, type PanelCatalog } from "../src/panel/index";
-import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+} from "model-context/testing";
 
 const HOST = "rmc-agent-panel";
 const NARROW = "(max-width: 1199px)";
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -61,7 +72,8 @@ const q = <T extends Element = HTMLElement>(selector: string): T => {
   return found;
 };
 
-const qa = (selector: string): string[] => [...root().querySelectorAll(selector)].map((el) => el.textContent ?? "");
+const qa = (selector: string): string[] =>
+  [...root().querySelectorAll(selector)].map((el) => el.textContent ?? "");
 
 const toolNames = (): string[] => qa(".rmc-tool .rmc-tool-name");
 
@@ -73,7 +85,10 @@ const rowOf = (name: string): HTMLElement => {
   return found;
 };
 
-const scopeTitles = (): string[] => [...root().querySelectorAll(".rmc-scope")].map((el) => (el.firstChild?.textContent ?? "").trim());
+const scopeTitles = (): string[] =>
+  [...root().querySelectorAll(".rmc-scope")].map((el) =>
+    (el.firstChild?.textContent ?? "").trim(),
+  );
 
 /** A media mock: every query in `matching` matches. */
 function mockMedia(matching: string[]): () => void {
@@ -90,21 +105,51 @@ function mockMedia(matching: string[]): () => void {
       dispatchEvent: () => false,
     }) as MediaQueryList) as typeof window.matchMedia;
   return () => {
-    if (original === undefined) delete (window as { matchMedia?: unknown }).matchMedia;
+    if (original === undefined)
+      delete (window as { matchMedia?: unknown }).matchMedia;
     else window.matchMedia = original;
   };
 }
 
-function Tool({ name, execute = () => ({ ok: true }) }: { name: string; execute?: WebMCPToolDefinition<typeof SCHEMA>["execute"] }) {
-  useWebMCPTool({ name, description: "placeholder description", inputSchema: SCHEMA, execute }, { owner: "Tool" });
+function Tool({
+  name,
+  execute = () => ({ ok: true }),
+}: {
+  name: string;
+  execute?: WebMCPToolDefinition<typeof SCHEMA>["execute"];
+}) {
+  useWebMCPTool(
+    {
+      name,
+      description: "placeholder description",
+      inputSchema: SCHEMA,
+      execute,
+    },
+    { owner: "Tool" },
+  );
   return null;
 }
 
 /** A tool with the enabled switch a <ToolScope> would provide; `sticky` keeps the browser registration while off. */
-function ScopedTool({ name, enabled, sticky }: { name: string; enabled: boolean; sticky?: boolean }) {
+function ScopedTool({
+  name,
+  enabled,
+  sticky,
+}: {
+  name: string;
+  enabled: boolean;
+  sticky?: boolean;
+}) {
   useWebMCPTool(
-    { name, description: "placeholder description", inputSchema: SCHEMA, execute: () => ({ ok: true }) },
-    sticky === undefined ? { enabled, owner: "ScopedTool" } : { enabled, sticky, owner: "ScopedTool" },
+    {
+      name,
+      description: "placeholder description",
+      inputSchema: SCHEMA,
+      execute: () => ({ ok: true }),
+    },
+    sticky === undefined
+      ? { enabled, owner: "ScopedTool" }
+      : { enabled, sticky, owner: "ScopedTool" },
   );
   return null;
 }
@@ -140,7 +185,10 @@ describe("AgentPanel", () => {
     restoreMedia = null;
   });
 
-  const mount = (children: ReactNode, panel: Partial<React.ComponentProps<typeof AgentPanel>> = {}) =>
+  const mount = (
+    children: ReactNode,
+    panel: Partial<React.ComponentProps<typeof AgentPanel>> = {},
+  ) =>
     render(
       <ModelContextProvider modelContext={fake.modelContext} dev={false}>
         {children}
@@ -167,7 +215,9 @@ describe("AgentPanel", () => {
     // The panel's own rules live inside the shadow root and start at :host.
     expect(root().querySelector("style")?.textContent).toContain(":host");
     expect(document.head.textContent).not.toContain(".rmc-root");
-    expect(q(".rmc-body").getAttribute("aria-label")).toBe("What the agent can see");
+    expect(q(".rmc-body").getAttribute("aria-label")).toBe(
+      "What the agent can see",
+    );
     expect(host().style.position).toBe("fixed");
     expect(host().style.pointerEvents).toBe("none");
   });
@@ -194,7 +244,9 @@ describe("AgentPanel", () => {
     cleanup();
 
     mount(<Tool name="one" />, { placement: "left", title: "Agent view" });
-    await waitFor(() => expect(host().getAttribute("data-placement")).toBe("left"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-placement")).toBe("left"),
+    );
     expect(q(".rmc-root").getAttribute("data-placement")).toBe("left");
     expect(q(".rmc-body").getAttribute("aria-label")).toBe("Agent view");
     cleanup();
@@ -202,7 +254,9 @@ describe("AgentPanel", () => {
     // Below 1200px the panel is a bottom sheet, closed to begin with.
     restoreMedia = mockMedia([NARROW]);
     mount(<Tool name="one" />, { placement: "left" });
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
     expect(host().getAttribute("data-placement")).toBe("sheet");
   });
 
@@ -210,12 +264,16 @@ describe("AgentPanel", () => {
     mount(<Tool name="one" />);
     await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
     expect(q(".rmc-root").hasAttribute("data-open")).toBe(true);
-    expect(q<HTMLButtonElement>(".rmc-tab").getAttribute("aria-expanded")).toBe("true");
+    expect(q<HTMLButtonElement>(".rmc-tab").getAttribute("aria-expanded")).toBe(
+      "true",
+    );
     cleanup();
 
     restoreMedia = mockMedia([NARROW]);
     mount(<Tool name="one" />);
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
     cleanup();
 
     // `defaultOpen` overrides the width once, at mount.
@@ -228,7 +286,9 @@ describe("AgentPanel", () => {
     mount(<Tool name="one" />, { onOpenChange });
     await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
     fireEvent.click(q(".rmc-tab"));
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     expect(q("#rmc-body").hasAttribute("inert")).toBe(true);
     fireEvent.click(q(".rmc-tab"));
@@ -236,14 +296,18 @@ describe("AgentPanel", () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
     expect(q("#rmc-body").hasAttribute("inert")).toBe(false);
     fireEvent.click(q(".rmc-collapse"));
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
     expect(onOpenChange).toHaveBeenCalledTimes(3);
   });
 
   it("follows the open prop when controlled and only reports the request", async () => {
     const onOpenChange = vi.fn();
     const utils = mount(<Tool name="one" />, { open: false, onOpenChange });
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
     fireEvent.click(q(".rmc-tab"));
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
     await sleep(20);
@@ -262,26 +326,50 @@ describe("AgentPanel", () => {
     document.body.append(outside);
     try {
       mount(<Tool name="one" />, { defaultOpen: false });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("closed"),
+      );
       outside.focus();
       expect(document.activeElement).toBe(outside);
 
       // Not an Apple platform in jsdom: mod is Control, and Command alone does nothing.
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", metaKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ".",
+            metaKey: true,
+            bubbles: true,
+          }),
+        );
       });
       expect(host().getAttribute("data-state")).toBe("closed");
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", ctrlKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ".",
+            ctrlKey: true,
+            bubbles: true,
+          }),
+        );
       });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("open"),
+      );
       expect(document.activeElement).toBe(host());
       expect(root().activeElement?.id).toBe("rmc-body");
 
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", ctrlKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ".",
+            ctrlKey: true,
+            bubbles: true,
+          }),
+        );
       });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("closed"),
+      );
       expect(document.activeElement).toBe(outside);
 
       // Opened from the tab (a keyboard user's Enter) and closed by the hotkey, focus stays on the tab.
@@ -289,23 +377,43 @@ describe("AgentPanel", () => {
       tab.focus();
       expect(root().activeElement).toBe(tab);
       fireEvent.click(tab);
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("open"),
+      );
       expect(root().activeElement).toBe(tab);
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", ctrlKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ".",
+            ctrlKey: true,
+            bubbles: true,
+          }),
+        );
       });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("closed"),
+      );
       expect(document.activeElement).toBe(host());
       expect(root().activeElement).toBe(tab);
 
       // Opened by the hotkey while the tab has focus, closing goes back to the tab.
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", ctrlKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ".",
+            ctrlKey: true,
+            bubbles: true,
+          }),
+        );
       });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("open"),
+      );
       expect(root().activeElement?.id).toBe("rmc-body");
       fireEvent.click(q(".rmc-collapse"));
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("closed"),
+      );
       expect(root().activeElement).toBe(tab);
     } finally {
       outside.remove();
@@ -313,22 +421,44 @@ describe("AgentPanel", () => {
   });
 
   it("uses Command for mod on Apple platforms", async () => {
-    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    Object.defineProperty(navigator, "platform", {
+      value: "MacIntel",
+      configurable: true,
+    });
     try {
       mount(<Tool name="one" />, { defaultOpen: false });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("closed"),
+      );
       expect(q(".rmc-kbd").textContent).toBe("⌘.");
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", ctrlKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ".",
+            ctrlKey: true,
+            bubbles: true,
+          }),
+        );
       });
       expect(host().getAttribute("data-state")).toBe("closed");
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", metaKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ".",
+            metaKey: true,
+            bubbles: true,
+          }),
+        );
       });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("open"),
+      );
       expect(root().activeElement?.id).toBe("rmc-body");
     } finally {
-      Object.defineProperty(navigator, "platform", { value: "", configurable: true });
+      Object.defineProperty(navigator, "platform", {
+        value: "",
+        configurable: true,
+      });
     }
   });
 
@@ -337,24 +467,48 @@ describe("AgentPanel", () => {
     document.body.append(input);
     try {
       mount(<Tool name="one" />, { defaultOpen: false, hotkey: "shift+k" });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("closed"),
+      );
       expect(q(".rmc-kbd").textContent).toBe("Shift+K");
       input.focus();
       await act(async () => {
-        input.dispatchEvent(new KeyboardEvent("keydown", { key: "K", shiftKey: true, bubbles: true }));
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "K",
+            shiftKey: true,
+            bubbles: true,
+          }),
+        );
       });
       expect(host().getAttribute("data-state")).toBe("closed");
       await act(async () => {
-        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "K", shiftKey: true, bubbles: true }));
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "K",
+            shiftKey: true,
+            bubbles: true,
+          }),
+        );
       });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("open"),
+      );
       cleanup();
 
       mount(<Tool name="one" />, { defaultOpen: false, hotkey: false });
-      await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+      await waitFor(() =>
+        expect(host().getAttribute("data-state")).toBe("closed"),
+      );
       expect(root().querySelector(".rmc-kbd")).toBeNull();
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", ctrlKey: true, bubbles: true }));
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: ".",
+            ctrlKey: true,
+            bubbles: true,
+          }),
+        );
       });
       expect(host().getAttribute("data-state")).toBe("closed");
     } finally {
@@ -393,7 +547,9 @@ describe("AgentPanel", () => {
     // The vote scope's two tools register after mount: one more change, attributed to that group.
     utils.rerender(page(true));
     await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("3"));
-    await waitFor(() => expect(q(".rmc-provenance").textContent).toBe("mount · phase · vote"));
+    await waitFor(() =>
+      expect(q(".rmc-provenance").textContent).toBe("mount · phase · vote"),
+    );
     expect(q(".rmc-budget-row b").textContent).toBe("2 / 10");
     expect(root().querySelectorAll(".rmc-seg-on")).toHaveLength(2);
     expect(root().querySelectorAll(".rmc-seg")).toHaveLength(10);
@@ -424,17 +580,29 @@ describe("AgentPanel", () => {
     await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("4"));
     expect(scopeTitles()).toEqual(["core", "phase · b", "not right now"]);
     expect(rowOf("app.step").classList.contains("rmc-tool-off")).toBe(true);
-    expect(rowOf("app.step").querySelector(".rmc-why")?.textContent).toBe("phase b");
+    expect(rowOf("app.step").querySelector(".rmc-why")?.textContent).toBe(
+      "phase b",
+    );
     expect(rowOf("app.undo").classList.contains("rmc-tool-off")).toBe(false);
-    expect(rowOf("extra.off").querySelector(".rmc-why")?.textContent).toBe("scope off");
-    expect(toolNames()).toEqual(["app.read", "app.step", "app.undo", "extra.off"]);
+    expect(rowOf("extra.off").querySelector(".rmc-why")?.textContent).toBe(
+      "scope off",
+    );
+    expect(toolNames()).toEqual([
+      "app.read",
+      "app.step",
+      "app.undo",
+      "extra.off",
+    ]);
     expect(qa(".rmc-scope-meta")).toEqual(["1 on", "1 on"]);
     // A sticky tool that is off would only answer SCOPE_INACTIVE, so the console does not offer it.
     fireEvent.click(q(".rmc-console-head"));
-    expect([...root().querySelectorAll<HTMLOptionElement>(".rmc-console-select option")].map((o) => o.value)).toEqual([
-      "app.read",
-      "app.undo",
-    ]);
+    expect(
+      [
+        ...root().querySelectorAll<HTMLOptionElement>(
+          ".rmc-console-select option",
+        ),
+      ].map((o) => o.value),
+    ).toEqual(["app.read", "app.undo"]);
   });
 
   it("folds a group whose sticky tools are all off into not right now on the ChatGPT preset", async () => {
@@ -454,34 +622,58 @@ describe("AgentPanel", () => {
     expect(q(".rmc-client b").textContent).toContain("chatgpt-shim");
     expect(q(".rmc-caption").textContent).toContain("scopes stay sticky here");
     expect(scopeTitles()).toEqual(["not in the catalog", "not right now"]);
-    expect(rowOf("app.step").querySelector(".rmc-why")?.textContent).toBe("phase b");
+    expect(rowOf("app.step").querySelector(".rmc-why")?.textContent).toBe(
+      "phase b",
+    );
   });
 
   describe("agent-panel: Console", () => {
     it("Run a tool from the console: a live tool runs through the browser's executeTool", async () => {
-      const execute = vi.fn(({ text }: { text?: string }) => ({ ok: true, added: text }));
+      const execute = vi.fn(({ text }: { text?: string }) => ({
+        ok: true,
+        added: text,
+      }));
       mount(<Tool name="notes.add" execute={execute} />, {
-        catalog: { entries: [{ name: "notes.add", sample: { text: "hello" } }] },
+        catalog: {
+          entries: [{ name: "notes.add", sample: { text: "hello" } }],
+        },
       });
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
       const form = q("#rmc-console-form");
       expect(form.hasAttribute("hidden")).toBe(true);
       fireEvent.click(q(".rmc-console-head"));
       expect(form.hasAttribute("hidden")).toBe(false);
-      expect(q<HTMLSelectElement>(".rmc-console-select").value).toBe("notes.add");
+      expect(q<HTMLSelectElement>(".rmc-console-select").value).toBe(
+        "notes.add",
+      );
       const args = q<HTMLTextAreaElement>(".rmc-console-args");
       expect(args.value).toBe('{ "text": "hello" }');
       fireEvent.change(args, { target: { value: '{ "text": "typed" }' } });
       expect(args.value).toBe('{ "text": "typed" }');
       fireEvent.click(q(".rmc-btn-primary"));
-      await waitFor(() => expect(q(".rmc-console-result").textContent).toMatch(/^→ ok · \{"added":"typed"\} · \d+ ms$/));
-      expect(execute).toHaveBeenCalledWith({ text: "typed" }, expect.anything());
-      expect(fake.calls.execute).toEqual([{ name: "notes.add", args: { text: "typed" } }]);
+      await waitFor(() =>
+        expect(q(".rmc-console-result").textContent).toMatch(
+          /^→ ok · \{"added":"typed"\} · \d+ ms$/,
+        ),
+      );
+      expect(execute).toHaveBeenCalledWith(
+        { text: "typed" },
+        expect.anything(),
+      );
+      expect(fake.calls.execute).toEqual([
+        { name: "notes.add", args: { text: "typed" } },
+      ]);
 
       fireEvent.change(args, { target: { value: "not json" } });
       fireEvent.click(q(".rmc-btn-primary"));
-      await waitFor(() => expect(q(".rmc-console-result").textContent).toBe("→ args must be a JSON object"));
-      expect(q(".rmc-console-result").classList.contains("rmc-console-result-err")).toBe(true);
+      await waitFor(() =>
+        expect(q(".rmc-console-result").textContent).toBe(
+          "→ args must be a JSON object",
+        ),
+      );
+      expect(
+        q(".rmc-console-result").classList.contains("rmc-console-result-err"),
+      ).toBe(true);
     });
 
     it("seeds the arguments of a tool the catalog does not name from the schema's required properties", async () => {
@@ -500,7 +692,9 @@ describe("AgentPanel", () => {
           <AgentPanel />
         </ModelContextProvider>,
       );
-      await waitFor(() => expect(q(".rmc-client b").textContent).toBe("no client"));
+      await waitFor(() =>
+        expect(q(".rmc-client b").textContent).toBe("no client"),
+      );
       expect(q(".rmc-big-num").textContent).toBe("0");
       expect(q("#rmc-console-form").hasAttribute("hidden")).toBe(false);
       expect(q(".rmc-btn-ghost").textContent).toContain("polyfill");
@@ -511,7 +705,9 @@ describe("AgentPanel", () => {
         await act(async () => {
           fireEvent.click(q(".rmc-btn-ghost"));
         });
-        await waitFor(() => expect(q(".rmc-client b").textContent).toContain("polyfill"));
+        await waitFor(() =>
+          expect(q(".rmc-client b").textContent).toContain("polyfill"),
+        );
       } finally {
         delete (document as { modelContext?: unknown }).modelContext;
         registry.dispose();
@@ -526,17 +722,23 @@ describe("AgentPanel", () => {
           <AgentPanel />
         </ModelContextProvider>,
       );
-      await waitFor(() => expect(q(".rmc-client b").textContent).toBe("no client"));
+      await waitFor(() =>
+        expect(q(".rmc-client b").textContent).toBe("no client"),
+      );
 
       try {
         await act(async () => {
           fireEvent.click(q(".rmc-btn-ghost"));
         });
         await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
-        expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("polyfill");
+        expect(
+          detectClient((document as { modelContext?: unknown }).modelContext),
+        ).toBe("polyfill");
         expect(q(".rmc-client b").textContent).toBe("polyfill");
         const select = q<HTMLSelectElement>(".rmc-console-select");
-        expect([...select.options].map((option) => option.value)).toEqual(["one"]);
+        expect([...select.options].map((option) => option.value)).toEqual([
+          "one",
+        ]);
       } finally {
         delete (document as { modelContext?: unknown }).modelContext;
         registry.dispose();
@@ -545,17 +747,32 @@ describe("AgentPanel", () => {
 
     it("lets the page describe a console result in its own words", async () => {
       const describeResult = vi.fn((tool: string, result: unknown) =>
-        tool === "notes.add" && isRecord(result) && "added" in result ? `added ${String(result.added)}` : undefined,
+        tool === "notes.add" && isRecord(result) && "added" in result
+          ? `added ${String(result.added)}`
+          : undefined,
       );
-      mount(<Tool name="notes.add" execute={({ text }) => ({ ok: true, added: text })} />, {
-        catalog: { entries: [{ name: "notes.add", sample: { text: "hi" } }] },
-        describeResult,
-      });
+      mount(
+        <Tool
+          name="notes.add"
+          execute={({ text }) => ({ ok: true, added: text })}
+        />,
+        {
+          catalog: { entries: [{ name: "notes.add", sample: { text: "hi" } }] },
+          describeResult,
+        },
+      );
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
       fireEvent.click(q(".rmc-console-head"));
       fireEvent.click(q(".rmc-btn-primary"));
-      await waitFor(() => expect(q(".rmc-console-result").textContent).toMatch(/^→ ok · added hi · \d+ ms$/));
-      expect(describeResult).toHaveBeenCalledWith("notes.add", { ok: true, added: "hi" });
+      await waitFor(() =>
+        expect(q(".rmc-console-result").textContent).toMatch(
+          /^→ ok · added hi · \d+ ms$/,
+        ),
+      );
+      expect(describeResult).toHaveBeenCalledWith("notes.add", {
+        ok: true,
+        added: "hi",
+      });
     });
   });
 
@@ -584,7 +801,9 @@ describe("AgentPanel", () => {
       call = fake.executeTool("notes.slow", {});
       await fake.settle();
     });
-    await waitFor(() => expect(q(".rmc-presence").textContent).toBe("running notes.slow"));
+    await waitFor(() =>
+      expect(q(".rmc-presence").textContent).toBe("running notes.slow"),
+    );
     expect(q(".rmc-presence").getAttribute("data-status")).toBe("working");
     expect(qa(".rmc-act-tool")).toEqual(["notes.slow", "notes.add"]);
     expect(q(".rmc-act").getAttribute("data-status")).toBe("running");
@@ -601,7 +820,9 @@ describe("AgentPanel", () => {
       await fake.executeTool("notes.add", { text: 1 });
       await fake.settle();
     });
-    await waitFor(() => expect(qa(".rmc-act-out")[0]).toMatch(/^INVALID_INPUT · \d+ ms$/));
+    await waitFor(() =>
+      expect(qa(".rmc-act-out")[0]).toMatch(/^INVALID_INPUT · \d+ ms$/),
+    );
     expect(q(".rmc-act").getAttribute("data-status")).toBe("error");
     cleanup();
 
@@ -648,9 +869,15 @@ describe("AgentPanel", () => {
         await fake.settle();
       });
     }
-    await waitFor(() => expect(root().querySelectorAll(".rmc-act")).toHaveLength(8));
+    await waitFor(() =>
+      expect(root().querySelectorAll(".rmc-act")).toHaveLength(8),
+    );
     expect(qa(".rmc-act")[0]).toContain("notes.add");
-    expect([...root().querySelectorAll(".rmc-act")].map((el) => el.getAttribute("title"))).toEqual([
+    expect(
+      [...root().querySelectorAll(".rmc-act")].map((el) =>
+        el.getAttribute("title"),
+      ),
+    ).toEqual([
       '{"text":"n9"}',
       '{"text":"n8"}',
       '{"text":"n7"}',
@@ -663,12 +890,19 @@ describe("AgentPanel", () => {
   });
 
   it("lists a call to a derived tool (source auto) acquired on the registry directly", async () => {
-    const registry = createRegistry({ modelContext: fake.modelContext, dev: false });
+    const registry = createRegistry({
+      modelContext: fake.modelContext,
+      dev: false,
+    });
     registry.acquire(
       {
         name: "add_todo",
         description: "placeholder derived description",
-        inputSchema: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false },
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          additionalProperties: false,
+        },
         execute: ({ text }: { text?: string }) => ({ ok: true, added: text }),
       },
       { source: "auto", owner: "AutoTools" },
@@ -714,15 +948,25 @@ describe("AgentPanel", () => {
       call = fake.executeTool("notes.wipe", {});
       await fake.settle();
     });
-    await waitFor(() => expect(q(".rmc-act-out").textContent).toBe("asking you"));
+    await waitFor(() =>
+      expect(q(".rmc-act-out").textContent).toBe("asking you"),
+    );
     // The dialog is the page's own; the panel shows the outcome and opens nothing.
     expect(root().querySelector("dialog")).toBeNull();
     await act(async () => {
-      fireEvent.click(document.querySelector<HTMLButtonElement>("dialog button[type=submit]")!);
+      fireEvent.click(
+        document.querySelector<HTMLButtonElement>(
+          "dialog button[type=submit]",
+        )!,
+      );
       await call;
       await fake.settle();
     });
-    await waitFor(() => expect(q(".rmc-act-out").textContent).toMatch(/^ok · confirmed · \d+ ms$/));
+    await waitFor(() =>
+      expect(q(".rmc-act-out").textContent).toMatch(
+        /^ok · confirmed · \d+ ms$/,
+      ),
+    );
   });
 
   it("sets the theme as custom properties on the host and honours placement, title, zIndex and showConsole", async () => {
@@ -736,7 +980,9 @@ describe("AgentPanel", () => {
     });
     await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
     expect(host().style.getPropertyValue("--rmc-bg")).toBe("#123456");
-    expect(host().style.getPropertyValue("--rmc-font")).toBe("var(--font-body-stack)");
+    expect(host().style.getPropertyValue("--rmc-font")).toBe(
+      "var(--font-body-stack)",
+    );
     expect(host().style.getPropertyValue("--rmc-width")).toBe("400px");
     expect(host().style.getPropertyValue("--rmc-top")).toBe("64px");
     expect(host().style.zIndex).toBe("42");
@@ -753,19 +999,28 @@ describe("AgentPanel", () => {
         <AgentPanel theme={{ ink: "#000" }} />
       </ModelContextProvider>,
     );
-    await waitFor(() => expect(host().style.getPropertyValue("--rmc-ink")).toBe("#000"));
+    await waitFor(() =>
+      expect(host().style.getPropertyValue("--rmc-ink")).toBe("#000"),
+    );
     expect(host().style.getPropertyValue("--rmc-bg")).toBe("");
     expect(host().style.getPropertyValue("--rmc-width")).toBe("");
   });
 
   it("reads the registry it is given instead of the nearest provider's", async () => {
     const other = createFakeModelContext({ preset: "chatgpt" });
-    const registry = createRegistry({ modelContext: other.modelContext, dev: false });
+    const registry = createRegistry({
+      modelContext: other.modelContext,
+      dev: false,
+    });
     registry.acquire(
       {
         name: "other.tool",
         description: "placeholder description",
-        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        inputSchema: {
+          type: "object",
+          properties: {},
+          additionalProperties: false,
+        },
         execute: () => ({ ok: true }),
       },
       { owner: "test" },
@@ -780,7 +1035,9 @@ describe("AgentPanel", () => {
     mount(<Tool name="one" />);
     await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
     const css = root().querySelector("style")?.textContent ?? "";
-    const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    const block = css.slice(
+      css.indexOf("@media (prefers-reduced-motion: reduce)"),
+    );
     expect(block).toContain(".rmc-panel, .rmc-tab { transition: none; }");
     expect(block).toContain("animation: none;");
   });
@@ -791,7 +1048,11 @@ describe("AgentPanel", () => {
     const page = (peekOnChange: number) => (
       <ModelContextProvider modelContext={fake.modelContext} dev={false}>
         <Tool name="one" />
-        <AgentPanel defaultOpen={false} peekOnChange={peekOnChange} onOpenChange={onOpenChange} />
+        <AgentPanel
+          defaultOpen={false}
+          peekOnChange={peekOnChange}
+          onOpenChange={onOpenChange}
+        />
       </ModelContextProvider>
     );
     const utils = render(page(120));
@@ -799,7 +1060,9 @@ describe("AgentPanel", () => {
     expect(q(".rmc-root").hasAttribute("data-open")).toBe(true);
     expect(q(".rmc-root").hasAttribute("data-peek")).toBe(true);
     expect(q("#rmc-body").hasAttribute("inert")).toBe(false);
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
     // A peek is not an open state: the page is never told the panel opened.
     expect(onOpenChange).not.toHaveBeenCalled();
 
@@ -823,26 +1086,39 @@ describe("AgentPanel", () => {
     );
     const utils = render(page(false));
     await waitFor(() => expect(host().getAttribute("data-state")).toBe("peek"));
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
 
     let call!: Promise<unknown>;
     await act(async () => {
       call = fake.executeTool("notes.clear", {});
       await fake.settle();
     });
-    await waitFor(() => expect(document.querySelector("dialog")).not.toBeNull());
+    await waitFor(() =>
+      expect(document.querySelector("dialog")).not.toBeNull(),
+    );
 
     // A tool registers while the human is looking at the dialog: the sheet stays where it is, not even for a frame.
     const states: string[] = [];
-    const observer = new MutationObserver(() => states.push(host().getAttribute("data-state") ?? ""));
-    observer.observe(host(), { attributes: true, attributeFilter: ["data-state"] });
+    const observer = new MutationObserver(() =>
+      states.push(host().getAttribute("data-state") ?? ""),
+    );
+    observer.observe(host(), {
+      attributes: true,
+      attributeFilter: ["data-state"],
+    });
     utils.rerender(page(true));
     await sleep(80);
     observer.disconnect();
     expect(states).not.toContain("peek");
     expect(host().getAttribute("data-state")).toBe("closed");
     await act(async () => {
-      fireEvent.click(document.querySelector<HTMLButtonElement>("dialog button[type=submit]")!);
+      fireEvent.click(
+        document.querySelector<HTMLButtonElement>(
+          "dialog button[type=submit]",
+        )!,
+      );
       await call;
       await fake.settle();
     });
@@ -850,7 +1126,9 @@ describe("AgentPanel", () => {
 
   it("closed, the panel's box takes no pointer events", async () => {
     mount(<Tool name="one" />, { defaultOpen: false });
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
     // jsdom parses a document stylesheet but not a shadow root's; the same text, read through a document copy.
     const copy = document.createElement("style");
     copy.textContent = root().querySelector("style")?.textContent ?? "";
@@ -859,14 +1137,21 @@ describe("AgentPanel", () => {
       const sheet = copy.sheet;
       if (!sheet) throw new Error("no stylesheet");
       const declared = (selector: string): CSSStyleDeclaration => {
-        const rule = [...sheet.cssRules].find((r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText === selector);
+        const rule = [...sheet.cssRules].find(
+          (r): r is CSSStyleRule =>
+            r instanceof CSSStyleRule && r.selectorText === selector,
+        );
         if (!rule) throw new Error(`no rule for ${selector}`);
         return rule.style;
       };
       expect(declared(".rmc-panel").pointerEvents).toBe("none");
       expect(declared(".rmc-panel").visibility).toBe("hidden");
-      expect(declared(".rmc-root[data-open] .rmc-panel").pointerEvents).toBe("auto");
-      expect(declared(".rmc-root[data-open] .rmc-panel").visibility).toBe("visible");
+      expect(declared(".rmc-root[data-open] .rmc-panel").pointerEvents).toBe(
+        "auto",
+      );
+      expect(declared(".rmc-root[data-open] .rmc-panel").visibility).toBe(
+        "visible",
+      );
       // Only the edge tab stays interactive while the panel is closed.
       expect(declared(".rmc-tab").pointerEvents).toBe("auto");
       expect(declared(".rmc-root").pointerEvents).toBe("none");
@@ -879,19 +1164,29 @@ describe("AgentPanel", () => {
     mount(<Tool name="one" />, { defaultOpen: true });
     await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
     });
     expect(host().getAttribute("data-state")).toBe("open");
     cleanup();
 
     restoreMedia = mockMedia([NARROW]);
     const onOpenChange = vi.fn();
-    mount(<Tool name="one" />, { defaultOpen: true, onOpenChange, peekOnChange: 0 });
+    mount(<Tool name="one" />, {
+      defaultOpen: true,
+      onOpenChange,
+      peekOnChange: 0,
+    });
     await waitFor(() => expect(host().getAttribute("data-state")).toBe("open"));
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
     });
-    await waitFor(() => expect(host().getAttribute("data-state")).toBe("closed"));
+    await waitFor(() =>
+      expect(host().getAttribute("data-state")).toBe("closed"),
+    );
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 });

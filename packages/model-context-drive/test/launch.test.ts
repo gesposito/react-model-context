@@ -51,7 +51,10 @@ const nativeTool = {
   description: "Claim an item",
   inputSchema: '{"type":"object"}',
   annotations: { readOnly: false },
-  execute: async (input: unknown) => ({ status: "Completed", output: JSON.stringify({ ok: true, input }) }),
+  execute: async (input: unknown) => ({
+    status: "Completed",
+    output: JSON.stringify({ ok: true, input }),
+  }),
 };
 
 const nativeWebmcp = () => {
@@ -66,7 +69,8 @@ const nativeWebmcp = () => {
   };
 };
 
-const lastLaunch = (): Record<string, unknown> => state.launches[state.launches.length - 1] as Record<string, unknown>;
+const lastLaunch = (): Record<string, unknown> =>
+  state.launches[state.launches.length - 1] as Record<string, unknown>;
 
 beforeEach(() => {
   state.launches.length = 0;
@@ -80,7 +84,10 @@ beforeEach(() => {
 
 describe("agent-drivers: Commands and exit codes - the browser shell", () => {
   it("launches the binary with the WebMCP feature flag, a fresh profile and the viewport", async () => {
-    const session = await launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} });
+    const session = await launch("http://localhost:3000", {
+      chrome: "/opt/chrome",
+      env: {},
+    });
 
     const options = lastLaunch();
     expect(options["executablePath"]).toBe("/opt/chrome");
@@ -89,8 +96,15 @@ describe("agent-drivers: Commands and exit codes - the browser shell", () => {
     expect(options["args"]).toContain("--window-size=1440,900");
     expect(String(options["userDataDir"])).toContain(tmpdir());
     expect(existsSync(String(options["userDataDir"]))).toBe(true);
-    expect(state.viewports).toEqual([{ width: 1440, height: 900, deviceScaleFactor: 1 }]);
-    expect(state.gotos).toEqual([{ url: "http://localhost:3000", options: { waitUntil: "networkidle0", timeout: 60_000 } }]);
+    expect(state.viewports).toEqual([
+      { width: 1440, height: 900, deviceScaleFactor: 1 },
+    ]);
+    expect(state.gotos).toEqual([
+      {
+        url: "http://localhost:3000",
+        options: { waitUntil: "networkidle0", timeout: 60_000 },
+      },
+    ]);
     expect(session.url).toBe("http://localhost:3000");
     expect(session.browser).toBe("Chrome/152.0.7977.64");
 
@@ -100,19 +114,31 @@ describe("agent-drivers: Commands and exit codes - the browser shell", () => {
   });
 
   it("leaves Puppeteer's own signal handlers off, so an interrupted watch still prints its transcript", async () => {
-    const session = await launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} });
+    const session = await launch("http://localhost:3000", {
+      chrome: "/opt/chrome",
+      env: {},
+    });
 
-    expect(lastLaunch()).toMatchObject({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
+    expect(lastLaunch()).toMatchObject({
+      handleSIGINT: false,
+      handleSIGTERM: false,
+      handleSIGHUP: false,
+    });
 
     await session.close();
   });
 
   it("takes the binary from CHROME_PATH, and --chrome wins over it", async () => {
-    const fromEnv = await launch("http://localhost:3000", { env: { CHROME_PATH: "/from/env" } });
+    const fromEnv = await launch("http://localhost:3000", {
+      env: { CHROME_PATH: "/from/env" },
+    });
     expect(lastLaunch()["executablePath"]).toBe("/from/env");
     await fromEnv.close();
 
-    const fromFlag = await launch("http://localhost:3000", { chrome: "/from/flag", env: { CHROME_PATH: "/from/env" } });
+    const fromFlag = await launch("http://localhost:3000", {
+      chrome: "/from/flag",
+      env: { CHROME_PATH: "/from/env" },
+    });
     expect(lastLaunch()["executablePath"]).toBe("/from/flag");
     await fromFlag.close();
   });
@@ -129,22 +155,33 @@ describe("agent-drivers: Commands and exit codes - the browser shell", () => {
 
     expect(lastLaunch()["headless"]).toBe(false);
     expect(lastLaunch()["args"]).toContain("--remote-debugging-port=9222");
-    expect(state.gotos[0]?.options).toEqual({ waitUntil: "networkidle0", timeout: 5_000 });
-    expect(state.viewports).toEqual([{ width: 800, height: 600, deviceScaleFactor: 1 }]);
+    expect(state.gotos[0]?.options).toEqual({
+      waitUntil: "networkidle0",
+      timeout: 5_000,
+    });
+    expect(state.viewports).toEqual([
+      { width: 800, height: 600, deviceScaleFactor: 1 },
+    ]);
 
     await session.close();
   });
 
   it("names --chrome, CHROME_PATH and the download hint when no binary is configured", async () => {
-    await expect(launch("http://localhost:3000", { env: {} })).rejects.toThrow(/--chrome/);
-    await expect(launch("http://localhost:3000", { env: { CHROME_PATH: "" } })).rejects.toThrow(/bunx @puppeteer\/browsers install chrome@152/);
+    await expect(launch("http://localhost:3000", { env: {} })).rejects.toThrow(
+      /--chrome/,
+    );
+    await expect(
+      launch("http://localhost:3000", { env: { CHROME_PATH: "" } }),
+    ).rejects.toThrow(/bunx @puppeteer\/browsers install chrome@152/);
     expect(state.launches).toEqual([]);
   });
 
   it("closes the browser and names the feature flag when the page has no page.webmcp", async () => {
     state.webmcp = undefined;
 
-    await expect(launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} })).rejects.toThrow(/--enable-features=WebMCP/);
+    await expect(
+      launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} }),
+    ).rejects.toThrow(/--enable-features=WebMCP/);
     expect(state.closes).toBe(1);
     expect(existsSync(String(lastLaunch()["userDataDir"]))).toBe(false);
   });
@@ -152,37 +189,63 @@ describe("agent-drivers: Commands and exit codes - the browser shell", () => {
   it("reports a browser that would not start with the same hint", async () => {
     state.launchError = new Error("spawn ENOENT");
 
-    await expect(launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} })).rejects.toThrow(/spawn ENOENT/);
-    await expect(launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} })).rejects.toThrow(/CHROME_PATH/);
+    await expect(
+      launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} }),
+    ).rejects.toThrow(/spawn ENOENT/);
+    await expect(
+      launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} }),
+    ).rejects.toThrow(/CHROME_PATH/);
   });
 
   it("collects console errors and page errors, and ignores other console messages", async () => {
-    const session = await launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} });
+    const session = await launch("http://localhost:3000", {
+      chrome: "/opt/chrome",
+      env: {},
+    });
 
-    state.pageListeners.get("console")?.({ type: () => "error", text: () => "TypeError: boom" });
-    state.pageListeners.get("console")?.({ type: () => "log", text: () => "hello" });
+    state.pageListeners.get("console")?.({
+      type: () => "error",
+      text: () => "TypeError: boom",
+    });
+    state.pageListeners.get("console")?.({
+      type: () => "log",
+      text: () => "hello",
+    });
     state.pageListeners.get("pageerror")?.(new Error("render failed"));
 
-    expect(session.consoleErrors).toEqual(["TypeError: boom", "pageerror: Error: render failed"]);
+    expect(session.consoleErrors).toEqual([
+      "TypeError: boom",
+      "pageerror: Error: render failed",
+    ]);
 
     await session.close();
   });
 
   it("hands drive a tool narrowed to name, description, schema, annotations and execute", async () => {
-    const session = await launch("http://localhost:3000", { chrome: "/opt/chrome", env: {} });
+    const session = await launch("http://localhost:3000", {
+      chrome: "/opt/chrome",
+      env: {},
+    });
 
     const [tool] = session.webmcp.tools();
     expect(tool?.name).toBe("item.claim");
     expect(tool?.description).toBe("Claim an item");
     expect(tool?.inputSchema).toBe('{"type":"object"}');
     expect(tool?.annotations).toEqual({ readOnly: false });
-    expect(await tool?.execute({ id: "t4" })).toEqual({ status: "Completed", output: '{"ok":true,"input":{"id":"t4"}}' });
+    expect(await tool?.execute({ id: "t4" })).toEqual({
+      status: "Completed",
+      output: '{"ok":true,"input":{"id":"t4"}}',
+    });
 
     const listener = (): void => undefined;
     session.webmcp.on("toolinvoked", listener);
     session.webmcp.off?.("toolinvoked", listener);
-    expect((state.webmcp as ReturnType<typeof nativeWebmcp>).subscribed).toEqual(["toolinvoked"]);
-    expect((state.webmcp as ReturnType<typeof nativeWebmcp>).unsubscribed).toEqual(["toolinvoked"]);
+    expect(
+      (state.webmcp as ReturnType<typeof nativeWebmcp>).subscribed,
+    ).toEqual(["toolinvoked"]);
+    expect(
+      (state.webmcp as ReturnType<typeof nativeWebmcp>).unsubscribed,
+    ).toEqual(["toolinvoked"]);
 
     await session.close();
   });

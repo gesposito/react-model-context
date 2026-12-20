@@ -27,7 +27,10 @@ const newestMtime = (dir: string): number => {
   let newest = 0;
   for (const item of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, item.name);
-    newest = Math.max(newest, item.isDirectory() ? newestMtime(path) : statSync(path).mtimeMs);
+    newest = Math.max(
+      newest,
+      item.isDirectory() ? newestMtime(path) : statSync(path).mtimeMs,
+    );
   }
   return newest;
 };
@@ -36,7 +39,12 @@ const stale = (): boolean =>
   [entryPath, typesPath, bundlePath].some((path) => !existsSync(path)) ||
   statSync(entryPath).mtimeMs < newestMtime(join(packageRoot, "src"));
 
-if (stale()) execFileSync("bun", ["run", "build"], { cwd: packageRoot, stdio: "ignore", timeout: 300_000 });
+if (stale())
+  execFileSync("bun", ["run", "build"], {
+    cwd: packageRoot,
+    stdio: "ignore",
+    timeout: 300_000,
+  });
 
 describe("the build", () => {
   it("emits the ESM entry and its types", () => {

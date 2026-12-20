@@ -5,9 +5,17 @@
 // the human typed.
 import { useMemo } from "react";
 import type { JsonSchema, ToolAnnotations } from "model-context";
-import { useWebMCPTool, type ToolRegistration, type WebMCPToolDefinition, type WebMCPToolOptions } from "./hooks";
+import {
+  useWebMCPTool,
+  type ToolRegistration,
+  type WebMCPToolDefinition,
+  type WebMCPToolOptions,
+} from "./hooks";
 
-export interface SnapshotToolOptions extends Pick<WebMCPToolOptions, "enabled" | "sticky" | "owner"> {
+export interface SnapshotToolOptions extends Pick<
+  WebMCPToolOptions,
+  "enabled" | "sticky" | "owner"
+> {
   description: string;
   title?: string;
   /** Merged under the forced `readOnlyHint: true` and `untrustedContentHint: true`. */
@@ -27,8 +35,13 @@ const SNAPSHOT_INPUT_SCHEMA: JsonSchema = Object.freeze({
  * prefix, if any) whose result is `getSnapshot()`. Re-renders never touch the
  * browser; only `description`, `title`, `annotations` and `exposedTo` do.
  */
-export function useSnapshotTool<T>(name: string, getSnapshot: () => T, options: SnapshotToolOptions): ToolRegistration {
-  const { description, title, annotations, exposedTo, enabled, sticky, owner } = options;
+export function useSnapshotTool<T>(
+  name: string,
+  getSnapshot: () => T,
+  options: SnapshotToolOptions,
+): ToolRegistration {
+  const { description, title, annotations, exposedTo, enabled, sticky, owner } =
+    options;
   const mergedAnnotations = useMemo<ToolAnnotations>(
     () => ({ ...annotations, readOnlyHint: true, untrustedContentHint: true }),
     [annotations],

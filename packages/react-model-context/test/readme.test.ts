@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
+const read = (path: string): string =>
+  readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
 
 const readme = read("README.md");
 const source = read("src/panel/panel.tsx");
@@ -61,25 +62,37 @@ describe("README: the Panel section", () => {
     const props = interfaceKeys("AgentPanelProps");
     expect(props).toContain("describeResult");
     const table = panel.slice(panel.indexOf("| Prop | Default | Meaning |"));
-    expect(tableRows(table).slice(0, props.length).sort()).toEqual([...props].sort());
+    expect(tableRows(table).slice(0, props.length).sort()).toEqual(
+      [...props].sort(),
+    );
   });
 
   it("documents the catalog with an example a product can copy", () => {
-    const example = panel.slice(panel.indexOf("```ts\nconst catalog: PanelCatalog"), panel.indexOf("```\n\nGroups render"));
+    const example = panel.slice(
+      panel.indexOf("```ts\nconst catalog: PanelCatalog"),
+      panel.indexOf("```\n\nGroups render"),
+    );
     expect(example).toContain("groups: [");
-    expect(example).toContain('{ key: "vote", title: "phase · vote", hint: "vote phase" }');
+    expect(example).toContain(
+      '{ key: "vote", title: "phase · vote", hint: "vote phase" }',
+    );
     expect(example).toContain("entries: [");
     expect(example).toContain('badges: ["asks-you", "destructive"]');
     expect(example).toContain("sample: {");
     expect(example).toContain('note: "after collecting"');
     expect(example).toContain('tag: "3 notes"');
-    expect(example).toContain('withheld: [{ name: "board.decide", why: "deciding stays human" }]');
+    expect(example).toContain(
+      'withheld: [{ name: "board.decide", why: "deciding stays human" }]',
+    );
     expect(example).toContain("ungroupedTitle:");
     expect(example).toContain("withheldNote:");
   });
 
   it("names the custom property of every theme and layout key", () => {
-    for (const property of [...varMap("THEME_VARS"), ...varMap("LAYOUT_VARS")]) {
+    for (const property of [
+      ...varMap("THEME_VARS"),
+      ...varMap("LAYOUT_VARS"),
+    ]) {
       expect(panel, `${property} is undocumented`).toContain(`\`${property}\``);
     }
     for (const key of interfaceKeys("PanelTheme")) {
@@ -87,7 +100,9 @@ describe("README: the Panel section", () => {
     }
     // The layout keys are documented under the prop they belong to.
     for (const key of interfaceKeys("PanelLayout")) {
-      expect(panel, `layout key ${key} is undocumented`).toContain(`\`layout.${key}\``);
+      expect(panel, `layout key ${key} is undocumented`).toContain(
+        `\`layout.${key}\``,
+      );
     }
   });
 
@@ -97,7 +112,9 @@ describe("README: the Panel section", () => {
     expect(panel).toContain("**`useToolsView(registry?)`**");
     expect(panel).toContain("describeClient(registry.client)");
     expect(panel).toContain("executeRegisteredTool(context, tool, input)");
-    expect(panel).toContain("mountAgentPanel(document.body, { registry, defaultOpen: true })");
+    expect(panel).toContain(
+      "mountAgentPanel(document.body, { registry, defaultOpen: true })",
+    );
     expect(panel).toContain("panel.update(");
     expect(panel).toContain("panel.unmount()");
   });
@@ -115,7 +132,10 @@ describe("README: the Auto mode section", () => {
   it("gives every prop of AutoToolsProps a row in the props table", () => {
     const own = interfaceKeys("AutoToolsProps", autoSource);
     // The rest of the props are the engine options the component forwards.
-    const forwarded = interfaceKeys("StartAutoToolsOptions", engineSource).filter((key) => key !== "registry");
+    const forwarded = interfaceKeys(
+      "StartAutoToolsOptions",
+      engineSource,
+    ).filter((key) => key !== "registry");
     const table = auto.slice(auto.indexOf("| Prop | Meaning | Default |"));
     expect(tableRows(table).sort()).toEqual([...own, ...forwarded].sort());
   });
@@ -123,9 +143,11 @@ describe("README: the Auto mode section", () => {
   it("gives every attribute of the markup vocabulary a row in its table, and documents AutoScope", () => {
     const dom = read("../model-context-auto/src/dom.ts");
     const start = dom.indexOf("export const MARKUP_ATTRIBUTES");
-    const declared = [...dom.slice(start, dom.indexOf("] as const", start)).matchAll(/"(data-webmcp[\w-]*)"/g)].map(
-      (match) => match[1]!,
-    );
+    const declared = [
+      ...dom
+        .slice(start, dom.indexOf("] as const", start))
+        .matchAll(/"(data-webmcp[\w-]*)"/g),
+    ].map((match) => match[1]!);
     const table = auto.slice(auto.indexOf("| Attribute | On | Meaning |"));
     expect(tableRows(table)).toEqual(declared);
     expect(auto).toContain('`mode="opt-in"` turns the default around');
@@ -140,7 +162,9 @@ describe("README: the Auto mode section", () => {
   });
 
   it("keeps the wording the docs agreed on", () => {
-    expect(flat(auto)).toContain("One import and one wrapper, no other app code");
+    expect(flat(auto)).toContain(
+      "One import and one wrapper, no other app code",
+    );
     expect(auto).not.toContain("no code");
     expect(auto).not.toContain("any React app");
   });

@@ -67,7 +67,13 @@ export interface AgentProviderProps extends ModelContextProviderProps {
  * `nextInvocationId` links that entry to the invocation the hooks assign, so a
  * later `ctx.touched(ids)` lands on the right entry.
  */
-function AgentBridge({ confirmations, children }: { confirmations: ConfirmationStore; children?: ReactNode }) {
+function AgentBridge({
+  confirmations,
+  children,
+}: {
+  confirmations: ConfirmationStore;
+  children?: ReactNode;
+}) {
   const inner = useHost();
   const activity = inner.registry.activity;
   const host = useMemo<ToolHost>(() => {
@@ -75,27 +81,42 @@ function AgentBridge({ confirmations, children }: { confirmations: ConfirmationS
     // ask for the invocation id synchronously; cleared right after.
     let awaitingInvocation: string | null = null;
 
-    const registry = wrapRegistry(inner.registry, (tool, execute) => (args: unknown, ctx?: ExecuteContext) => {
-      const entryId = (ctx as Partial<RegistryExecuteContext> | undefined)?.activityId ?? null;
-      const confirm = (input: ConfirmationInput): Promise<ConfirmationResult> => {
-        if (entryId !== null) activity.confirmation(entryId, "pending");
-        const current =
-          entryId === null ? undefined : activity.getSnapshot().find((candidate) => candidate.id === entryId);
-        return confirmations.request(input, {
-          tool,
-          invocationId: current?.invocationId ?? null,
-          onSettle: (outcome) => {
-            if (entryId !== null) activity.confirmation(entryId, outcome);
-          },
-        });
-      };
-      awaitingInvocation = entryId;
-      try {
-        return execute(args, { ...ctx, signal: ctx?.signal, confirm } as ExecuteContext);
-      } finally {
-        awaitingInvocation = null;
-      }
-    });
+    const registry = wrapRegistry(
+      inner.registry,
+      (tool, execute) => (args: unknown, ctx?: ExecuteContext) => {
+        const entryId =
+          (ctx as Partial<RegistryExecuteContext> | undefined)?.activityId ??
+          null;
+        const confirm = (
+          input: ConfirmationInput,
+        ): Promise<ConfirmationResult> => {
+          if (entryId !== null) activity.confirmation(entryId, "pending");
+          const current =
+            entryId === null
+              ? undefined
+              : activity
+                  .getSnapshot()
+                  .find((candidate) => candidate.id === entryId);
+          return confirmations.request(input, {
+            tool,
+            invocationId: current?.invocationId ?? null,
+            onSettle: (outcome) => {
+              if (entryId !== null) activity.confirmation(entryId, outcome);
+            },
+          });
+        };
+        awaitingInvocation = entryId;
+        try {
+          return execute(args, {
+            ...ctx,
+            signal: ctx?.signal,
+            confirm,
+          } as ExecuteContext);
+        } finally {
+          awaitingInvocation = null;
+        }
+      },
+    );
 
     return {
       registry,
@@ -117,7 +138,10 @@ function AgentBridge({ confirmations, children }: { confirmations: ConfirmationS
     };
   }, [inner, activity, confirmations]);
 
-  const stores = useMemo<AgentStores>(() => ({ activity, confirmations }), [activity, confirmations]);
+  const stores = useMemo<AgentStores>(
+    () => ({ activity, confirmations }),
+    [activity, confirmations],
+  );
 
   return (
     <HostContext.Provider value={host}>
@@ -148,15 +172,20 @@ export function AgentProvider({
 }: AgentProviderProps) {
   const parent = useContext(HostContext);
   const [confirmations] = useState<ConfirmationStore>(() => {
-    const confirmationOptions: Parameters<typeof createConfirmationStore>[0] = {};
-    if (confirmTimeoutMs !== undefined) confirmationOptions.defaultTimeoutMs = confirmTimeoutMs;
+    const confirmationOptions: Parameters<typeof createConfirmationStore>[0] =
+      {};
+    if (confirmTimeoutMs !== undefined)
+      confirmationOptions.defaultTimeoutMs = confirmTimeoutMs;
     return createConfirmationStore(confirmationOptions);
   });
 
   useEffect(() => () => confirmations.dispose(), [confirmations]);
 
-  const bridge = <AgentBridge confirmations={confirmations}>{children}</AgentBridge>;
-  if (parent !== null && registry === undefined && modelContext === undefined) return bridge;
+  const bridge = (
+    <AgentBridge confirmations={confirmations}>{children}</AgentBridge>
+  );
+  if (parent !== null && registry === undefined && modelContext === undefined)
+    return bridge;
 
   const providerProps: ModelContextProviderProps = {};
   if (registry !== undefined) providerProps.registry = registry;
@@ -167,8 +196,11 @@ export function AgentProvider({
   const activityOptions = { ...activity };
   if (maxEntries !== undefined) activityOptions.maxEntries = maxEntries;
   if (maxArgsChars !== undefined) activityOptions.maxArgsChars = maxArgsChars;
-  if (Object.keys(activityOptions).length > 0) providerProps.activity = activityOptions;
-  return <ModelContextProvider {...providerProps}>{bridge}</ModelContextProvider>;
+  if (Object.keys(activityOptions).length > 0)
+    providerProps.activity = activityOptions;
+  return (
+    <ModelContextProvider {...providerProps}>{bridge}</ModelContextProvider>
+  );
 }
 
 // ---- consumer hooks ---------------------------------------------------------
@@ -190,9 +222,15 @@ function useFeed(registry?: Registry): ActivityFeed {
  * <AgentProvider>'s, else the nearest <ModelContextProvider>'s or the module
  * default's. Empty on the server.
  */
-export function useRegistryActivity(registry?: Registry): readonly AgentActivityEntry[] {
+export function useRegistryActivity(
+  registry?: Registry,
+): readonly AgentActivityEntry[] {
   const feed = useFeed(registry);
-  return useSyncExternalStore(feed.subscribe, feed.getSnapshot, getEmptyActivity);
+  return useSyncExternalStore(
+    feed.subscribe,
+    feed.getSnapshot,
+    getEmptyActivity,
+  );
 }
 
 /** `working` with the name of the running tool while a call on that feed is in flight, `idle` otherwise; idle on the server. */
@@ -249,11 +287,22 @@ export interface ConfirmationHostProps {
  * reason field and Decline / Confirm buttons, or whatever `render` returns.
  * Renders nothing while no request is open.
  */
-export function ConfirmationHost({ render, className, labels }: ConfirmationHostProps) {
+export function ConfirmationHost({
+  render,
+  className,
+  labels,
+}: ConfirmationHostProps) {
   const request = useConfirmationRequest();
   if (!request) return null;
   if (render) return <>{render(request)}</>;
-  return <DefaultConfirmationDialog key={request.id} request={request} className={className} labels={labels} />;
+  return (
+    <DefaultConfirmationDialog
+      key={request.id}
+      request={request}
+      className={className}
+      labels={labels}
+    />
+  );
 }
 
 function DefaultConfirmationDialog({
@@ -307,8 +356,15 @@ function DefaultConfirmationDialog({
             Asked by tool <code>{request.tool}</code>
           </small>
         </p>
-        <label htmlFor={reasonId}>{labels?.reason ?? "Reason (sent to the agent if you decline)"}</label>
-        <textarea id={reasonId} value={reason} onChange={(event) => setReason(event.target.value)} rows={2} />
+        <label htmlFor={reasonId}>
+          {labels?.reason ?? "Reason (sent to the agent if you decline)"}
+        </label>
+        <textarea
+          id={reasonId}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          rows={2}
+        />
         <div>
           <button type="button" onClick={() => request.decline(reason)}>
             {labels?.decline ?? "Decline"}

@@ -5,15 +5,26 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { renderToString } from "react-dom/server";
-import { createRegistry, type AgentActivityEntry, type Registry } from "model-context";
+import {
+  createRegistry,
+  type AgentActivityEntry,
+  type Registry,
+} from "model-context";
 import { createFakeModelContext } from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModelContextProvider } from "../src/context";
-import { useAgentSubmit, type AgentSubmitEvent, type AgentSubmitOptions } from "../src/jsx/index";
+import {
+  useAgentSubmit,
+  type AgentSubmitEvent,
+  type AgentSubmitOptions,
+} from "../src/jsx/index";
 
 /** A submit event shaped like Chrome's agent-invoked one, recording the order of the bridge calls. */
 function agentSubmitEvent(order: string[]) {
-  const event = new Event("submit", { bubbles: true, cancelable: true }) as AgentSubmitEvent & {
+  const event = new Event("submit", {
+    bubbles: true,
+    cancelable: true,
+  }) as AgentSubmitEvent & {
     responded: Promise<unknown> | null;
   };
   let responded: Promise<unknown> | null = null;
@@ -60,11 +71,26 @@ function TimerForm({
       onSubmit={onSubmit}
       data-testid="form"
     >
-      <input name="minutes" defaultValue="5" toolparamtitle="Minutes" toolparamdescription="Minutes on the clock" />
-      <select name="sound" defaultValue="bell" toolparamtitle="Sound" toolparamdescription="Sound at the end">
+      <input
+        name="minutes"
+        defaultValue="5"
+        toolparamtitle="Minutes"
+        toolparamdescription="Minutes on the clock"
+      />
+      <select
+        name="sound"
+        defaultValue="bell"
+        toolparamtitle="Sound"
+        toolparamdescription="Sound at the end"
+      >
         <option value="bell">bell</option>
       </select>
-      <textarea name="note" defaultValue="" toolparamtitle="Note" toolparamdescription="Shown under the timer" />
+      <textarea
+        name="note"
+        defaultValue=""
+        toolparamtitle="Note"
+        toolparamdescription="Shown under the timer"
+      />
       <button type="submit">Start</button>
       <output data-testid="started">{started ?? "-"}</output>
     </form>
@@ -72,11 +98,26 @@ function TimerForm({
 }
 
 /** The form of the feed scenario: one `minutes` field and nothing else. */
-function MinutesForm({ handler }: { handler?: (form: HTMLFormElement) => unknown }) {
-  const onSubmit = useAgentSubmit((form) => (handler ? handler(form) : { ok: true }));
+function MinutesForm({
+  handler,
+}: {
+  handler?: (form: HTMLFormElement) => unknown;
+}) {
+  const onSubmit = useAgentSubmit((form) =>
+    handler ? handler(form) : { ok: true },
+  );
   return (
-    <form toolname="start_timer" tooldescription="Starts the phase timer." onSubmit={onSubmit} data-testid="minimal">
-      <input name="minutes" defaultValue="5" toolparamdescription="Minutes on the clock" />
+    <form
+      toolname="start_timer"
+      tooldescription="Starts the phase timer."
+      onSubmit={onSubmit}
+      data-testid="minimal"
+    >
+      <input
+        name="minutes"
+        defaultValue="5"
+        toolparamdescription="Minutes on the clock"
+      />
     </form>
   );
 }
@@ -92,13 +133,21 @@ describe("declarative-forms", () => {
       const form = screen.getByTestId("form");
       expect(form.getAttribute("toolname")).toBe("start_timer");
       expect(form.getAttribute("tooltitle")).toBe("Start timer");
-      expect(form.getAttribute("tooldescription")).toBe("Starts the phase timer.");
+      expect(form.getAttribute("tooldescription")).toBe(
+        "Starts the phase timer.",
+      );
       expect(form.getAttribute("toolautosubmit")).toBe("");
       const input = form.querySelector("input")!;
       expect(input.getAttribute("toolparamtitle")).toBe("Minutes");
-      expect(input.getAttribute("toolparamdescription")).toBe("Minutes on the clock");
-      expect(form.querySelector("select")!.getAttribute("toolparamdescription")).toBe("Sound at the end");
-      expect(form.querySelector("textarea")!.getAttribute("toolparamdescription")).toBe("Shown under the timer");
+      expect(input.getAttribute("toolparamdescription")).toBe(
+        "Minutes on the clock",
+      );
+      expect(
+        form.querySelector("select")!.getAttribute("toolparamdescription"),
+      ).toBe("Sound at the end");
+      expect(
+        form.querySelector("textarea")!.getAttribute("toolparamdescription"),
+      ).toBe("Shown under the timer");
     });
   });
 
@@ -112,7 +161,10 @@ describe("declarative-forms", () => {
       });
       expect(order).toEqual(["preventDefault", "respondWith", "handler"]);
       expect(event.defaultPrevented).toBe(true);
-      await expect(event.responded).resolves.toEqual({ ok: true, minutes: "5" });
+      await expect(event.responded).resolves.toEqual({
+        ok: true,
+        minutes: "5",
+      });
       expect(screen.getByTestId("started").textContent).toBe("5");
     });
 
@@ -142,7 +194,10 @@ describe("declarative-forms", () => {
       await act(async () => {
         screen.getByTestId("form").dispatchEvent(event);
       });
-      await expect(event.responded).resolves.toEqual({ ok: false, error: { code: "TypeError", message: "bad" } });
+      await expect(event.responded).resolves.toEqual({
+        ok: false,
+        error: { code: "TypeError", message: "bad" },
+      });
     });
 
     it("maps a thrown error through onError, and a throwing onError becomes the mapper's failure", async () => {
@@ -153,7 +208,9 @@ describe("declarative-forms", () => {
           handler={() => {
             throw new Error("nope");
           }}
-          options={{ onError: (error) => ({ mapped: String((error as Error).message) }) }}
+          options={{
+            onError: (error) => ({ mapped: String((error as Error).message) }),
+          }}
         />,
       );
       const mapped = agentSubmitEvent(order);
@@ -206,7 +263,10 @@ describe("declarative-forms", () => {
 
     beforeEach(() => {
       const fake = createFakeModelContext({ preset: "chrome152" });
-      registry = createRegistry({ modelContext: fake.modelContext, dev: false });
+      registry = createRegistry({
+        modelContext: fake.modelContext,
+        dev: false,
+      });
     });
 
     afterEach(() => {
@@ -224,7 +284,8 @@ describe("declarative-forms", () => {
         screen.getByTestId("minimal").dispatchEvent(event);
         await event.responded;
       });
-      const feed: readonly AgentActivityEntry[] = registry.activity.getSnapshot();
+      const feed: readonly AgentActivityEntry[] =
+        registry.activity.getSnapshot();
       expect(feed).toHaveLength(1);
       expect(feed[0]).toMatchObject({
         tool: "start_timer",
@@ -257,7 +318,9 @@ describe("declarative-forms", () => {
           screen.getByTestId("minimal").dispatchEvent(event);
           await event.responded;
         });
-        expect(registry.activity.getSnapshot()[0]?.args).toBe('{"doc":"[file notes.txt]","minutes":"5"}');
+        expect(registry.activity.getSnapshot()[0]?.args).toBe(
+          '{"doc":"[file notes.txt]","minutes":"5"}',
+        );
       } finally {
         globalThis.FormData = realFormData;
       }

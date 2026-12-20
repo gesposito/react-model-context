@@ -15,7 +15,9 @@ type MediaList = MediaQueryList & {
 };
 
 const query = (q: string): MediaList | null =>
-  typeof window !== "undefined" && typeof window.matchMedia === "function" ? (window.matchMedia(q) as MediaList) : null;
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? (window.matchMedia(q) as MediaList)
+    : null;
 
 /** `matchMedia(q).matches` right now; false without `matchMedia`. */
 export const matchesMedia = (q: string): boolean => query(q)?.matches === true;
@@ -89,5 +91,9 @@ const zero = () => 0;
  */
 export function useNow(intervalMs: number, active = true): number {
   const source = useMemo(() => ticker(intervalMs), [intervalMs]);
-  return useSyncExternalStore(active ? source.subscribe : noSubscribe, active ? source.get : zero, zero);
+  return useSyncExternalStore(
+    active ? source.subscribe : noSubscribe,
+    active ? source.get : zero,
+    zero,
+  );
 }

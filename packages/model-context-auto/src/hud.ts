@@ -45,7 +45,8 @@ const CLIENT_LABELS: Record<ClientKind, string> = {
 
 // Positioning lives on the host as inline style, which page stylesheets cannot
 // beat without !important; everything else lives in the shadow root.
-const HOST_STYLE = "position:fixed;right:16px;bottom:16px;z-index:2147483647;display:block;margin:0;padding:0";
+const HOST_STYLE =
+  "position:fixed;right:16px;bottom:16px;z-index:2147483647;display:block;margin:0;padding:0";
 
 const STYLE = `
 :host { all: initial; }
@@ -81,7 +82,8 @@ ul { margin: 6px 0 0; padding: 0; list-style: none; }
 li { white-space: nowrap; }
 `;
 
-const pluralise = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
+const pluralise = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /**
  * Mounts one panel that follows the registry's support state: the unsupported
@@ -153,7 +155,11 @@ export function mountHud(options: HudOptions): HudController {
   panel.append(head);
   shadow.append(style, panel);
 
-  const renderLine = (parent: HTMLElement, text: string, muted: string): void => {
+  const renderLine = (
+    parent: HTMLElement,
+    text: string,
+    muted: string,
+  ): void => {
     parent.textContent = "";
     parent.append(doc.createTextNode(text));
     if (muted) {
@@ -167,23 +173,29 @@ export function mountHud(options: HudOptions): HudController {
   const render = (): void => {
     // One host for the whole life of the panel: a model context arriving after
     // the mount swaps the message for the tool list in place.
-    const unsupported = message !== undefined && registry.getModelContext() === undefined;
+    const unsupported =
+      message !== undefined && registry.getModelContext() === undefined;
     const body = unsupported ? [note] : [client, count, list];
     if (panel.lastElementChild !== body[body.length - 1]) {
-      while (panel.lastElementChild !== null && panel.lastElementChild !== head) panel.lastElementChild.remove();
+      while (panel.lastElementChild !== null && panel.lastElementChild !== head)
+        panel.lastElementChild.remove();
       panel.append(...body);
     }
     if (unsupported) return;
     renderLine(client, "client:", CLIENT_LABELS[registry.client]);
     const infos = tools ? tools() : [];
-    const registered = infos.filter((info) => info.status === "registered").length;
-    const hint = infos.length === 0 ? "(nothing derived from this page yet)" : "";
+    const registered = infos.filter(
+      (info) => info.status === "registered",
+    ).length;
+    const hint =
+      infos.length === 0 ? "(nothing derived from this page yet)" : "";
     renderLine(count, `${pluralise(registered, "tool")} registered`, hint);
     list.textContent = "";
     for (const info of infos) {
       const item = doc.createElement("li");
       let detail = info.kind;
-      if (info.status !== "registered") detail += ` · ${info.status}${info.reason ? ` (${info.reason})` : ""}`;
+      if (info.status !== "registered")
+        detail += ` · ${info.status}${info.reason ? ` (${info.reason})` : ""}`;
       renderLine(item, info.name, detail);
       list.append(item);
     }

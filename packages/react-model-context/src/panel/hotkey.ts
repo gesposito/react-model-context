@@ -32,7 +32,14 @@ const KEY_ALIASES: Record<string, string> = {
  */
 export function parseHotkey(spec: string): Hotkey | null {
   const tokens = spec.trim().toLowerCase().split("+");
-  const hotkey: Hotkey = { key: "", mod: false, ctrl: false, meta: false, shift: false, alt: false };
+  const hotkey: Hotkey = {
+    key: "",
+    mod: false,
+    ctrl: false,
+    meta: false,
+    shift: false,
+    alt: false,
+  };
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i]!.trim();
     if (token === "" && i === tokens.length - 1 && tokens.length > 1) {
@@ -73,16 +80,26 @@ export function parseHotkey(spec: string): Hotkey | null {
 /** `true` on macOS, iOS and iPadOS, where `mod` means Command. */
 export function isApplePlatform(): boolean {
   if (typeof navigator === "undefined") return false;
-  const data = (navigator as { userAgentData?: { platform?: string } }).userAgentData;
+  const data = (navigator as { userAgentData?: { platform?: string } })
+    .userAgentData;
   const platform = data?.platform ?? navigator.platform ?? "";
   return /mac|iphone|ipad|ipod/i.test(platform);
 }
 
 /** Whether `event` is exactly the combo: every named modifier held and no other. */
-export function matchesHotkey(event: KeyboardEvent, hotkey: Hotkey, apple: boolean): boolean {
+export function matchesHotkey(
+  event: KeyboardEvent,
+  hotkey: Hotkey,
+  apple: boolean,
+): boolean {
   const ctrl = hotkey.ctrl || (hotkey.mod && !apple);
   const meta = hotkey.meta || (hotkey.mod && apple);
-  if (event.ctrlKey !== ctrl || event.metaKey !== meta || event.shiftKey !== hotkey.shift || event.altKey !== hotkey.alt) {
+  if (
+    event.ctrlKey !== ctrl ||
+    event.metaKey !== meta ||
+    event.shiftKey !== hotkey.shift ||
+    event.altKey !== hotkey.alt
+  ) {
     return false;
   }
   const key = typeof event.key === "string" ? event.key.toLowerCase() : "";
@@ -90,24 +107,42 @@ export function matchesHotkey(event: KeyboardEvent, hotkey: Hotkey, apple: boole
 }
 
 /** Whether the combo includes Control or Command (`mod` counts), so it fires while typing in a field too. */
-export const hasCommandModifier = (hotkey: Hotkey): boolean => hotkey.mod || hotkey.ctrl || hotkey.meta;
+export const hasCommandModifier = (hotkey: Hotkey): boolean =>
+  hotkey.mod || hotkey.ctrl || hotkey.meta;
 
 /** `true` for an editable target: a text field, a select or a contenteditable region. */
-export function isTypingTarget(target: EventTarget | null | undefined): boolean {
-  if (!target || typeof (target as { tagName?: unknown }).tagName !== "string") return false;
+export function isTypingTarget(
+  target: EventTarget | null | undefined,
+): boolean {
+  if (!target || typeof (target as { tagName?: unknown }).tagName !== "string")
+    return false;
   const element = target as HTMLElement;
   const tag = element.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT") return true;
   if (tag === "INPUT") {
     const type = (element as HTMLInputElement).type;
-    return !["button", "checkbox", "radio", "submit", "reset", "file", "range", "color"].includes(type);
+    return ![
+      "button",
+      "checkbox",
+      "radio",
+      "submit",
+      "reset",
+      "file",
+      "range",
+      "color",
+    ].includes(type);
   }
   return element.isContentEditable === true;
 }
 
 /** `⌘⇧.` on Apple platforms, `Ctrl+Shift+.` elsewhere. */
 export function formatHotkey(hotkey: Hotkey, apple: boolean): string {
-  const key = hotkey.key === " " ? "Space" : hotkey.key.length === 1 ? hotkey.key.toUpperCase() : capitalise(hotkey.key);
+  const key =
+    hotkey.key === " "
+      ? "Space"
+      : hotkey.key.length === 1
+        ? hotkey.key.toUpperCase()
+        : capitalise(hotkey.key);
   const ctrl = hotkey.ctrl || (hotkey.mod && !apple);
   const meta = hotkey.meta || (hotkey.mod && apple);
   if (apple) {
@@ -122,4 +157,5 @@ export function formatHotkey(hotkey: Hotkey, apple: boolean): string {
   return parts.join("+");
 }
 
-const capitalise = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+const capitalise = (word: string): string =>
+  word.charAt(0).toUpperCase() + word.slice(1);

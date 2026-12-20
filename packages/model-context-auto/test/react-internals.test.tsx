@@ -36,16 +36,32 @@ interface Todo {
   completed: boolean;
 }
 
-const Row = memo(function Row({ todo, onToggle }: { todo: Todo; onToggle: (id: string) => void }) {
+const Row = memo(function Row({
+  todo,
+  onToggle,
+}: {
+  todo: Todo;
+  onToggle: (id: string) => void;
+}) {
   return (
     <li>
-      <input type="checkbox" checked={todo.completed} onChange={() => onToggle(todo.id)} />
+      <input
+        type="checkbox"
+        checked={todo.completed}
+        onChange={() => onToggle(todo.id)}
+      />
       <label>{todo.title}</label>
     </li>
   );
 });
 
-function List({ todos, onToggle }: { todos: Todo[]; onToggle: (id: string) => void }) {
+function List({
+  todos,
+  onToggle,
+}: {
+  todos: Todo[];
+  onToggle: (id: string) => void;
+}) {
   return (
     <ul>
       {todos.map((todo) => (
@@ -58,7 +74,9 @@ function List({ todos, onToggle }: { todos: Todo[]; onToggle: (id: string) => vo
 function App({ initial }: { initial: Todo[] }) {
   const [todos, setTodos] = useState(initial);
   const toggle = (id: string): void =>
-    setTodos((current) => current.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)));
+    setTodos((current) =>
+      current.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)),
+    );
   return <List todos={todos} onToggle={toggle} />;
 }
 
@@ -86,13 +104,19 @@ beforeAll(() => {
     ),
   );
   const list = container.querySelector("ul")!;
-  const key = Object.keys(list).find((name) => name.startsWith("__reactFiber$"));
+  const key = Object.keys(list).find((name) =>
+    name.startsWith("__reactFiber$"),
+  );
   if (!key) throw new Error("react-dom attached no fiber expando");
   suffix = key.slice("__reactFiber$".length);
 });
 
 /** A host element carrying the same expandos react-dom writes, over a fiber built here. */
-const attach = (element: Element, fiber: FiberLike, props: Record<string, unknown>): Element => {
+const attach = (
+  element: Element,
+  fiber: FiberLike,
+  props: Record<string, unknown>,
+): Element => {
   const expandos = element as unknown as Record<string, unknown>;
   expandos[`__reactFiber$${suffix}`] = fiber;
   expandos[`__reactProps$${suffix}`] = props;
@@ -147,7 +171,9 @@ describe("the expandos of a real react-dom 19 render", () => {
     expect(collection).not.toBeNull();
     expect(collection!.prop).toBe("todos");
     expect(collection!.array).toHaveLength(2);
-    expect(collection!.array).toContain(recordOf(ownerOf(row, list)!.memoizedProps)!.value);
+    expect(collection!.array).toContain(
+      recordOf(ownerOf(row, list)!.memoizedProps)!.value,
+    );
     expect(renderingComponentOf(list)).toBe(collection!.fiber);
   });
 
@@ -174,13 +200,17 @@ describe("the expandos of a real react-dom 19 render", () => {
       flushSync(() =>
         strictRoot.render(
           <StrictMode>
-            <App initial={[{ id: "c", title: "Read book", completed: false }]} />
+            <App
+              initial={[{ id: "c", title: "Read book", completed: false }]}
+            />
           </StrictMode>,
         ),
       );
       const list = strict.querySelector("ul")!;
       flushSync(() => strict.querySelector("input")!.click());
-      expect((collectionOf(list)!.array as Todo[]).map((t) => t.completed)).toEqual([true]);
+      expect(
+        (collectionOf(list)!.array as Todo[]).map((t) => t.completed),
+      ).toEqual([true]);
     } finally {
       flushSync(() => strictRoot.unmount());
       strict.remove();
@@ -191,7 +221,11 @@ describe("the expandos of a real react-dom 19 render", () => {
 describe("hand-made expandos", () => {
   it("walks a fiber chain built by hand to the array prop", () => {
     const record = { id: "1", title: "Hand made", done: false };
-    const app = componentFiber(() => null, { todos: [record], children: [] }, null);
+    const app = componentFiber(
+      () => null,
+      { todos: [record], children: [] },
+      null,
+    );
     const item = componentFiber(() => null, { todo: record }, app);
     const list = document.createElement("ul");
     const hostFiber: FiberLike = {
@@ -207,17 +241,30 @@ describe("hand-made expandos", () => {
     attach(list, hostFiber, { className: "list" });
 
     expect(propsOf(list)).toEqual({ className: "list" });
-    expect(collectionOf(list)).toEqual({ fiber: app, prop: "todos", array: [record] });
+    expect(collectionOf(list)).toEqual({
+      fiber: app,
+      prop: "todos",
+      array: [record],
+    });
     expect(renderingComponentOf(list)).toBe(item);
     expect(ownerOf(list, list)).toBe(item);
   });
 
   it("skips children and arrays of React elements, and honours a pinned prop name", () => {
     const record = { id: "1" };
-    const element = { $$typeof: Symbol.for("react.element"), type: "li", props: {} };
+    const element = {
+      $$typeof: Symbol.for("react.element"),
+      type: "li",
+      props: {},
+    };
     const app = componentFiber(
       () => null,
-      { children: [record], rendered: [element], rows: [record], other: [record] },
+      {
+        children: [record],
+        rendered: [element],
+        rows: [record],
+        other: [record],
+      },
       null,
     );
     const list = document.createElement("ul");
@@ -328,11 +375,15 @@ describe("isRecord", () => {
     expect(isRecord(null)).toBe(false);
     expect(isRecord("id")).toBe(false);
     expect(isRecord(document.createElement("li"))).toBe(false);
-    expect(isRecord({ $$typeof: Symbol.for("react.element"), id: "1" })).toBe(false);
+    expect(isRecord({ $$typeof: Symbol.for("react.element"), id: "1" })).toBe(
+      false,
+    );
   });
 
   it("recordOf picks the first record-shaped prop, or nothing", () => {
-    expect(recordOf({ label: "x", todo: { id: "1" }, other: { id: "2" } })).toEqual({
+    expect(
+      recordOf({ label: "x", todo: { id: "1" }, other: { id: "2" } }),
+    ).toEqual({
       prop: "todo",
       value: { id: "1" },
     });

@@ -8,12 +8,30 @@
 // would, so React processes the synthesised events outside act(); the act
 // environment flag the shared setup turns on is off for every file that
 // imports this one.
-import React, { memo, useCallback, useReducer, useState, useSyncExternalStore } from "react";
+import React, {
+  memo,
+  useCallback,
+  useReducer,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { createRegistry, type Registry, type RegistryOptions } from "model-context";
-import { createFakeModelContext, type FakeModelContext, type FakePreset } from "model-context/testing";
-import { startAutoTools, type AutoToolsController, type StartAutoToolsOptions } from "../../src/engine";
+import {
+  createRegistry,
+  type Registry,
+  type RegistryOptions,
+} from "model-context";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+  type FakePreset,
+} from "model-context/testing";
+import {
+  startAutoTools,
+  type AutoToolsController,
+  type StartAutoToolsOptions,
+} from "../../src/engine";
 
 declare global {
   // eslint-disable-next-line no-var
@@ -22,7 +40,8 @@ declare global {
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = false;
 
-export const sleep = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms = 0): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface Todo {
   id: string;
@@ -44,15 +63,27 @@ const placeholderId = (): string => `placeholder-id-${nextId++}`;
 const reducer = (state: Todo[], action: Action): Todo[] => {
   switch (action.type) {
     case "add":
-      return state.concat({ id: placeholderId(), title: action.title, completed: false });
+      return state.concat({
+        id: placeholderId(),
+        title: action.title,
+        completed: false,
+      });
     case "update":
-      return state.map((t) => (t.id === action.id ? { ...t, title: action.title } : t));
+      return state.map((t) =>
+        t.id === action.id ? { ...t, title: action.title } : t,
+      );
     case "remove":
       return state.filter((t) => t.id !== action.id);
     case "toggle":
-      return state.map((t) => (t.id === action.id ? { ...t, completed: !t.completed } : t));
+      return state.map((t) =>
+        t.id === action.id ? { ...t, completed: !t.completed } : t,
+      );
     case "toggleAll":
-      return state.map((t) => (t.completed === action.completed ? t : { ...t, completed: action.completed }));
+      return state.map((t) =>
+        t.completed === action.completed
+          ? t
+          : { ...t, completed: action.completed },
+      );
     case "clearCompleted":
       return state.filter((t) => !t.completed);
   }
@@ -72,7 +103,14 @@ function Entry(props: {
   onBlur?: (value: string) => void;
   editing?: boolean;
 }) {
-  const { onSubmit, label, placeholder, defaultValue, onBlur, editing = false } = props;
+  const {
+    onSubmit,
+    label,
+    placeholder,
+    defaultValue,
+    onBlur,
+    editing = false,
+  } = props;
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (event.key !== "Enter") return;
@@ -84,7 +122,8 @@ function Entry(props: {
     [onSubmit, editing],
   );
   const handleBlur = useCallback(
-    (event: React.FocusEvent<HTMLInputElement>) => onBlur?.(event.currentTarget.value.trim()),
+    (event: React.FocusEvent<HTMLInputElement>) =>
+      onBlur?.(event.currentTarget.value.trim()),
     [onBlur],
   );
   return (
@@ -100,7 +139,13 @@ function Entry(props: {
   );
 }
 
-const Item = memo(function Item({ todo, dispatch }: { todo: Todo; dispatch: React.Dispatch<Action> }) {
+const Item = memo(function Item({
+  todo,
+  dispatch,
+}: {
+  todo: Todo;
+  dispatch: React.Dispatch<Action>;
+}) {
   const [editing, setEditing] = useState(false);
   const commit = useCallback(
     (title: string) => {
@@ -112,7 +157,9 @@ const Item = memo(function Item({ todo, dispatch }: { todo: Todo; dispatch: Reac
     [editing, dispatch, todo.id],
   );
   return (
-    <li className={`${todo.completed ? "completed" : ""} ${editing ? "editing" : ""}`.trim()}>
+    <li
+      className={`${todo.completed ? "completed" : ""} ${editing ? "editing" : ""}`.trim()}
+    >
       <div className="view">
         <input
           className="toggle"
@@ -121,15 +168,41 @@ const Item = memo(function Item({ todo, dispatch }: { todo: Todo; dispatch: Reac
           onChange={() => dispatch({ type: "toggle", id: todo.id })}
         />
         <label onDoubleClick={() => setEditing(true)}>{todo.title}</label>
-        <button className="destroy" aria-label="Delete todo" onClick={() => dispatch({ type: "remove", id: todo.id })} />
+        <button
+          className="destroy"
+          aria-label="Delete todo"
+          onClick={() => dispatch({ type: "remove", id: todo.id })}
+        />
       </div>
-      {editing && <Entry editing onSubmit={commit} onBlur={commit} label="Edit todo" defaultValue={todo.title} />}
+      {editing && (
+        <Entry
+          editing
+          onSubmit={commit}
+          onBlur={commit}
+          label="Edit todo"
+          defaultValue={todo.title}
+        />
+      )}
     </li>
   );
 });
 
-function Main({ todos, dispatch, route }: { todos: Todo[]; dispatch: React.Dispatch<Action>; route: string }) {
-  const visible = todos.filter((t) => (route === "/active" ? !t.completed : route === "/completed" ? t.completed : true));
+function Main({
+  todos,
+  dispatch,
+  route,
+}: {
+  todos: Todo[];
+  dispatch: React.Dispatch<Action>;
+  route: string;
+}) {
+  const visible = todos.filter((t) =>
+    route === "/active"
+      ? !t.completed
+      : route === "/completed"
+        ? t.completed
+        : true,
+  );
   return (
     <main className="main" hidden={todos.length === 0}>
       <input
@@ -137,7 +210,9 @@ function Main({ todos, dispatch, route }: { todos: Todo[]; dispatch: React.Dispa
         type="checkbox"
         id="toggle-all"
         checked={visible.length > 0 && visible.every((t) => t.completed)}
-        onChange={(event) => dispatch({ type: "toggleAll", completed: event.target.checked })}
+        onChange={(event) =>
+          dispatch({ type: "toggleAll", completed: event.target.checked })
+        }
       />
       <label htmlFor="toggle-all">Toggle All Input</label>
       <ul className="todo-list">
@@ -149,7 +224,15 @@ function Main({ todos, dispatch, route }: { todos: Todo[]; dispatch: React.Dispa
   );
 }
 
-function Footer({ todos, dispatch, route }: { todos: Todo[]; dispatch: React.Dispatch<Action>; route: string }) {
+function Footer({
+  todos,
+  dispatch,
+  route,
+}: {
+  todos: Todo[];
+  dispatch: React.Dispatch<Action>;
+  route: string;
+}) {
   const active = todos.filter((t) => !t.completed).length;
   const completed = todos.length - active;
   return (
@@ -167,27 +250,47 @@ function Footer({ todos, dispatch, route }: { todos: Todo[]; dispatch: React.Dis
           </a>
         </li>
         <li>
-          <a className={route === "/completed" ? "selected" : ""} href="#/completed">
+          <a
+            className={route === "/completed" ? "selected" : ""}
+            href="#/completed"
+          >
             Completed
           </a>
         </li>
       </ul>
-      <button className="clear-completed" hidden={completed === 0} onClick={() => dispatch({ type: "clearCompleted" })}>
+      <button
+        className="clear-completed"
+        hidden={completed === 0}
+        onClick={() => dispatch({ type: "clearCompleted" })}
+      >
         Clear completed
       </button>
     </footer>
   );
 }
 
-export function App({ initial = [], children }: { initial?: Todo[]; children?: React.ReactNode }) {
+export function App({
+  initial = [],
+  children,
+}: {
+  initial?: Todo[];
+  children?: React.ReactNode;
+}) {
   const [todos, dispatch] = useReducer(reducer, initial);
   const route = useSyncExternalStore(subscribeHash, readRoute, () => "/");
-  const add = useCallback((title: string) => dispatch({ type: "add", title }), []);
+  const add = useCallback(
+    (title: string) => dispatch({ type: "add", title }),
+    [],
+  );
   return (
     <>
       <header className="header">
         <h1>todos</h1>
-        <Entry onSubmit={add} label="New Todo Input" placeholder="What needs to be done?" />
+        <Entry
+          onSubmit={add}
+          label="New Todo Input"
+          placeholder="What needs to be done?"
+        />
       </header>
       <Main todos={todos} dispatch={dispatch} route={route} />
       <Footer todos={todos} dispatch={dispatch} route={route} />
@@ -198,7 +301,12 @@ export function App({ initial = [], children }: { initial?: Todo[]; children?: R
 
 /** The four tools an empty list yields, and the seven a list with a row yields. */
 export const CORE = ["add_todo", "clear_completed", "list_todos", "set_filter"];
-export const FULL = [...CORE, "delete_todo", "edit_todo", "set_todo_completed"].sort();
+export const FULL = [
+  ...CORE,
+  "delete_todo",
+  "edit_todo",
+  "set_todo_completed",
+].sort();
 
 export interface Harness {
   fake: FakeModelContext;
@@ -256,8 +364,15 @@ export async function setup(
   return harness;
 }
 
-export function start(harness: Harness, options: Partial<StartAutoToolsOptions> = {}): AutoToolsController {
-  const controller = startAutoTools({ registry: harness.registry, root: harness.container, ...options });
+export function start(
+  harness: Harness,
+  options: Partial<StartAutoToolsOptions> = {},
+): AutoToolsController {
+  const controller = startAutoTools({
+    registry: harness.registry,
+    root: harness.container,
+    ...options,
+  });
   controllers.push(controller);
   return controller;
 }

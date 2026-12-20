@@ -10,7 +10,12 @@ import type { WebmcpLike, WebmcpTool } from "./types.js";
  * speaks to; the rest keep a fresh profile from opening first-run dialogs over
  * the page.
  */
-const CHROME_ARGS = ["--enable-features=WebMCP", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars"];
+const CHROME_ARGS = [
+  "--enable-features=WebMCP",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--hide-scrollbars",
+];
 
 const DEFAULT_VIEWPORT = { width: 1440, height: 900 };
 const DEFAULT_TIMEOUT = 60_000;
@@ -64,10 +69,14 @@ const toDriverTool = (tool: WebMCPTool): WebmcpTool => ({
  * behind the `WebmcpLike` interface `drive` runs against. Nothing here decides
  * what to do with the page; that is the steps' job.
  */
-export async function launch(url: string, options: LaunchOptions = {}): Promise<Session> {
+export async function launch(
+  url: string,
+  options: LaunchOptions = {},
+): Promise<Session> {
   const env = options.env ?? process.env;
   const executablePath = options.chrome ?? env["CHROME_PATH"];
-  if (executablePath === undefined || executablePath === "") throw new Error(NO_CHROME);
+  if (executablePath === undefined || executablePath === "")
+    throw new Error(NO_CHROME);
 
   const viewport = options.viewport ?? DEFAULT_VIEWPORT;
   const profile = await mkdtemp(join(tmpdir(), "mcd-profile-"));
@@ -76,7 +85,11 @@ export async function launch(url: string, options: LaunchOptions = {}): Promise<
     browser = await puppeteer.launch({
       executablePath,
       headless: options.headless ?? true,
-      args: [...CHROME_ARGS, `--window-size=${viewport.width},${viewport.height}`, ...(options.args ?? [])],
+      args: [
+        ...CHROME_ARGS,
+        `--window-size=${viewport.width},${viewport.height}`,
+        ...(options.args ?? []),
+      ],
       userDataDir: profile,
       // Puppeteer's own signal handlers end the process with 130 on Ctrl-C.
       // `mcd watch` runs until it is interrupted and has to print its
@@ -87,7 +100,9 @@ export async function launch(url: string, options: LaunchOptions = {}): Promise<
     });
   } catch (error) {
     await rm(profile, { recursive: true, force: true });
-    throw new Error(`${NO_CHROME}\n\n${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `${NO_CHROME}\n\n${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 
   const consoleErrors: string[] = [];
@@ -101,14 +116,23 @@ export async function launch(url: string, options: LaunchOptions = {}): Promise<
     const page = await browser.newPage();
     await page.setViewport({ ...viewport, deviceScaleFactor: 1 });
     page.on("console", (message) => {
-      if (message.type() === "error") consoleErrors.push(message.text().slice(0, CONSOLE_ERROR_CHARS));
+      if (message.type() === "error")
+        consoleErrors.push(message.text().slice(0, CONSOLE_ERROR_CHARS));
     });
-    page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${String(error).slice(0, CONSOLE_ERROR_CHARS)}`));
+    page.on("pageerror", (error) =>
+      consoleErrors.push(
+        `pageerror: ${String(error).slice(0, CONSOLE_ERROR_CHARS)}`,
+      ),
+    );
 
-    await page.goto(url, { waitUntil: "networkidle0", timeout: options.timeout ?? DEFAULT_TIMEOUT });
+    await page.goto(url, {
+      waitUntil: "networkidle0",
+      timeout: options.timeout ?? DEFAULT_TIMEOUT,
+    });
 
     const native = page.webmcp;
-    if (native === undefined || typeof native.tools !== "function") throw new Error(NO_WEBMCP);
+    if (native === undefined || typeof native.tools !== "function")
+      throw new Error(NO_WEBMCP);
     const webmcp: WebmcpLike = {
       tools: () => native.tools().map(toDriverTool),
       on: (event, listener) => native.on(event, listener),

@@ -3,7 +3,14 @@
 // `useAgentSubmit`, the bridge between Chrome's agent-invoked submit event
 // and a React action. Importing this entry is enough for the attribute types;
 // the runtime part is the one hook.
-import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, type FormEvent } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type FormEvent,
+} from "react";
 import { classifyThrown } from "model-context";
 import { useRegistry } from "../context";
 
@@ -40,7 +47,10 @@ export interface AgentSubmitEvent extends SubmitEvent {
   respondWith?(result: Promise<unknown>): void;
 }
 
-export type AgentSubmitHandler<T> = (form: HTMLFormElement, event: AgentSubmitEvent) => T | Promise<T>;
+export type AgentSubmitHandler<T> = (
+  form: HTMLFormElement,
+  event: AgentSubmitEvent,
+) => T | Promise<T>;
 
 export interface AgentSubmitOptions {
   /** Runs for a human submit; the event is not prevented, so a React `action` or a native submit proceeds. */
@@ -49,7 +59,8 @@ export interface AgentSubmitOptions {
   onError?: (error: unknown) => unknown;
 }
 
-const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect;
+const useIsomorphicLayoutEffect =
+  typeof document !== "undefined" ? useLayoutEffect : useEffect;
 
 /** The form's fields as a plain object for the activity feed; files become their names. */
 function formEntries(form: HTMLFormElement): Record<string, string> {
@@ -84,7 +95,10 @@ export function useAgentSubmit<T>(
   return useCallback(
     (event: FormEvent<HTMLFormElement>) => {
       const native = event.nativeEvent as AgentSubmitEvent;
-      if (native.agentInvoked !== true || typeof native.respondWith !== "function") {
+      if (
+        native.agentInvoked !== true ||
+        typeof native.respondWith !== "function"
+      ) {
         latest.current.options.onHumanSubmit?.(event);
         return;
       }

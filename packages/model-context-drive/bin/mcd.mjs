@@ -14,4 +14,6 @@ process.on("SIGINT", () => {
   interrupt.abort();
 });
 
-process.exitCode = await runCli(process.argv.slice(2), { signal: interrupt.signal });
+process.exitCode = await runCli(process.argv.slice(2), {
+  signal: interrupt.signal,
+});

@@ -11,11 +11,21 @@ import type { StubToolOptions, StubWebmcp } from "./stub.js";
 
 const URL = "http://localhost:3000";
 
-const CLAIM_SCHEMA = JSON.stringify({ type: "object", properties: { id: { type: "string" }, as: { type: "string" } } });
+const CLAIM_SCHEMA = JSON.stringify({
+  type: "object",
+  properties: { id: { type: "string" }, as: { type: "string" } },
+});
 
-const claimed = { ok: true, item: { id: "t4", assignee: { kind: "machine", name: "Claude Code" } } };
+const claimed = {
+  ok: true,
+  item: { id: "t4", assignee: { kind: "machine", name: "Claude Code" } },
+};
 
-const CLAIM: StubToolOptions = { name: "item.claim", inputSchema: CLAIM_SCHEMA, result: { status: "Completed", output: claimed } };
+const CLAIM: StubToolOptions = {
+  name: "item.claim",
+  inputSchema: CLAIM_SCHEMA,
+  result: { status: "Completed", output: claimed },
+};
 
 interface Harness {
   deps: CliDeps;
@@ -26,7 +36,10 @@ interface Harness {
   transcript: () => Transcript;
 }
 
-const harness = (tools: readonly StubToolOptions[] = [CLAIM], extra: Partial<CliDeps> = {}): Harness => {
+const harness = (
+  tools: readonly StubToolOptions[] = [CLAIM],
+  extra: Partial<CliDeps> = {},
+): Harness => {
   const webmcp = stubWebmcp(tools);
   const out: string[] = [];
   const err: string[] = [];
@@ -60,7 +73,8 @@ const harness = (tools: readonly StubToolOptions[] = [CLAIM], extra: Partial<Cli
 
 /** Waits for a condition the CLI reaches on its own timeline. */
 const until = async (predicate: () => boolean): Promise<void> => {
-  for (let attempt = 0; attempt < 500 && !predicate(); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 1));
+  for (let attempt = 0; attempt < 500 && !predicate(); attempt += 1)
+    await new Promise((resolve) => setTimeout(resolve, 1));
   if (!predicate()) throw new Error("the CLI never reached the expected state");
 };
 
@@ -85,10 +99,20 @@ describe("agent-drivers: Commands and exit codes", () => {
   it("calls one tool with the JSON argument and exits 0", async () => {
     const test = harness();
 
-    const code = await runCli(["call", URL, "item.claim", '{"id":"t4"}'], test.deps);
+    const code = await runCli(
+      ["call", URL, "item.claim", '{"id":"t4"}'],
+      test.deps,
+    );
 
     expect(code).toBe(0);
-    expect(test.transcript().calls).toMatchObject([{ tool: "item.claim", input: { id: "t4" }, status: "Completed", result: claimed }]);
+    expect(test.transcript().calls).toMatchObject([
+      {
+        tool: "item.claim",
+        input: { id: "t4" },
+        status: "Completed",
+        result: claimed,
+      },
+    ]);
     expect(test.webmcp.inputs).toEqual([{ id: "t4" }]);
   });
 
@@ -100,7 +124,10 @@ describe("agent-drivers: Commands and exit codes", () => {
   });
 
   it("exits 1 and still prints the transcript when a run script's expect fails", async () => {
-    const script = JSON.stringify([{ call: "item.claim", input: { id: "t4" } }, { expect: "/item/assignee/kind", equals: "human" }]);
+    const script = JSON.stringify([
+      { call: "item.claim", input: { id: "t4" } },
+      { expect: "/item/assignee/kind", equals: "human" },
+    ]);
     const test = harness([CLAIM], { readFile: async () => script });
 
     const code = await runCli(["run", URL, "steps.json"], test.deps);
@@ -108,19 +135,34 @@ describe("agent-drivers: Commands and exit codes", () => {
     expect(code).toBe(1);
     const transcript = test.transcript();
     expect(transcript.ok).toBe(false);
-    expect(transcript.checks).toEqual([{ pointer: "/item/assignee/kind", equals: "human", actual: "machine", ok: false }]);
+    expect(transcript.checks).toEqual([
+      {
+        pointer: "/item/assignee/kind",
+        equals: "human",
+        actual: "machine",
+        ok: false,
+      },
+    ]);
     expect(test.closed()).toBe(1);
   });
 
   it("exits 1 when a run script calls a tool the page does not list", async () => {
-    const test = harness([CLAIM], { readFile: async () => JSON.stringify([{ list: true }, { call: "item.close" }]) });
+    const test = harness([CLAIM], {
+      readFile: async () =>
+        JSON.stringify([{ list: true }, { call: "item.close" }]),
+    });
 
     expect(await runCli(["run", URL, "steps.json"], test.deps)).toBe(1);
     expect(test.transcript().calls[0]?.missing).toBe(true);
   });
 
   it("exits 0 when a run script's expect passes", async () => {
-    const script = JSON.stringify([{ list: true }, { call: "item.claim", input: { id: "t4" } }, { wait: 0 }, { expect: "/item/assignee/kind", equals: "machine" }]);
+    const script = JSON.stringify([
+      { list: true },
+      { call: "item.claim", input: { id: "t4" } },
+      { wait: 0 },
+      { expect: "/item/assignee/kind", equals: "machine" },
+    ]);
     const test = harness([CLAIM], { readFile: async () => script });
 
     expect(await runCli(["run", URL, "steps.json"], test.deps)).toBe(0);
@@ -130,7 +172,9 @@ describe("agent-drivers: Commands and exit codes", () => {
   it("exits 2 when the browser could not be reached, and prints nothing on stdout", async () => {
     const test = harness([CLAIM], {
       launch: async () => {
-        throw new Error("Chrome for Testing was not found. Pass --chrome <path> or set CHROME_PATH");
+        throw new Error(
+          "Chrome for Testing was not found. Pass --chrome <path> or set CHROME_PATH",
+        );
       },
     });
 
@@ -142,7 +186,14 @@ describe("agent-drivers: Commands and exit codes", () => {
   });
 
   it("exits 2 on an unknown command, a missing url, a bad option and a malformed input", async () => {
-    const cases: string[][] = [["fly", URL], ["list"], ["list", URL, "--nope"], ["call", URL, "item.claim", "{not json}"], ["call", URL], ["run", URL]];
+    const cases: string[][] = [
+      ["fly", URL],
+      ["list"],
+      ["list", URL, "--nope"],
+      ["call", URL, "item.claim", "{not json}"],
+      ["call", URL],
+      ["run", URL],
+    ];
 
     for (const argv of cases) {
       const test = harness();
@@ -152,7 +203,9 @@ describe("agent-drivers: Commands and exit codes", () => {
   });
 
   it("exits 2 when the steps file is not a JSON array of steps", async () => {
-    const test = harness([CLAIM], { readFile: async () => JSON.stringify([{ hop: 2 }]) });
+    const test = harness([CLAIM], {
+      readFile: async () => JSON.stringify([{ hop: 2 }]),
+    });
 
     expect(await runCli(["run", URL, "steps.json"], test.deps)).toBe(2);
     expect(test.err.join("\n")).toContain("none of list, call, wait or expect");
@@ -167,7 +220,10 @@ describe("agent-drivers: Commands and exit codes", () => {
         seen.url = url;
         seen.chrome = options.chrome;
         seen.headless = options.headless;
-        return (await (test.deps.launch as NonNullable<CliDeps["launch"]>)(url, options)) as Session;
+        return (await (test.deps.launch as NonNullable<CliDeps["launch"]>)(
+          url,
+          options,
+        )) as Session;
       },
     };
 
@@ -181,15 +237,24 @@ describe("agent-drivers: Machine actor by default", () => {
   it("adds the actor to a call's input when --as is given", async () => {
     const test = harness();
 
-    const code = await runCli(["call", URL, "item.claim", '{"id":"t4"}', "--as", "Claude Code"], test.deps);
+    const code = await runCli(
+      ["call", URL, "item.claim", '{"id":"t4"}', "--as", "Claude Code"],
+      test.deps,
+    );
 
     expect(code).toBe(0);
-    expect(test.transcript().calls[0]?.input).toEqual({ id: "t4", as: "Claude Code" });
+    expect(test.transcript().calls[0]?.input).toEqual({
+      id: "t4",
+      as: "Claude Code",
+    });
     expect(test.webmcp.inputs).toEqual([{ id: "t4", as: "Claude Code" }]);
   });
 
   it("adds the actor to every call of a run script", async () => {
-    const script = JSON.stringify([{ call: "item.claim", input: { id: "t4" } }, { call: "item.claim", input: { id: "t5" } }]);
+    const script = JSON.stringify([
+      { call: "item.claim", input: { id: "t4" } },
+      { call: "item.claim", input: { id: "t5" } },
+    ]);
     const test = harness([CLAIM], { readFile: async () => script });
 
     await runCli(["run", URL, "steps.json", "--as", "Claude Code"], test.deps);
@@ -217,16 +282,30 @@ describe("agent-drivers: Watch reports events until interrupted", () => {
     const running = runCli(["watch", URL], test.deps);
     await until(() => test.webmcp.listenerCount("toolsadded") > 0);
     test.webmcp.emit("toolsadded", { tools: [{ name: "item.claim" }] });
-    test.webmcp.emit("toolinvoked", { id: "c1", tool: { name: "item.claim" }, input: { id: "t4" } });
+    test.webmcp.emit("toolinvoked", {
+      id: "c1",
+      tool: { name: "item.claim" },
+      input: { id: "t4" },
+    });
     interrupt.abort();
     const code = await running;
 
     expect(code).toBe(0);
     expect(test.out).toHaveLength(3);
-    expect(JSON.parse(test.out[0] as string)).toMatchObject({ type: "toolsadded", tools: ["item.claim"] });
-    expect(JSON.parse(test.out[1] as string)).toMatchObject({ type: "toolinvoked", tool: "item.claim", input: { id: "t4" } });
+    expect(JSON.parse(test.out[0] as string)).toMatchObject({
+      type: "toolsadded",
+      tools: ["item.claim"],
+    });
+    expect(JSON.parse(test.out[1] as string)).toMatchObject({
+      type: "toolinvoked",
+      tool: "item.claim",
+      input: { id: "t4" },
+    });
     const transcript = test.transcript();
-    expect(transcript.events.map((event) => event.type)).toEqual(["toolsadded", "toolinvoked"]);
+    expect(transcript.events.map((event) => event.type)).toEqual([
+      "toolsadded",
+      "toolinvoked",
+    ]);
     expect(transcript.tools.map((tool) => tool.name)).toEqual(["item.claim"]);
     expect(test.closed()).toBe(1);
   });

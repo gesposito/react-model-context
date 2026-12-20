@@ -41,17 +41,23 @@ afterEach(() => {
 
 describe("nameOf: accessible names", () => {
   it("prefers aria-label over everything else", () => {
-    html('<button id="b" aria-label="Clear completed" title="t">Other text</button>');
+    html(
+      '<button id="b" aria-label="Clear completed" title="t">Other text</button>',
+    );
     expect(nameOf(one("#b"))).toBe("Clear completed");
   });
 
   it("joins the text of every aria-labelledby target", () => {
-    html('<span id="one">Clear</span><span id="two">completed</span><button id="b" aria-labelledby="one two">x</button>');
+    html(
+      '<span id="one">Clear</span><span id="two">completed</span><button id="b" aria-labelledby="one two">x</button>',
+    );
     expect(nameOf(one("#b"))).toBe("Clear completed");
   });
 
   it("reads a label[for] pointing at the element, escaping the id", () => {
-    html('<label for="toggle.all">Toggle All Input</label><input id="toggle.all" type="checkbox" />');
+    html(
+      '<label for="toggle.all">Toggle All Input</label><input id="toggle.all" type="checkbox" />',
+    );
     expect(nameOf(one("#toggle\\.all"))).toBe("Toggle All Input");
   });
 
@@ -66,7 +72,9 @@ describe("nameOf: accessible names", () => {
   });
 
   it("falls back to title, name and id, in that order, and is empty for nothing", () => {
-    html('<input id="a" title="Title" name="named" /><input id="b" name="named" /><input id="c" /><input />');
+    html(
+      '<input id="a" title="Title" name="named" /><input id="b" name="named" /><input id="c" /><input />',
+    );
     expect(nameOf(one("#a"))).toBe("Title");
     expect(nameOf(one("#b"))).toBe("named");
     expect(nameOf(one("#c"))).toBe("c");
@@ -88,7 +96,9 @@ describe("isSensitive: password-like fields", () => {
       <input id="plain" placeholder="What needs to be done?" />
     `);
     for (const id of ["pw", "cc", "otp", "secret", "token", "pin", "iban"]) {
-      expect(isSensitive(one(`#${id}`)), `#${id} should be sensitive`).toBe(true);
+      expect(isSensitive(one(`#${id}`)), `#${id} should be sensitive`).toBe(
+        true,
+      );
     }
     expect(isSensitive(one("#plain"))).toBe(false);
     expect(isSensitive(null)).toBe(false);
@@ -97,7 +107,9 @@ describe("isSensitive: password-like fields", () => {
 
 describe("isIgnored and isShown", () => {
   it('treats an element inside data-webmcp="ignore" as opted out', () => {
-    html('<div data-webmcp="ignore"><button id="inside">In</button></div><button id="outside">Out</button>');
+    html(
+      '<div data-webmcp="ignore"><button id="inside">In</button></div><button id="outside">Out</button>',
+    );
     expect(isIgnored(one("#inside"))).toBe(true);
     expect(isIgnored(one("#outside"))).toBe(false);
     expect(isIgnored(null)).toBe(false);
@@ -211,7 +223,9 @@ describe("Markup overrides annotations and sensitivity", () => {
   });
 
   it("treats a field marked data-webmcp-sensitive as sensitive, whatever it is called", () => {
-    html('<input id="note" type="text" placeholder="What needs to be done?" data-webmcp-sensitive />');
+    html(
+      '<input id="note" type="text" placeholder="What needs to be done?" data-webmcp-sensitive />',
+    );
     expect(isSensitive(one("#note"))).toBe(true);
     expect(overridesOf(one("#note")).sensitive).toBe(true);
 
@@ -260,9 +274,14 @@ describe("event synthesis", () => {
       },
     });
     const nativeValue = (): string =>
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.get!.call(field) as string;
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.get!.call(field) as string;
     const events: string[] = [];
-    field.addEventListener("input", () => events.push(`input:${nativeValue()}`));
+    field.addEventListener("input", () =>
+      events.push(`input:${nativeValue()}`),
+    );
 
     setValue(field, "Buy milk");
     // The write went past the tracker, which is what makes React read the field.
@@ -271,10 +290,17 @@ describe("event synthesis", () => {
   });
 
   it("uses the element's own setter when the prototype has none", () => {
-    html("<textarea id=\"area\"></textarea>");
+    html('<textarea id="area"></textarea>');
     const area = one<HTMLTextAreaElement>("#area");
-    const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!;
-    Object.defineProperty(HTMLTextAreaElement.prototype, "value", { configurable: true, writable: true, value: "" });
+    const descriptor = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!;
+    Object.defineProperty(HTMLTextAreaElement.prototype, "value", {
+      configurable: true,
+      writable: true,
+      value: "",
+    });
     try {
       setValue(area, "note");
       expect(area.value).toBe("note");
@@ -284,10 +310,12 @@ describe("event synthesis", () => {
   });
 
   it("dispatches a bubbling Enter keydown and a double click", () => {
-    html("<div id=\"host\"><button id=\"b\">B</button></div>");
+    html('<div id="host"><button id="b">B</button></div>');
     const keys: string[] = [];
     let doubles = 0;
-    one("#host").addEventListener("keydown", (event) => keys.push((event as KeyboardEvent).key));
+    one("#host").addEventListener("keydown", (event) =>
+      keys.push((event as KeyboardEvent).key),
+    );
     one("#host").addEventListener("dblclick", () => (doubles += 1));
 
     expect(pressKey(one("#b"), "Enter")).toBe(true);
@@ -298,7 +326,7 @@ describe("event synthesis", () => {
   });
 
   it("reports a handler that called preventDefault", () => {
-    html("<button id=\"b\">B</button>");
+    html('<button id="b">B</button>');
     one("#b").addEventListener("keydown", (event) => event.preventDefault());
     expect(pressKey(one("#b"), "Enter")).toBe(false);
   });

@@ -27,8 +27,14 @@ const IN_TOOL_SET = new Set(["pending", "registered"]);
 const READ_DELAY_MS = 30;
 
 /** `groupOf` is read at attribution time, so a catalog rebuilt on render keeps the event log. */
-export function useChangeBudget(registry: Registry, groupOf: (name: string) => string | undefined): BudgetView {
-  const [view, setView] = useState<BudgetView>(() => ({ budget: registry.budget, events: [] }));
+export function useChangeBudget(
+  registry: Registry,
+  groupOf: (name: string) => string | undefined,
+): BudgetView {
+  const [view, setView] = useState<BudgetView>(() => ({
+    budget: registry.budget,
+    events: [],
+  }));
   const groupOfRef = useRef(groupOf);
   useEffect(() => {
     groupOfRef.current = groupOf;
@@ -73,7 +79,8 @@ export function useChangeBudget(registry: Registry, groupOf: (name: string) => s
         setView({ budget, events });
       } else {
         setView((current) =>
-          current.budget.changes === budget.changes && current.budget.descriptorBytes === budget.descriptorBytes
+          current.budget.changes === budget.changes &&
+          current.budget.descriptorBytes === budget.descriptorBytes
             ? current
             : { budget, events },
         );

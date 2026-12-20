@@ -6,7 +6,8 @@
 export const TOOL_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}$/;
 
 /** A JSON value as produced by `JSON.parse`. */
-export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 /** A JSON Schema document. Kept loose on purpose: the browser only serialises it. */
 export type JsonSchema = Record<string, unknown>;
@@ -87,8 +88,13 @@ export type ExecuteToolInput = string | Record<string, unknown>;
  *   (Chromium); the ChatGPT shim is a frozen plain object with no events.
  */
 export interface ModelContextLike {
-  registerTool(tool: ToolDefinition<any>, options?: RegisterToolOptions): void | Promise<void>;
-  getTools(options?: GetToolsOptions): RegisteredToolLike[] | Promise<RegisteredToolLike[]>;
+  registerTool(
+    tool: ToolDefinition<any>,
+    options?: RegisterToolOptions,
+  ): void | Promise<void>;
+  getTools(
+    options?: GetToolsOptions,
+  ): RegisteredToolLike[] | Promise<RegisteredToolLike[]>;
   executeTool(
     tool: RegisteredToolLike,
     input: ExecuteToolInput,

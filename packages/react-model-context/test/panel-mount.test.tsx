@@ -5,9 +5,14 @@ import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRegistry, type Registry } from "../src/index";
 import { HOST_TAG, mountAgentPanel } from "../src/panel/index";
-import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+} from "model-context/testing";
 
-const hosts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(HOST_TAG)];
+const hosts = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>(HOST_TAG),
+];
 
 const host = (): HTMLElement => {
   const found = hosts()[0];
@@ -22,7 +27,9 @@ const q = (selector: string): HTMLElement => {
 };
 
 const toolNames = (): string[] =>
-  [...(host().shadowRoot?.querySelectorAll(".rmc-tool .rmc-tool-name") ?? [])].map((el) => el.textContent ?? "");
+  [
+    ...(host().shadowRoot?.querySelectorAll(".rmc-tool .rmc-tool-name") ?? []),
+  ].map((el) => el.textContent ?? "");
 
 describe("mountAgentPanel", () => {
   let fake: FakeModelContext;
@@ -43,12 +50,19 @@ describe("mountAgentPanel", () => {
       {
         name: "todo.add",
         description: "placeholder description",
-        inputSchema: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false },
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          additionalProperties: false,
+        },
         execute: () => ({ ok: true }),
       },
       { owner: "script" },
     );
-    const panel = mountAgentPanel(document.body, { registry, defaultOpen: true });
+    const panel = mountAgentPanel(document.body, {
+      registry,
+      defaultOpen: true,
+    });
     await act(async () => {});
     await waitFor(() => expect(hosts()).toHaveLength(1));
     await waitFor(() => expect(toolNames()).toEqual(["todo.add"]));
@@ -77,21 +91,32 @@ describe("mountAgentPanel", () => {
       });
       expect(hosts()).toHaveLength(0);
       expect(holder.children).toHaveLength(0);
-      expect(() => mountAgentPanel("#nothing-here")).toThrow(/no element matches/);
+      expect(() => mountAgentPanel("#nothing-here")).toThrow(
+        /no element matches/,
+      );
     } finally {
       holder.remove();
     }
   });
 
   it("re-renders with new options, `defaultOpen` staying the one read at mount", async () => {
-    const panel = mountAgentPanel(document.body, { registry, defaultOpen: true, title: "What the agent can see" });
+    const panel = mountAgentPanel(document.body, {
+      registry,
+      defaultOpen: true,
+      title: "What the agent can see",
+    });
     await act(async () => {});
     await waitFor(() => expect(hosts()).toHaveLength(1));
     expect(host().getAttribute("data-state")).toBe("open");
     expect(q(".rmc-title").textContent).toBe("What the agent can see");
 
     await act(async () => {
-      panel.update({ registry, defaultOpen: false, title: "Agent view", placement: "left" });
+      panel.update({
+        registry,
+        defaultOpen: false,
+        title: "Agent view",
+        placement: "left",
+      });
     });
     await waitFor(() => expect(q(".rmc-title").textContent).toBe("Agent view"));
     expect(host().getAttribute("data-placement")).toBe("left");

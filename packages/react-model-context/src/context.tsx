@@ -87,7 +87,8 @@ const nextInvocationId = (): string => {
   return `inv_${invocationCounter}`;
 };
 
-const macrotask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const macrotask = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
 
 let fallbackHost: ToolHost | null = null;
 
@@ -250,5 +251,9 @@ const getServerTouched = (): TouchedMarker | null => null;
 /** The marker recorded by the most recent `ctx.touched(ids)` call; `null` on the server and before any call. */
 export function useTouched(): TouchedMarker | null {
   const host = useHost();
-  return useSyncExternalStore(host.subscribeTouched, host.getTouched, getServerTouched);
+  return useSyncExternalStore(
+    host.subscribeTouched,
+    host.getTouched,
+    getServerTouched,
+  );
 }

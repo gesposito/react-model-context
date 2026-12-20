@@ -8,9 +8,13 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HUD_TAG, UNSUPPORTED_MESSAGE } from "../src/hud";
 import type { StandaloneApi } from "../src/standalone";
-import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+} from "model-context/testing";
 
-const sleep = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms = 0): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The observer's callback is a microtask that schedules the scan on a timer. */
 const settleScan = async (): Promise<void> => {
@@ -21,7 +25,10 @@ const settleScan = async (): Promise<void> => {
 const EXPANDO = "placeholder";
 
 /** A button the deriver accepts: react-dom's expandos, with an onClick in the props. */
-const reactButton = (label: string, onClick: () => void = () => {}): HTMLButtonElement => {
+const reactButton = (
+  label: string,
+  onClick: () => void = () => {},
+): HTMLButtonElement => {
   const button = document.createElement("button");
   button.textContent = label;
   const props = { onClick, children: label };
@@ -40,7 +47,8 @@ const reactButton = (label: string, onClick: () => void = () => {}): HTMLButtonE
   return button;
 };
 
-const api = (): StandaloneApi | undefined => (window as unknown as Record<string, StandaloneApi | undefined>).__webmcpAuto;
+const api = (): StandaloneApi | undefined =>
+  (window as unknown as Record<string, StandaloneApi | undefined>).__webmcpAuto;
 
 const inject = async (): Promise<StandaloneApi> => {
   vi.resetModules();
@@ -53,12 +61,17 @@ const inject = async (): Promise<StandaloneApi> => {
 /** Stands in for the injecting <script> tag for the duration of one import. */
 const withScript = (attributes: Record<string, string>): void => {
   const script = document.createElement("script");
-  for (const [name, value] of Object.entries(attributes)) script.setAttribute(name, value);
-  Object.defineProperty(document, "currentScript", { value: script, configurable: true });
+  for (const [name, value] of Object.entries(attributes))
+    script.setAttribute(name, value);
+  Object.defineProperty(document, "currentScript", {
+    value: script,
+    configurable: true,
+  });
 };
 
 const hosts = (): Element[] => [...document.querySelectorAll(HUD_TAG)];
-const hudText = (): string => hosts()[0]?.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+const hudText = (): string =>
+  hosts()[0]?.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
 let fake: FakeModelContext | undefined;
 
@@ -86,7 +99,14 @@ describe("Boot on load", () => {
     expect(auto.reinjections).toBe(0);
     expect(auto.version).toBe(2);
     expect(auto.registry.client).toBe("chrome-native");
-    expect(auto.tools()).toEqual([{ name: "clear_completed", kind: "button", status: "registered", reason: null }]);
+    expect(auto.tools()).toEqual([
+      {
+        name: "clear_completed",
+        kind: "button",
+        status: "registered",
+        reason: null,
+      },
+    ]);
     expect(fake.tools().map((tool) => tool.name)).toEqual(["clear_completed"]);
   });
 });
@@ -141,13 +161,22 @@ describe("Options from the script tag", () => {
     app.id = "app";
     app.append(reactButton("Clear completed"));
     document.body.append(app, reactButton("Outside"));
-    withScript({ "data-prefix": "todo_", "data-discover": "controls", "data-root": "#app", "data-hud": "off" });
+    withScript({
+      "data-prefix": "todo_",
+      "data-discover": "controls",
+      "data-root": "#app",
+      "data-hud": "off",
+    });
 
     const auto = await inject();
     await fake.settle();
 
-    expect(auto.tools().map((tool) => tool.name)).toEqual(["todo_clear_completed"]);
-    expect(fake.tools().map((tool) => tool.name)).toEqual(["todo_clear_completed"]);
+    expect(auto.tools().map((tool) => tool.name)).toEqual([
+      "todo_clear_completed",
+    ]);
+    expect(fake.tools().map((tool) => tool.name)).toEqual([
+      "todo_clear_completed",
+    ]);
     expect(hosts()).toHaveLength(0);
   });
 
@@ -171,8 +200,12 @@ describe("Options from the script tag", () => {
     const auto = await inject();
     await fake.settle();
 
-    expect(auto.tools().map((tool) => tool.name)).toEqual(["todo_clear_completed"]);
-    expect(fake.tools().map((tool) => tool.name)).toEqual(["todo_clear_completed"]);
+    expect(auto.tools().map((tool) => tool.name)).toEqual([
+      "todo_clear_completed",
+    ]);
+    expect(fake.tools().map((tool) => tool.name)).toEqual([
+      "todo_clear_completed",
+    ]);
     expect(hosts()).toHaveLength(0);
   });
 
@@ -186,7 +219,9 @@ describe("Options from the script tag", () => {
       const auto = await inject();
       await fake.settle();
 
-      expect(auto.tools().map((tool) => tool.name)).toEqual(["clear_completed"]);
+      expect(auto.tools().map((tool) => tool.name)).toEqual([
+        "clear_completed",
+      ]);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn.mock.calls[0]![0]).toContain("data-mode");
       expect(hudText()).toContain("opt-out");
@@ -201,11 +236,16 @@ describe("Options from the script tag", () => {
     document.body.append(reactButton("Clear completed"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      withScript({ "data-discover": "everything", "data-root": "[[not a selector" });
+      withScript({
+        "data-discover": "everything",
+        "data-root": "[[not a selector",
+      });
       const auto = await inject();
       await fake.settle();
 
-      expect(auto.tools().map((tool) => tool.name)).toEqual(["clear_completed"]);
+      expect(auto.tools().map((tool) => tool.name)).toEqual([
+        "clear_completed",
+      ]);
       expect(hosts()).toHaveLength(1);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("data-root"));
     } finally {
@@ -228,7 +268,9 @@ describe("Options from the script tag", () => {
 
 describe("Without a model context", () => {
   it("registers nothing, says so in the panel and the console, and throws nothing", async () => {
-    expect((document as { modelContext?: unknown }).modelContext).toBeUndefined();
+    expect(
+      (document as { modelContext?: unknown }).modelContext,
+    ).toBeUndefined();
     document.body.append(reactButton("Clear completed"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -243,7 +285,9 @@ describe("Without a model context", () => {
       expect(hudText()).toContain("model-context-auto");
       expect(hudText()).toContain(UNSUPPORTED_MESSAGE);
       expect(hudText()).not.toContain("registered");
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining(UNSUPPORTED_MESSAGE));
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(UNSUPPORTED_MESSAGE),
+      );
 
       auto.stop();
       expect(auto.alive).toBe(false);
@@ -264,7 +308,9 @@ describe("Without a model context", () => {
       expect(auto.tools()).toEqual([]);
       expect(hosts()).toHaveLength(0);
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining(UNSUPPORTED_MESSAGE));
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(UNSUPPORTED_MESSAGE),
+      );
     } finally {
       warn.mockRestore();
     }
@@ -284,7 +330,10 @@ describe("The HUD of the standalone", () => {
     await settleScan();
     await fake.settle();
 
-    expect(fake.tools().map((tool) => tool.name)).toEqual(["clear_completed", "undo"]);
+    expect(fake.tools().map((tool) => tool.name)).toEqual([
+      "clear_completed",
+      "undo",
+    ]);
     expect(hudText()).toContain("2 tools registered");
     expect(hudText()).toContain("undo button");
   });

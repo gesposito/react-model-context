@@ -4,9 +4,17 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineSchema, ModelContextProvider, useWebMCPTool, type ToolAnnotations } from "../src/index";
+import {
+  defineSchema,
+  ModelContextProvider,
+  useWebMCPTool,
+  type ToolAnnotations,
+} from "../src/index";
 import { AgentPanel, type PanelCatalog } from "../src/panel/index";
-import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+} from "model-context/testing";
 
 const HOST = "rmc-agent-panel";
 
@@ -34,7 +42,8 @@ const q = (selector: string): HTMLElement => {
   return found;
 };
 
-const qa = (selector: string): string[] => [...root().querySelectorAll(selector)].map((el) => el.textContent ?? "");
+const qa = (selector: string): string[] =>
+  [...root().querySelectorAll(selector)].map((el) => el.textContent ?? "");
 
 const toolNames = (): string[] => qa(".rmc-tool .rmc-tool-name");
 
@@ -46,17 +55,41 @@ const rowOf = (name: string): HTMLElement => {
   return found;
 };
 
-const badgesOf = (name: string): string[] => [...rowOf(name).querySelectorAll(".rmc-badge")].map((el) => el.textContent ?? "");
+const badgesOf = (name: string): string[] =>
+  [...rowOf(name).querySelectorAll(".rmc-badge")].map(
+    (el) => el.textContent ?? "",
+  );
 
-const whyOf = (name: string): string | undefined => rowOf(name).querySelector(".rmc-why")?.textContent ?? undefined;
+const whyOf = (name: string): string | undefined =>
+  rowOf(name).querySelector(".rmc-why")?.textContent ?? undefined;
 
-const scopeTitles = (): string[] => [...root().querySelectorAll(".rmc-scope")].map((el) => (el.firstChild?.textContent ?? "").trim());
+const scopeTitles = (): string[] =>
+  [...root().querySelectorAll(".rmc-scope")].map((el) =>
+    (el.firstChild?.textContent ?? "").trim(),
+  );
 
-function Tool({ name, annotations }: { name: string; annotations?: ToolAnnotations }) {
+function Tool({
+  name,
+  annotations,
+}: {
+  name: string;
+  annotations?: ToolAnnotations;
+}) {
   useWebMCPTool(
     annotations
-      ? { name, description: "placeholder description", inputSchema: SCHEMA, annotations, execute: () => ({ ok: true }) }
-      : { name, description: "placeholder description", inputSchema: SCHEMA, execute: () => ({ ok: true }) },
+      ? {
+          name,
+          description: "placeholder description",
+          inputSchema: SCHEMA,
+          annotations,
+          execute: () => ({ ok: true }),
+        }
+      : {
+          name,
+          description: "placeholder description",
+          inputSchema: SCHEMA,
+          execute: () => ({ ok: true }),
+        },
     { owner: "Tool" },
   );
   return null;
@@ -65,14 +98,27 @@ function Tool({ name, annotations }: { name: string; annotations?: ToolAnnotatio
 /** A tool with the enabled switch a <ToolScope> would provide. */
 function ScopedTool({ name, enabled }: { name: string; enabled: boolean }) {
   useWebMCPTool(
-    { name, description: "placeholder description", inputSchema: SCHEMA, execute: () => ({ ok: true }) },
+    {
+      name,
+      description: "placeholder description",
+      inputSchema: SCHEMA,
+      execute: () => ({ ok: true }),
+    },
     { enabled, owner: "ScopedTool" },
   );
   return null;
 }
 
 /** Mounts `second` after `delayMs`, so its group goes live well after the first. */
-function Staggered({ first, second, delayMs }: { first: ReactNode; second: ReactNode; delayMs: number }) {
+function Staggered({
+  first,
+  second,
+  delayMs,
+}: {
+  first: ReactNode;
+  second: ReactNode;
+  delayMs: number;
+}) {
   const [late, setLate] = useState(false);
   useEffect(() => {
     const id = setTimeout(() => setLate(true), delayMs);
@@ -140,7 +186,12 @@ describe("panel catalog", () => {
           <Tool name="board.snapshot" />
           <Tool name="loose.tool" />
         </>,
-        { entries: [{ name: "board.snapshot", group: "core" }, { name: "loose.tool" }] },
+        {
+          entries: [
+            { name: "board.snapshot", group: "core" },
+            { name: "loose.tool" },
+          ],
+        },
       );
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("2"));
       // No `groups` declared the key, so the group is titled after it; the entry without one joins the ungrouped tools.
@@ -159,12 +210,24 @@ describe("panel catalog", () => {
           { name: "vote.cast", group: "vote" },
         ],
       };
-      mount(<Staggered first={<Tool name="board.snapshot" />} second={<Tool name="vote.cast" />} delayMs={1700} />, catalog);
+      mount(
+        <Staggered
+          first={<Tool name="board.snapshot" />}
+          second={<Tool name="vote.cast" />}
+          delayMs={1700}
+        />,
+        catalog,
+      );
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
       // At mount every group is as old as the panel itself, so each reads its count.
       expect(qa(".rmc-scope-meta")).toEqual(["1 on"]);
-      await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("2"), { timeout: 4000 });
-      await waitFor(() => expect(root().querySelector(".rmc-scope-fresh")).not.toBeNull(), { timeout: 4000 });
+      await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("2"), {
+        timeout: 4000,
+      });
+      await waitFor(
+        () => expect(root().querySelector(".rmc-scope-fresh")).not.toBeNull(),
+        { timeout: 4000 },
+      );
       expect(q(".rmc-scope-fresh").textContent).toMatch(/^appeared \d+ s ago$/);
       expect(qa(".rmc-scope-meta")).toEqual(["1 on"]);
     });
@@ -173,12 +236,18 @@ describe("panel catalog", () => {
   describe("Entries", () => {
     it("draws the catalog tag ahead of the badges", async () => {
       mount(<Tool name="selection.move" />, {
-        entries: [{ name: "selection.move", tag: "3 notes", badges: ["destructive"] }],
+        entries: [
+          { name: "selection.move", tag: "3 notes", badges: ["destructive"] },
+        ],
       });
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
       expect(badgesOf("selection.move")).toEqual(["3 notes", "destructive"]);
-      expect(rowOf("selection.move").querySelector(".rmc-badge-tag")?.textContent).toBe("3 notes");
-      expect(rowOf("selection.move").querySelector(".rmc-badge-danger")?.textContent).toBe("destructive");
+      expect(
+        rowOf("selection.move").querySelector(".rmc-badge-tag")?.textContent,
+      ).toBe("3 notes");
+      expect(
+        rowOf("selection.move").querySelector(".rmc-badge-danger")?.textContent,
+      ).toBe("destructive");
     });
 
     it("draws every declared badge and, for a tool the catalog does not name, the browser's annotations", async () => {
@@ -242,13 +311,16 @@ describe("panel catalog", () => {
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
       expect(scopeTitles()).toEqual(["not in the catalog", "never"]);
       expect(whyOf("board.decide")).toBe("deciding stays human");
-      expect(rowOf("board.decide").getAttribute("data-status")).toBe("withheld");
+      expect(rowOf("board.decide").getAttribute("data-status")).toBe(
+        "withheld",
+      );
     });
 
     it("replaces the withheld list with withheldNote and titles the ungrouped tools", async () => {
       mount(<Tool name="todo.add" />, {
         ungroupedTitle: "derived",
-        withheldNote: "nothing is withheld: the deriver registers whatever it can click",
+        withheldNote:
+          "nothing is withheld: the deriver registers whatever it can click",
         withheld: [{ name: "board.decide", why: "deciding stays human" }],
       });
       await waitFor(() => expect(toolNames()).toEqual(["todo.add"]));
@@ -263,7 +335,9 @@ describe("panel catalog", () => {
       expect(scopeTitles()).toEqual(["tools"]);
       cleanup();
 
-      mount(<Tool name="todo.add" />, { entries: [{ name: "other.tool", group: "core" }] });
+      mount(<Tool name="todo.add" />, {
+        entries: [{ name: "other.tool", group: "core" }],
+      });
       await waitFor(() => expect(toolNames()).toEqual(["todo.add"]));
       expect(scopeTitles()).toEqual(["not in the catalog"]);
     });

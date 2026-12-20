@@ -14,4 +14,9 @@ export type {
 export { mountAgentPanel } from "./mount";
 export { HOST_TAG } from "./styles";
 export { describeClient, executeRegisteredTool, useToolsView } from "./view";
-export type { ClientDescription, ToolsView, ToolView, ToolViewSource } from "./view";
+export type {
+  ClientDescription,
+  ToolsView,
+  ToolView,
+  ToolViewSource,
+} from "./view";

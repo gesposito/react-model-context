@@ -48,16 +48,21 @@ const parseArgs = (argv: readonly string[]): ParsedArgs => {
       flags.set(argument, true);
       continue;
     }
-    if (!VALUE_FLAGS.has(argument)) throw new UsageError(`unknown option ${JSON.stringify(argument)}`);
+    if (!VALUE_FLAGS.has(argument))
+      throw new UsageError(`unknown option ${JSON.stringify(argument)}`);
     const value = argv[index + 1];
-    if (value === undefined || value.startsWith("--")) throw new UsageError(`${argument} needs a value`);
+    if (value === undefined || value.startsWith("--"))
+      throw new UsageError(`${argument} needs a value`);
     flags.set(argument, value);
     index += 1;
   }
   return { positionals, flags };
 };
 
-const flagValue = (flags: Map<string, string | true>, name: string): string | undefined => {
+const flagValue = (
+  flags: Map<string, string | true>,
+  name: string,
+): string | undefined => {
   const value = flags.get(name);
   return typeof value === "string" ? value : undefined;
 };
@@ -70,7 +75,8 @@ const parseInput = (raw: string | undefined): Record<string, unknown> => {
   } catch {
     throw new UsageError(`the input is not JSON: ${raw}`);
   }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new UsageError("the input has to be a JSON object");
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new UsageError("the input has to be a JSON object");
   return parsed as Record<string, unknown>;
 };
 
@@ -81,18 +87,36 @@ const parseSteps = (raw: string, path: string): Step[] => {
   } catch {
     throw new UsageError(`${path} is not JSON`);
   }
-  if (!Array.isArray(parsed)) throw new UsageError(`${path} has to be a JSON array of steps`);
+  if (!Array.isArray(parsed))
+    throw new UsageError(`${path} has to be a JSON array of steps`);
   for (const step of parsed) {
-    const keys = step !== null && typeof step === "object" ? Object.keys(step as object) : [];
-    if (!keys.some((key) => key === "list" || key === "call" || key === "wait" || key === "expect")) {
-      throw new UsageError(`${path} has a step that is none of list, call, wait or expect: ${JSON.stringify(step)}`);
+    const keys =
+      step !== null && typeof step === "object"
+        ? Object.keys(step as object)
+        : [];
+    if (
+      !keys.some(
+        (key) =>
+          key === "list" ||
+          key === "call" ||
+          key === "wait" ||
+          key === "expect",
+      )
+    ) {
+      throw new UsageError(
+        `${path} has a step that is none of list, call, wait or expect: ${JSON.stringify(step)}`,
+      );
     }
   }
   return parsed as Step[];
 };
 
 /** The steps each command runs, and whether it keeps watching afterwards. */
-const planFor = (command: Command, positionals: readonly string[], readSteps: (path: string) => Promise<string>): Promise<Step[]> | Step[] => {
+const planFor = (
+  command: Command,
+  positionals: readonly string[],
+  readSteps: (path: string) => Promise<string>,
+): Promise<Step[]> | Step[] => {
   if (command === "list" || command === "watch") return [{ list: true }];
   if (command === "call") {
     const tool = positionals[2];
@@ -109,7 +133,10 @@ const planFor = (command: Command, positionals: readonly string[], readSteps: (p
  * the drive is ok, 1 when a step failed, 2 when the browser could not be
  * reached or the command line made no sense.
  */
-export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promise<number> {
+export async function runCli(
+  argv: readonly string[],
+  deps: CliDeps = {},
+): Promise<number> {
   const stdout = deps.stdout ?? ((line: string) => console.log(line));
   const stderr = deps.stderr ?? ((line: string) => console.error(line));
   const open = deps.launch ?? launch;
@@ -128,7 +155,8 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
   try {
     const { positionals, flags } = parseArgs(argv);
     const named = positionals[0];
-    if (named === undefined || !COMMANDS.includes(named as Command)) throw new UsageError(`unknown command ${JSON.stringify(named ?? "")}`);
+    if (named === undefined || !COMMANDS.includes(named as Command))
+      throw new UsageError(`unknown command ${JSON.stringify(named ?? "")}`);
     command = named as Command;
     const target = positionals[1];
     if (target === undefined) throw new UsageError(`${command} needs a url`);
@@ -165,7 +193,12 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
       consoleErrors: session.consoleErrors,
       onProgress: stderr,
       ...(actor === undefined ? {} : { as: actor }),
-      ...(command === "watch" ? { until: deps.signal ?? new AbortController().signal, onEvent: (event: TranscriptEvent) => stdout(JSON.stringify(event)) } : {}),
+      ...(command === "watch"
+        ? {
+            until: deps.signal ?? new AbortController().signal,
+            onEvent: (event: TranscriptEvent) => stdout(JSON.stringify(event)),
+          }
+        : {}),
     });
     stdout(JSON.stringify(transcript, null, 2));
     return transcript.ok ? OK : STEP_FAILED;

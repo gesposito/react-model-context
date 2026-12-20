@@ -4,10 +4,20 @@
 // are acquired straight from the registry through `useHost()`, so the provider
 // is under test on its own, without the hook layer above it.
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { StrictMode, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  StrictMode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { renderToString } from "react-dom/server";
 import { createRegistry, type Registry } from "model-context";
-import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+} from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getDefaultRegistry,
@@ -34,7 +44,10 @@ interface HostExtras {
  * the way the hooks do: acquire in a passive effect, release in its cleanup,
  * and an `execute` that reads the latest committed closure.
  */
-function useHostTool(name: string, execute: (extras: HostExtras) => unknown): void {
+function useHostTool(
+  name: string,
+  execute: (extras: HostExtras) => unknown,
+): void {
   const host = useHost();
   const latest = useRef(execute);
   useLayoutEffect(() => {
@@ -49,7 +62,13 @@ function useHostTool(name: string, execute: (extras: HostExtras) => unknown): vo
         return latest.current({
           invocationId,
           commit: () => host.commit(),
-          touched: (ids) => host.touched({ tool: name, invocationId, ids: [...ids], at: Date.now() }),
+          touched: (ids) =>
+            host.touched({
+              tool: name,
+              invocationId,
+              ids: [...ids],
+              at: Date.now(),
+            }),
         });
       },
     });
@@ -87,7 +106,9 @@ describe("react-provider", () => {
         </ModelContextProvider>,
       );
       await settle();
-      expect(fake.calls.register.map((call) => call.name)).toEqual(["placeholder_injected"]);
+      expect(fake.calls.register.map((call) => call.name)).toEqual([
+        "placeholder_injected",
+      ]);
       expect(onDocument.calls.register).toEqual([]);
     });
 
@@ -114,7 +135,12 @@ describe("react-provider", () => {
         return null;
       };
       const tree = (dev: boolean) => (
-        <ModelContextProvider modelContext={fake.modelContext} dev={dev} warn={() => {}} activity={{ maxEntries: 5 }}>
+        <ModelContextProvider
+          modelContext={fake.modelContext}
+          dev={dev}
+          warn={() => {}}
+          activity={{ maxEntries: 5 }}
+        >
           <Probe />
         </ModelContextProvider>
       );
@@ -144,8 +170,14 @@ describe("react-provider", () => {
         </StrictMode>,
       );
       await settle();
-      expect(fake.calls.register.map((call) => call.name)).toEqual(["placeholder_no_provider"]);
-      expect(getDefaultRegistry().getSnapshot().map((entry) => entry.name)).toContain("placeholder_no_provider");
+      expect(fake.calls.register.map((call) => call.name)).toEqual([
+        "placeholder_no_provider",
+      ]);
+      expect(
+        getDefaultRegistry()
+          .getSnapshot()
+          .map((entry) => entry.name),
+      ).toContain("placeholder_no_provider");
 
       let result: unknown;
       await act(async () => {
@@ -156,7 +188,11 @@ describe("react-provider", () => {
 
       view.unmount();
       await settle();
-      expect(getDefaultRegistry().getSnapshot().map((entry) => entry.name)).not.toContain("placeholder_no_provider");
+      expect(
+        getDefaultRegistry()
+          .getSnapshot()
+          .map((entry) => entry.name),
+      ).not.toContain("placeholder_no_provider");
     });
   });
 
@@ -167,7 +203,9 @@ describe("react-provider", () => {
         useHostTool("placeholder_commit", async (extras) => {
           setCount((value) => value + 1);
           await extras.commit();
-          return document.querySelector("[data-testid='count']")?.textContent ?? "";
+          return (
+            document.querySelector("[data-testid='count']")?.textContent ?? ""
+          );
         });
         return <span data-testid="count">{count}</span>;
       };
@@ -203,7 +241,11 @@ describe("react-provider", () => {
       };
       const Owner = () => {
         const [shown, setShown] = useState(true);
-        return shown ? <Remover remove={() => setShown(false)} /> : <span>gone</span>;
+        return shown ? (
+          <Remover remove={() => setShown(false)} />
+        ) : (
+          <span>gone</span>
+        );
       };
       render(
         <ModelContextProvider modelContext={fake.modelContext}>
@@ -239,7 +281,11 @@ describe("react-provider", () => {
           extras.touched(["n1"]);
           return extras.invocationId;
         });
-        return <span data-testid="touched">{marker ? `${marker.tool}:${marker.ids.join(",")}` : "none"}</span>;
+        return (
+          <span data-testid="touched">
+            {marker ? `${marker.tool}:${marker.ids.join(",")}` : "none"}
+          </span>
+        );
       };
       const tree = (
         <ModelContextProvider modelContext={fake.modelContext}>
@@ -254,7 +300,9 @@ describe("react-provider", () => {
       await act(async () => {
         await fake.executeTool("placeholder_touch");
       });
-      expect(screen.getByTestId("touched").textContent).toBe("placeholder_touch:n1");
+      expect(screen.getByTestId("touched").textContent).toBe(
+        "placeholder_touch:n1",
+      );
     });
   });
 
@@ -305,19 +353,29 @@ describe("react-provider", () => {
       view.unmount();
       await settle();
       expect(dispose).not.toHaveBeenCalled();
-      expect(fake.calls.abort.map((call) => call.name)).toEqual(["placeholder_unmount"]);
+      expect(fake.calls.abort.map((call) => call.name)).toEqual([
+        "placeholder_unmount",
+      ]);
       expect(fake.tools()).toEqual([]);
 
-      const handle = registry.acquire({ name: "placeholder_after", description: "placeholder", execute: () => "ok" });
+      const handle = registry.acquire({
+        name: "placeholder_after",
+        description: "placeholder",
+        execute: () => "ok",
+      });
       await settle();
-      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_after"]);
+      expect(fake.tools().map((tool) => tool.name)).toEqual([
+        "placeholder_after",
+      ]);
       handle.release();
       await settle();
       registry.dispose();
     });
 
     it("leaves no timer behind: the support poll stops when the last caller withdraws", () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+      });
       try {
         let checks = 0;
         const absent = () => {

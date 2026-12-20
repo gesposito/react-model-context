@@ -25,12 +25,17 @@ const MARKER_SELECTOR = "[data-webmcp]";
 const DECLARATIVE_FORM_SELECTOR = "form[toolname]";
 
 /** One macrotask, the turn react-dom needs to commit what an event scheduled. */
-export const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+export const tick = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
 
-const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+const now = (): number =>
+  typeof performance !== "undefined" ? performance.now() : Date.now();
 
 /** Polls `predicate` every 10 ms until it returns a value or `timeoutMs` elapses. */
-export async function until<T>(predicate: () => T | null | false | undefined, timeoutMs = 600): Promise<T | null> {
+export async function until<T>(
+  predicate: () => T | null | false | undefined,
+  timeoutMs = 600,
+): Promise<T | null> {
   const start = now();
   for (;;) {
     const value = predicate();
@@ -63,11 +68,17 @@ export const singular = (word: string): string =>
 
 /** Plural of a singular noun, for the `<items>` half of a tool name built from `data-webmcp-item`. */
 export const pluralise = (word: string): string =>
-  /(s|x|z|ch|sh)$/.test(word) ? `${word}es` : /[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : `${word}s`;
+  /(s|x|z|ch|sh)$/.test(word)
+    ? `${word}es`
+    : /[^aeiou]y$/.test(word)
+      ? `${word.slice(0, -1)}ies`
+      : `${word}s`;
 
-export const capitalize = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
+export const capitalize = (value: string): string =>
+  value.charAt(0).toUpperCase() + value.slice(1);
 
-export const textOf = (element: Element | null): string => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+export const textOf = (element: Element | null): string =>
+  (element?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 const escapeCss = (value: string): string =>
   typeof CSS !== "undefined" && typeof CSS.escape === "function"
@@ -94,17 +105,25 @@ export function nameOf(element: Element | null): string {
     if (joined) return joined;
   }
   if (element.id) {
-    const label = element.ownerDocument.querySelector(`label[for="${escapeCss(element.id)}"]`);
+    const label = element.ownerDocument.querySelector(
+      `label[for="${escapeCss(element.id)}"]`,
+    );
     if (label && textOf(label)) return textOf(label);
   }
-  if (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" && textOf(element)) return textOf(element);
+  if (
+    element.tagName !== "INPUT" &&
+    element.tagName !== "TEXTAREA" &&
+    textOf(element)
+  )
+    return textOf(element);
   const placeholder = element.getAttribute("placeholder");
   if (placeholder && placeholder.trim()) return placeholder.trim();
   const field = element as HTMLInputElement;
   return field.title || field.name || element.id || "";
 }
 
-const SENSITIVE = /pass(word|wd|code)|pwd|secret|token|otp|cvv|cvc|card|credit|iban|ssn|\bpin\b/i;
+const SENSITIVE =
+  /pass(word|wd|code)|pwd|secret|token|otp|cvv|cvc|card|credit|iban|ssn|\bpin\b/i;
 
 /** Password-like fields, and fields the page marked, are never driven or read. */
 export function isSensitive(element: Element | null): boolean {
@@ -112,11 +131,19 @@ export function isSensitive(element: Element | null): boolean {
   if (element.hasAttribute("data-webmcp-sensitive")) return true;
   const type = (element.getAttribute("type") ?? "").toLowerCase();
   if (type === "password") return true;
-  const autocomplete = (element.getAttribute("autocomplete") ?? "").toLowerCase();
-  if (/password|^cc-|^transaction-|one-time-code/.test(autocomplete)) return true;
+  const autocomplete = (
+    element.getAttribute("autocomplete") ?? ""
+  ).toLowerCase();
+  if (/password|^cc-|^transaction-|one-time-code/.test(autocomplete))
+    return true;
   const field = element as HTMLInputElement;
   return SENSITIVE.test(
-    [field.name, element.id, element.getAttribute("aria-label"), element.getAttribute("placeholder")].join(" "),
+    [
+      field.name,
+      element.id,
+      element.getAttribute("aria-label"),
+      element.getAttribute("placeholder"),
+    ].join(" "),
   );
 }
 
@@ -147,13 +174,25 @@ const trimmed = (element: Element, attribute: string): string | null => {
 
 /** Reads the per-control overrides off the element a scan derived the intent from. */
 export function overridesOf(element: Element | null): MarkupOverrides {
-  if (!element) return { name: null, item: null, description: null, consequential: null, sensitive: false };
+  if (!element)
+    return {
+      name: null,
+      item: null,
+      description: null,
+      consequential: null,
+      sensitive: false,
+    };
   const consequential = trimmed(element, "data-webmcp-consequential");
   return {
     name: trimmed(element, "data-webmcp-name"),
     item: trimmed(element, "data-webmcp-item"),
     description: trimmed(element, "data-webmcp-description"),
-    consequential: consequential === "true" ? true : consequential === "false" ? false : null,
+    consequential:
+      consequential === "true"
+        ? true
+        : consequential === "false"
+          ? false
+          : null,
     sensitive: element.hasAttribute("data-webmcp-sensitive"),
   };
 }
@@ -164,7 +203,11 @@ export function overridesOf(element: Element | null): MarkupOverrides {
  * definition for every control it walks.
  */
 export const markupOf = (element: Element | null): string =>
-  element ? MARKUP_ATTRIBUTES.map((attribute) => element.getAttribute(attribute) ?? "").join("\0") : "";
+  element
+    ? MARKUP_ATTRIBUTES.map(
+        (attribute) => element.getAttribute(attribute) ?? "",
+      ).join("\0")
+    : "";
 
 /**
  * Whether a scan may derive from `element`. The nearest ancestor-or-self
@@ -173,7 +216,10 @@ export const markupOf = (element: Element | null): string =>
  * Controls of a `<form toolname>` are out in either mode, because that form is
  * a tool through the browser's declarative API already.
  */
-export function eligible(element: Element | null, mode: AutoMode = "opt-out"): boolean {
+export function eligible(
+  element: Element | null,
+  mode: AutoMode = "opt-out",
+): boolean {
   if (!element || typeof element.closest !== "function") return false;
   if (element.closest(DECLARATIVE_FORM_SELECTOR) !== null) return false;
   const marker = markerOf(element);
@@ -181,11 +227,19 @@ export function eligible(element: Element | null, mode: AutoMode = "opt-out"): b
 }
 
 /** True when the markers and the mode keep `element` out of the derived set. */
-export const isIgnored = (element: Element | null, mode: AutoMode = "opt-out"): boolean =>
-  !!element && typeof element.closest === "function" && !eligible(element, mode);
+export const isIgnored = (
+  element: Element | null,
+  mode: AutoMode = "opt-out",
+): boolean =>
+  !!element &&
+  typeof element.closest === "function" &&
+  !eligible(element, mode);
 
 /** Connected, not inside a `hidden` subtree, not disabled and not opted out. */
-export const isShown = (element: Element | null, mode: AutoMode = "opt-out"): boolean =>
+export const isShown = (
+  element: Element | null,
+  mode: AutoMode = "opt-out",
+): boolean =>
   !!element &&
   element.isConnected &&
   !element.closest("[hidden]") &&
@@ -199,8 +253,14 @@ export const isShown = (element: Element | null, mode: AutoMode = "opt-out"): bo
  * never fires; the setter taken from `HTMLInputElement.prototype` writes past
  * the tracker, and the `input` event then makes React read the field.
  */
-export function setValue(element: HTMLInputElement | HTMLTextAreaElement, value: string): void {
-  const proto = element.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+export function setValue(
+  element: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+): void {
+  const proto =
+    element.tagName === "TEXTAREA"
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
   const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
   if (descriptor?.set) descriptor.set.call(element, value);
   else element.value = value;
@@ -211,10 +271,19 @@ export function setValue(element: HTMLInputElement | HTMLTextAreaElement, value:
 export function pressKey(element: Element, key: "Enter" | "Escape"): boolean {
   const code = key === "Enter" ? 13 : 27;
   return element.dispatchEvent(
-    new KeyboardEvent("keydown", { key, code: key, keyCode: code, which: code, bubbles: true, cancelable: true }),
+    new KeyboardEvent("keydown", {
+      key,
+      code: key,
+      keyCode: code,
+      which: code,
+      bubbles: true,
+      cancelable: true,
+    }),
   );
 }
 
 export function doubleClick(element: Element): boolean {
-  return element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
+  return element.dispatchEvent(
+    new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }),
+  );
 }

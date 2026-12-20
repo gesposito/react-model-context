@@ -3,7 +3,11 @@
 // small validator for the subset of JSON Schema that tool inputs use, stable
 // serialisation for fingerprints, and the dev-time lint run at registration.
 // Nothing here touches the browser.
-import { TOOL_NAME_PATTERN, type JsonSchema, type ToolDefinition } from "./types";
+import {
+  TOOL_NAME_PATTERN,
+  type JsonSchema,
+  type ToolDefinition,
+} from "./types";
 
 // ---- typing helper ----------------------------------------------------------
 
@@ -34,7 +38,9 @@ export type ArgsOf<S> = S extends { readonly [ARGS]?: infer Args }
  *   additionalProperties: false,
  * });
  */
-export function defineSchema<Args = Record<string, unknown>>(schema: JsonSchema): TypedSchema<Args> {
+export function defineSchema<Args = Record<string, unknown>>(
+  schema: JsonSchema,
+): TypedSchema<Args> {
   return schema as TypedSchema<Args>;
 }
 
@@ -57,7 +63,9 @@ export function stableStringify(value: unknown): string {
       case "boolean":
         return input ? "true" : "false";
       case "bigint":
-        throw new TypeError("stableStringify: BigInt values are not serialisable.");
+        throw new TypeError(
+          "stableStringify: BigInt values are not serialisable.",
+        );
       case "object":
         break;
       default:
@@ -67,7 +75,8 @@ export function stableStringify(value: unknown): string {
     if (typeof (object as { toJSON?: unknown }).toJSON === "function") {
       return walk((object as { toJSON(): unknown }).toJSON());
     }
-    if (seen.has(object)) throw new TypeError("stableStringify: circular structure.");
+    if (seen.has(object))
+      throw new TypeError("stableStringify: circular structure.");
     seen.add(object);
     let out: string;
     if (Array.isArray(object)) {
@@ -76,7 +85,8 @@ export function stableStringify(value: unknown): string {
       const parts: string[] = [];
       for (const key of Object.keys(object).sort()) {
         const serialized = walk((object as Record<string, unknown>)[key]);
-        if (serialized !== undefined) parts.push(`${JSON.stringify(key)}:${serialized}`);
+        if (serialized !== undefined)
+          parts.push(`${JSON.stringify(key)}:${serialized}`);
       }
       out = `{${parts.join(",")}}`;
     }
@@ -133,8 +143,11 @@ export function descriptorBytes(def: FingerprintInput): number {
  * Returns the schema with `additionalProperties: false` added to a top-level
  * object schema that does not state it; every other schema is returned as is.
  */
-export function withClosedObject(schema: JsonSchema | undefined): JsonSchema | undefined {
-  if (!schema || schema.type !== "object" || "additionalProperties" in schema) return schema;
+export function withClosedObject(
+  schema: JsonSchema | undefined,
+): JsonSchema | undefined {
+  if (!schema || schema.type !== "object" || "additionalProperties" in schema)
+    return schema;
   return { ...schema, additionalProperties: false };
 }
 
@@ -158,7 +171,8 @@ export interface ValidationIssue {
   message: string;
 }
 
-export type ValidationResult = { ok: true; issues?: undefined } | { ok: false; issues: ValidationIssue[] };
+export type ValidationResult =
+  { ok: true; issues?: undefined } | { ok: false; issues: ValidationIssue[] };
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -168,7 +182,8 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
  * so an argument named `constructor` or `__proto__` would read as a declared
  * property and walk past `additionalProperties: false`.
  */
-const hasOwn = (target: object, key: string): boolean => Object.prototype.hasOwnProperty.call(target, key);
+const hasOwn = (target: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(target, key);
 
 const matchesType = (type: string, value: unknown): boolean => {
   switch (type) {
@@ -191,12 +206,18 @@ const matchesType = (type: string, value: unknown): boolean => {
   }
 };
 
-const sameJson = (a: unknown, b: unknown): boolean => stableStringify(a) === stableStringify(b);
+const sameJson = (a: unknown, b: unknown): boolean =>
+  stableStringify(a) === stableStringify(b);
 
 const describeValue = (value: unknown): string =>
   value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
 
-function check(schema: JsonSchema, value: unknown, path: string, issues: ValidationIssue[]): void {
+function check(
+  schema: JsonSchema,
+  value: unknown,
+  path: string,
+  issues: ValidationIssue[],
+): void {
   const expected = schema.type;
   if (typeof expected === "string" || Array.isArray(expected)) {
     const types = (Array.isArray(expected) ? expected : [expected]).filter(
@@ -211,41 +232,86 @@ function check(schema: JsonSchema, value: unknown, path: string, issues: Validat
       return;
     }
   }
-  if (Array.isArray(schema.enum) && !schema.enum.some((candidate) => sameJson(candidate, value))) {
-    issues.push({ path, code: "enum", message: `expected one of ${JSON.stringify(schema.enum)}` });
+  if (
+    Array.isArray(schema.enum) &&
+    !schema.enum.some((candidate) => sameJson(candidate, value))
+  ) {
+    issues.push({
+      path,
+      code: "enum",
+      message: `expected one of ${JSON.stringify(schema.enum)}`,
+    });
   }
   if ("const" in schema && !sameJson(schema.const, value)) {
-    issues.push({ path, code: "const", message: `expected ${JSON.stringify(schema.const)}` });
+    issues.push({
+      path,
+      code: "const",
+      message: `expected ${JSON.stringify(schema.const)}`,
+    });
   }
   if (typeof value === "string") {
-    if (typeof schema.minLength === "number" && value.length < schema.minLength) {
-      issues.push({ path, code: "minLength", message: `expected at least ${schema.minLength} characters` });
+    if (
+      typeof schema.minLength === "number" &&
+      value.length < schema.minLength
+    ) {
+      issues.push({
+        path,
+        code: "minLength",
+        message: `expected at least ${schema.minLength} characters`,
+      });
     }
-    if (typeof schema.maxLength === "number" && value.length > schema.maxLength) {
-      issues.push({ path, code: "maxLength", message: `expected at most ${schema.maxLength} characters` });
+    if (
+      typeof schema.maxLength === "number" &&
+      value.length > schema.maxLength
+    ) {
+      issues.push({
+        path,
+        code: "maxLength",
+        message: `expected at most ${schema.maxLength} characters`,
+      });
     }
   }
   if (typeof value === "number") {
     if (typeof schema.minimum === "number" && value < schema.minimum) {
-      issues.push({ path, code: "minimum", message: `expected >= ${schema.minimum}` });
+      issues.push({
+        path,
+        code: "minimum",
+        message: `expected >= ${schema.minimum}`,
+      });
     }
     if (typeof schema.maximum === "number" && value > schema.maximum) {
-      issues.push({ path, code: "maximum", message: `expected <= ${schema.maximum}` });
+      issues.push({
+        path,
+        code: "maximum",
+        message: `expected <= ${schema.maximum}`,
+      });
     }
   }
   if (Array.isArray(value)) {
     if (typeof schema.minItems === "number" && value.length < schema.minItems) {
-      issues.push({ path, code: "minItems", message: `expected at least ${schema.minItems} items` });
+      issues.push({
+        path,
+        code: "minItems",
+        message: `expected at least ${schema.minItems} items`,
+      });
     }
     if (typeof schema.maxItems === "number" && value.length > schema.maxItems) {
-      issues.push({ path, code: "maxItems", message: `expected at most ${schema.maxItems} items` });
+      issues.push({
+        path,
+        code: "maxItems",
+        message: `expected at most ${schema.maxItems} items`,
+      });
     }
     if (isPlainObject(schema.items)) {
-      value.forEach((item, index) => check(schema.items as JsonSchema, item, `${path}/${index}`, issues));
+      value.forEach((item, index) =>
+        check(schema.items as JsonSchema, item, `${path}/${index}`, issues),
+      );
     }
   }
   if (isPlainObject(value)) {
-    const properties = isPlainObject(schema.properties) ? schema.properties : {};
+    const properties = isPlainObject(schema.properties)
+      ? schema.properties
+      : {};
     if (Array.isArray(schema.required)) {
       for (const key of schema.required) {
         if (typeof key === "string" && !hasOwn(value, key)) {
@@ -287,7 +353,10 @@ function check(schema: JsonSchema, value: unknown, path: string, issues: Validat
  * `minimum`/`maximum`, `items`, `minItems`/`maxItems`. Unknown keywords are
  * ignored. No schema means every input is valid.
  */
-export function validate(schema: JsonSchema | undefined, args: unknown): ValidationResult {
+export function validate(
+  schema: JsonSchema | undefined,
+  args: unknown,
+): ValidationResult {
   if (!schema) return { ok: true };
   const issues: ValidationIssue[] = [];
   check(schema, args, "", issues);
@@ -366,7 +435,10 @@ export function lintTool(def: FingerprintInput): LintIssue[] {
         message: `Tool ${JSON.stringify(def.name)} has a ${bytes}-byte inputSchema; ChatGPT drops schemas above ${DESCRIPTOR_LIMITS.schemaMaxBytes} bytes.`,
       });
     }
-    if (def.inputSchema.type === "object" && !("additionalProperties" in def.inputSchema)) {
+    if (
+      def.inputSchema.type === "object" &&
+      !("additionalProperties" in def.inputSchema)
+    ) {
       issues.push({
         level: "warn",
         code: "open-object-schema",
@@ -374,7 +446,11 @@ export function lintTool(def: FingerprintInput): LintIssue[] {
       });
     }
   }
-  if (typeof def.name === "string" && READ_ONLY_NAME.test(def.name) && def.annotations?.readOnlyHint !== true) {
+  if (
+    typeof def.name === "string" &&
+    READ_ONLY_NAME.test(def.name) &&
+    def.annotations?.readOnlyHint !== true
+  ) {
     issues.push({
       level: "warn",
       code: "read-only-hint",

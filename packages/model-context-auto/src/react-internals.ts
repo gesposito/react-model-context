@@ -44,17 +44,23 @@ export function fiberOf(element: Element | null): FiberLike | null {
 }
 
 /** The props react-dom last committed for the host `element`. */
-export function propsOf(element: Element | null): Record<string, unknown> | null {
+export function propsOf(
+  element: Element | null,
+): Record<string, unknown> | null {
   if (!element) return null;
   if (keys.props === null && !learnKeys(element)) return null;
   const props = (element as unknown as Record<string, unknown>)[keys.props!];
-  return props && typeof props === "object" ? (props as Record<string, unknown>) : null;
+  return props && typeof props === "object"
+    ? (props as Record<string, unknown>)
+    : null;
 }
 
 /** A function component, class component, forwardRef or memo fiber. */
 export const isComponentFiber = (fiber: FiberLike): boolean =>
   typeof fiber.type === "function" ||
-  (fiber.type !== null && typeof fiber.type === "object" && (fiber.tag === FORWARD_REF || fiber.tag === MEMO));
+  (fiber.type !== null &&
+    typeof fiber.type === "object" &&
+    (fiber.tag === FORWARD_REF || fiber.tag === MEMO));
 
 /**
  * React's own `findCurrentFiberUsingSlowPath`: the expando on a host node may
@@ -147,11 +153,19 @@ export function ownerOf(element: Element, stopAt: Element): FiberLike | null {
 }
 
 const isReactElement = (value: unknown): boolean =>
-  value !== null && typeof value === "object" && "$$typeof" in (value as object);
+  value !== null &&
+  typeof value === "object" &&
+  "$$typeof" in (value as object);
 
 /** A plain data object carrying an identity key (`id`, `_id`, `key` or `uuid`). */
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value) || isReactElement(value)) return false;
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    isReactElement(value)
+  )
+    return false;
   if (typeof Node !== "undefined" && value instanceof Node) return false;
   return "id" in value || "_id" in value || "key" in value || "uuid" in value;
 }
@@ -179,15 +193,25 @@ export interface Collection {
  * `children` and arrays of React elements). `propName` pins the prop once it
  * has been learned so a later scan finds the same collection.
  */
-export function collectionOf(element: Element, propName?: string | null): Collection | null {
+export function collectionOf(
+  element: Element,
+  propName?: string | null,
+): Collection | null {
   const start = fiberOf(element);
   if (!start) return null;
-  for (let fiber = currentFiber(start).return; fiber && fiber.tag !== HOST_ROOT; fiber = fiber.return) {
+  for (
+    let fiber = currentFiber(start).return;
+    fiber && fiber.tag !== HOST_ROOT;
+    fiber = fiber.return
+  ) {
     if (!isComponentFiber(fiber) || !fiber.memoizedProps) continue;
     for (const key of Object.keys(fiber.memoizedProps)) {
       if (key === "children" || (propName && key !== propName)) continue;
       const value = fiber.memoizedProps[key];
-      if (Array.isArray(value) && !(value.length > 0 && isReactElement(value[0]))) {
+      if (
+        Array.isArray(value) &&
+        !(value.length > 0 && isReactElement(value[0]))
+      ) {
         return { fiber, prop: key, array: value };
       }
     }

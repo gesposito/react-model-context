@@ -6,7 +6,12 @@ import { USAGE } from "../src/usage.js";
 const io = () => {
   const stdout: string[] = [];
   const stderr: string[] = [];
-  return { stdout: (line: string) => stdout.push(line), stderr: (line: string) => stderr.push(line), out: stdout, err: stderr };
+  return {
+    stdout: (line: string) => stdout.push(line),
+    stderr: (line: string) => stderr.push(line),
+    out: stdout,
+    err: stderr,
+  };
 };
 
 describe("mcd usage", () => {
@@ -17,7 +22,8 @@ describe("mcd usage", () => {
 
     expect(code).toBe(0);
     const help = streams.out.join("\n");
-    for (const command of ["mcd list", "mcd call", "mcd watch", "mcd run"]) expect(help).toContain(command);
+    for (const command of ["mcd list", "mcd call", "mcd watch", "mcd run"])
+      expect(help).toContain(command);
     expect(streams.err).toEqual([]);
   });
 

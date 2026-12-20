@@ -9,7 +9,10 @@ import type { Registry, ToolHandle } from "./registry";
 import type { ToolDefinition } from "./types";
 
 /** Given the tool's full name and its `execute`, returns the `execute` to register. */
-export type ExecuteWrapper = (tool: string, execute: ToolDefinition<any>["execute"]) => ToolDefinition<any>["execute"];
+export type ExecuteWrapper = (
+  tool: string,
+  execute: ToolDefinition<any>["execute"],
+) => ToolDefinition<any>["execute"];
 
 export function wrapRegistry(base: Registry, wrap: ExecuteWrapper): Registry {
   const wrapDefinition = (def: ToolDefinition<any>): ToolDefinition<any> => ({
@@ -39,7 +42,8 @@ export function wrapRegistry(base: Registry, wrap: ExecuteWrapper): Registry {
   });
 
   return {
-    acquire: (def, options) => wrapHandle(base.acquire(wrapDefinition(def), options)),
+    acquire: (def, options) =>
+      wrapHandle(base.acquire(wrapDefinition(def), options)),
     claims: (name) => base.claims(name),
     isClaimed: (name, source) => base.isClaimed(name, source),
     get support() {

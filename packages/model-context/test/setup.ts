@@ -26,6 +26,8 @@ afterEach(async () => {
     const detail = reasons
       .map((r) => (r instanceof Error ? `${r.name}: ${r.message}` : String(r)))
       .join("; ");
-    throw new Error(`${reasons.length} unhandled rejection(s) during this test: ${detail}`);
+    throw new Error(
+      `${reasons.length} unhandled rejection(s) during this test: ${detail}`,
+    );
   }
 });

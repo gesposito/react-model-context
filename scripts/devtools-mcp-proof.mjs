@@ -26,9 +26,11 @@ const parseArgs = (argv) => {
   const args = {};
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index];
-    if (!name.startsWith("--")) throw new Error(`unexpected argument ${JSON.stringify(name)}\n${USAGE}`);
+    if (!name.startsWith("--"))
+      throw new Error(`unexpected argument ${JSON.stringify(name)}\n${USAGE}`);
     const value = argv[index + 1];
-    if (value === undefined || value.startsWith("--")) throw new Error(`${name} needs a value\n${USAGE}`);
+    if (value === undefined || value.startsWith("--"))
+      throw new Error(`${name} needs a value\n${USAGE}`);
     args[name.slice(2)] = value;
     index += 1;
   }
@@ -48,7 +50,8 @@ const waitForBrowser = async (port, timeoutMs = 30_000) => {
     } catch {
       // Chrome is not listening yet.
     }
-    if (Date.now() > deadline) throw new Error(`Chrome never opened a debugging port on ${port}`);
+    if (Date.now() > deadline)
+      throw new Error(`Chrome never opened a debugging port on ${port}`);
     await sleep(200);
   }
 };
@@ -60,7 +63,11 @@ const stdioClient = (child) => {
   let nextId = 1;
   child.stdout.on("data", (chunk) => {
     buffer += String(chunk);
-    for (let newline = buffer.indexOf("\n"); newline >= 0; newline = buffer.indexOf("\n")) {
+    for (
+      let newline = buffer.indexOf("\n");
+      newline >= 0;
+      newline = buffer.indexOf("\n")
+    ) {
       const line = buffer.slice(0, newline).trim();
       buffer = buffer.slice(newline + 1);
       if (line === "") continue;
@@ -71,7 +78,8 @@ const stdioClient = (child) => {
         note("not JSON:", line.slice(0, 200));
         continue;
       }
-      const resolve = message.id === undefined ? undefined : pending.get(message.id);
+      const resolve =
+        message.id === undefined ? undefined : pending.get(message.id);
       if (resolve) {
         pending.delete(message.id);
         resolve(message);
@@ -91,9 +99,14 @@ const stdioClient = (child) => {
           clearTimeout(timer);
           resolve(message);
         });
-        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+        child.stdin.write(
+          `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`,
+        );
       }),
-    notify: (method, params) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method, params })}\n`),
+    notify: (method, params) =>
+      child.stdin.write(
+        `${JSON.stringify({ jsonrpc: "2.0", method, params })}\n`,
+      ),
   };
 };
 
@@ -112,10 +125,13 @@ const argumentsFor = (schema, toolName, input, pageId) => {
   const properties = schema?.properties ?? {};
   const args = {};
   for (const [key, definition] of Object.entries(properties)) {
-    if (/tool|name/i.test(key) && definition.type === "string") args[key] = toolName;
-    else if (/arg|input|param/i.test(key)) args[key] = definition.type === "string" ? JSON.stringify(input) : input;
+    if (/tool|name/i.test(key) && definition.type === "string")
+      args[key] = toolName;
+    else if (/arg|input|param/i.test(key))
+      args[key] = definition.type === "string" ? JSON.stringify(input) : input;
   }
-  if (properties.pageId !== undefined && pageId !== null) args.pageId = Number(pageId);
+  if (properties.pageId !== undefined && pageId !== null)
+    args.pageId = Number(pageId);
   return args;
 };
 
@@ -132,7 +148,15 @@ const main = async () => {
   const port = Number(args.port ?? 9333);
   const input = args.input === undefined ? {} : JSON.parse(args.input);
 
-  const summary = { ok: false, url, browser: null, server: null, pageId: null, webmcpTools: [], steps: [] };
+  const summary = {
+    ok: false,
+    url,
+    browser: null,
+    server: null,
+    pageId: null,
+    webmcpTools: [],
+    steps: [],
+  };
   const profile = await mkdtemp(join(tmpdir(), "devtools-mcp-proof-"));
   const browser = spawn(
     chrome,
@@ -157,10 +181,20 @@ const main = async () => {
     // whatever is registered when it asks.
     await sleep(1000);
 
-    server = spawn("bunx", ["chrome-devtools-mcp@latest", "--browserUrl", `http://127.0.0.1:${port}`, "--categoryExperimentalWebmcp", "--no-usage-statistics"], {
-      stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, CI: "1" },
-    });
+    server = spawn(
+      "bunx",
+      [
+        "chrome-devtools-mcp@latest",
+        "--browserUrl",
+        `http://127.0.0.1:${port}`,
+        "--categoryExperimentalWebmcp",
+        "--no-usage-statistics",
+      ],
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        env: { ...process.env, CI: "1" },
+      },
+    );
     server.stderr.on("data", (chunk) => {
       const line = String(chunk).trim();
       if (line !== "") note("server:", line.slice(0, 200));
@@ -169,8 +203,18 @@ const main = async () => {
 
     const step = (name, message) => {
       const text = textOf(message);
-      summary.steps.push({ name, error: message.error ?? null, isError: message.result?.isError ?? false, text: text.slice(0, 1200) });
-      note(name, message.error ? JSON.stringify(message.error) : text.slice(0, 200).replace(/\n/g, " | "));
+      summary.steps.push({
+        name,
+        error: message.error ?? null,
+        isError: message.result?.isError ?? false,
+        text: text.slice(0, 1200),
+      });
+      note(
+        name,
+        message.error
+          ? JSON.stringify(message.error)
+          : text.slice(0, 200).replace(/\n/g, " | "),
+      );
       return message;
     };
 
@@ -179,32 +223,83 @@ const main = async () => {
       capabilities: {},
       clientInfo: { name: "devtools-mcp-proof", version: "0" },
     });
-    summary.server = initialized.result?.serverInfo ?? initialized.error ?? null;
+    summary.server =
+      initialized.result?.serverInfo ?? initialized.error ?? null;
     mcp.notify("notifications/initialized", {});
 
     const listed = await mcp.request("tools/list", {});
     const serverTools = listed.result?.tools ?? [];
-    const webmcpTools = serverTools.filter((tool) => /webmcp/i.test(tool.name) || /webmcp/i.test(tool.description ?? ""));
+    const webmcpTools = serverTools.filter(
+      (tool) =>
+        /webmcp/i.test(tool.name) || /webmcp/i.test(tool.description ?? ""),
+    );
     summary.webmcpTools = webmcpTools.map((tool) => tool.name);
-    note(`${serverTools.length} server tools, WebMCP ones:`, summary.webmcpTools.join(", ") || "none");
-    if (webmcpTools.length === 0) throw new Error("the server exposes no WebMCP tools; is --categoryExperimentalWebmcp supported by this version?");
+    note(
+      `${serverTools.length} server tools, WebMCP ones:`,
+      summary.webmcpTools.join(", ") || "none",
+    );
+    if (webmcpTools.length === 0)
+      throw new Error(
+        "the server exposes no WebMCP tools; is --categoryExperimentalWebmcp supported by this version?",
+      );
 
-    const pages = step("list_pages", await mcp.request("tools/call", { name: "list_pages", arguments: {} }));
+    const pages = step(
+      "list_pages",
+      await mcp.request("tools/call", { name: "list_pages", arguments: {} }),
+    );
     const line = textOf(pages)
       .split("\n")
       .find((candidate) => candidate.includes(url));
-    summary.pageId = (line?.match(/\b(?:id|pageId)[=:]?\s*(\d+)/i) ?? line?.match(/^\s*(\d+)[:.)\s]/))?.[1] ?? null;
-    if (summary.pageId !== null) step("select_page", await mcp.request("tools/call", { name: "select_page", arguments: { pageId: Number(summary.pageId) } }));
+    summary.pageId =
+      (line?.match(/\b(?:id|pageId)[=:]?\s*(\d+)/i) ??
+        line?.match(/^\s*(\d+)[:.)\s]/))?.[1] ?? null;
+    if (summary.pageId !== null)
+      step(
+        "select_page",
+        await mcp.request("tools/call", {
+          name: "select_page",
+          arguments: { pageId: Number(summary.pageId) },
+        }),
+      );
 
-    const lister = webmcpTools.find((tool) => /list|get/i.test(tool.name) && !/call|invoke|execute/i.test(tool.name));
-    const caller = webmcpTools.find((tool) => /call|invoke|execute/i.test(tool.name));
+    const lister = webmcpTools.find(
+      (tool) =>
+        /list|get/i.test(tool.name) && !/call|invoke|execute/i.test(tool.name),
+    );
+    const caller = webmcpTools.find((tool) =>
+      /call|invoke|execute/i.test(tool.name),
+    );
     let listedPageTools = null;
-    if (lister) listedPageTools = step(lister.name, await mcp.request("tools/call", { name: lister.name, arguments: argumentsFor(lister.inputSchema, undefined, undefined, summary.pageId) }));
+    if (lister)
+      listedPageTools = step(
+        lister.name,
+        await mcp.request("tools/call", {
+          name: lister.name,
+          arguments: argumentsFor(
+            lister.inputSchema,
+            undefined,
+            undefined,
+            summary.pageId,
+          ),
+        }),
+      );
 
     let executed = null;
     if (args.tool !== undefined) {
-      if (!caller) throw new Error("the server exposes no tool that executes a page tool");
-      executed = step(caller.name, await mcp.request("tools/call", { name: caller.name, arguments: argumentsFor(caller.inputSchema, args.tool, input, summary.pageId) }));
+      if (!caller)
+        throw new Error("the server exposes no tool that executes a page tool");
+      executed = step(
+        caller.name,
+        await mcp.request("tools/call", {
+          name: caller.name,
+          arguments: argumentsFor(
+            caller.inputSchema,
+            args.tool,
+            input,
+            summary.pageId,
+          ),
+        }),
+      );
     }
 
     summary.ok =
@@ -214,7 +309,8 @@ const main = async () => {
       listedPageTools !== null &&
       listedPageTools.error == null &&
       listedPageTools.result?.isError !== true &&
-      (args.tool === undefined || (executed?.error == null && executed?.result?.isError !== true));
+      (args.tool === undefined ||
+        (executed?.error == null && executed?.result?.isError !== true));
   } catch (error) {
     summary.error = error?.stack ?? String(error);
   } finally {

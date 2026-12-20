@@ -30,7 +30,10 @@ export function ellipsis(text: string, max: number): string {
 }
 
 /** Splits `app.add_item` into the namespace (`app.`) and the method (`add_item`); a name without a dot is all method. */
-export function splitToolName(name: string): { namespace: string; method: string } {
+export function splitToolName(name: string): {
+  namespace: string;
+  method: string;
+} {
   const dot = name.lastIndexOf(".");
   if (dot < 0) return { namespace: "", method: name };
   return { namespace: name.slice(0, dot + 1), method: name.slice(dot + 1) };

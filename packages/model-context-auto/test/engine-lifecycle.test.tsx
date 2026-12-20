@@ -4,7 +4,15 @@
 // A scan is counted through the one query it makes for the page-level buttons,
 // so the count is the number of times the engine re-read the page.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { App, CORE, FULL, setup, sleep, start, teardown } from "./support/todomvc";
+import {
+  App,
+  CORE,
+  FULL,
+  setup,
+  sleep,
+  start,
+  teardown,
+} from "./support/todomvc";
 
 const BUTTON_QUERY = 'button, [role="button"]';
 
@@ -16,7 +24,9 @@ const settleScan = async (): Promise<void> => {
 };
 
 /** Counts the engine's scans of `root` until the returned function is called. */
-const countScans = (root: HTMLElement): { count: () => number; restore: () => void } => {
+const countScans = (
+  root: HTMLElement,
+): { count: () => number; restore: () => void } => {
   const original = root.querySelectorAll.bind(root);
   let scans = 0;
   Object.defineProperty(root, "querySelectorAll", {
@@ -43,7 +53,9 @@ afterEach(teardown);
 describe("Lifecycle", () => {
   it("stop() lets an in-flight call finish, then releases every derived tool", async () => {
     const h = await setup();
-    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
+    await h.render(
+      <App initial={[{ id: "a", title: "One", completed: false }]} />,
+    );
     const controller = start(h);
     await h.fake.settle();
     expect(h.names()).toEqual(FULL);
@@ -56,7 +68,9 @@ describe("Lifecycle", () => {
     await h.fake.settle();
     expect(h.names()).toEqual([]);
     expect(h.fake.calls.abort).toHaveLength(7);
-    expect(controller.tools().every((tool) => tool.status === "released")).toBe(true);
+    expect(controller.tools().every((tool) => tool.status === "released")).toBe(
+      true,
+    );
     controller.stop();
     controller.rescan();
     expect(h.names()).toEqual([]);
@@ -70,7 +84,8 @@ describe("Lifecycle", () => {
 
     const scans = countScans(h.container);
     try {
-      for (let i = 0; i < 5; i += 1) h.container.append(document.createElement("span"));
+      for (let i = 0; i < 5; i += 1)
+        h.container.append(document.createElement("span"));
       await settleScan();
       expect(scans.count()).toBe(1);
 
@@ -103,7 +118,9 @@ describe("Lifecycle", () => {
 
     // A nameless button yields no tool; the aria-label that names it is an
     // attribute the observer does not watch, so only rescan() sees it.
-    h.container.querySelector("button.later")!.setAttribute("aria-label", "Undo");
+    h.container
+      .querySelector("button.later")!
+      .setAttribute("aria-label", "Undo");
     await settleScan();
     expect(h.names()).toEqual(CORE);
 

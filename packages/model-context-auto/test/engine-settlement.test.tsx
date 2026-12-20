@@ -49,7 +49,10 @@ function Toolbar() {
 // Forty labels that share no slug and carry no digit, so each one is an intent
 // of its own and the digit fold never merges two of them.
 const letter = (index: number): string => String.fromCharCode(97 + index);
-const forty = Array.from({ length: 40 }, (_, index) => `Action ${letter(Math.floor(index / 5))}${letter(index % 5)}`);
+const forty = Array.from(
+  { length: 40 },
+  (_, index) => `Action ${letter(Math.floor(index / 5))}${letter(index % 5)}`,
+);
 
 describe("Registry notifications cost no DOM work", () => {
   it("reads no DOM while the client acknowledges the tools it just registered", async () => {
@@ -79,7 +82,11 @@ describe("Registry notifications cost no DOM work", () => {
 
     expect(h.names()).toHaveLength(40);
     expect(controller.tools()).toHaveLength(40);
-    expect(controller.tools().every((tool) => tool.status === "registered" && tool.reason === null)).toBe(true);
+    expect(
+      controller
+        .tools()
+        .every((tool) => tool.status === "registered" && tool.reason === null),
+    ).toBe(true);
   });
 
   it("asks about the names holding a slot and no more, whatever else the page renders", async () => {
@@ -91,12 +98,15 @@ describe("Registry notifications cost no DOM work", () => {
       await h.fake.settle();
       const held = h.names();
       expect(held).toHaveLength(8);
-      expect(controller.tools().some((tool) => tool.reason === "capped")).toBe(true);
+      expect(controller.tools().some((tool) => tool.reason === "capped")).toBe(
+        true,
+      );
 
       const authored = h.registry.acquire(
         {
           name: "placeholder_authored_tool",
-          description: "placeholder authored tool that shares no name with a derived one",
+          description:
+            "placeholder authored tool that shares no name with a derived one",
           execute: () => ({ ok: true }),
         },
         { source: "app", owner: "PlaceholderComponent" },
@@ -155,7 +165,11 @@ describe("An authored claim is still answered before the next task", () => {
       {
         name: "add_todo",
         description: "placeholder authored add tool",
-        inputSchema: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false },
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          additionalProperties: false,
+        },
         execute: () => ({ ok: true, authored: true }),
       },
       { source: "app", owner: "PlaceholderComponent" },
@@ -164,7 +178,12 @@ describe("An authored claim is still answered before the next task", () => {
 
     expect(macrotaskRan).toBe(false);
     expect(controller.tools()).toEqual([
-      { name: "add_todo", kind: "button", status: "released", reason: "overridden" },
+      {
+        name: "add_todo",
+        kind: "button",
+        status: "released",
+        reason: "overridden",
+      },
     ]);
     const listed = h.fake.tools().filter((tool) => tool.name === "add_todo");
     expect(listed).toHaveLength(1);
@@ -186,13 +205,16 @@ describe("A subtree ignored after a notification is seen by the next scan", () =
     await h.fake.settle();
     expect(h.names()).toEqual(["clear_completed"]);
 
-    h.container.querySelector('[data-testid="toolbar"]')!.setAttribute("data-webmcp", "ignore");
+    h.container
+      .querySelector('[data-testid="toolbar"]')!
+      .setAttribute("data-webmcp", "ignore");
 
     // A notification of its own: the engine re-reads the claims, not the page.
     const unrelated = h.registry.acquire(
       {
         name: "placeholder_authored_tool",
-        description: "placeholder authored tool that shares no name with a derived one",
+        description:
+          "placeholder authored tool that shares no name with a derived one",
         execute: () => ({ ok: true }),
       },
       { source: "app", owner: "PlaceholderComponent" },
@@ -200,14 +222,24 @@ describe("A subtree ignored after a notification is seen by the next scan", () =
     await microtasks();
 
     expect(controller.tools()).toEqual([
-      { name: "clear_completed", kind: "button", status: "registered", reason: null },
+      {
+        name: "clear_completed",
+        kind: "button",
+        status: "registered",
+        reason: null,
+      },
     ]);
 
     await settleScan();
     await h.fake.settle();
 
     expect(controller.tools()).toEqual([
-      { name: "clear_completed", kind: "button", status: "released", reason: "ignored" },
+      {
+        name: "clear_completed",
+        kind: "button",
+        status: "released",
+        reason: "ignored",
+      },
     ]);
     expect(h.names()).toEqual(["placeholder_authored_tool"]);
     unrelated.release();

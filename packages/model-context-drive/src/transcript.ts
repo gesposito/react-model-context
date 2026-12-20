@@ -51,7 +51,9 @@ export function describeTool(tool: WebmcpTool): TranscriptTool {
 }
 
 /** An empty transcript for a drive that has not run a step yet. */
-export function createTranscript(options: { url?: string; browser?: string | null } = {}): Transcript {
+export function createTranscript(
+  options: { url?: string; browser?: string | null } = {},
+): Transcript {
   return {
     url: options.url ?? "",
     browser: options.browser ?? null,

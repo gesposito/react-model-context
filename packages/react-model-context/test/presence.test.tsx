@@ -6,8 +6,17 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { createRegistry, defineSchema, type AgentActivityEntry, type AgentPresence, type Registry } from "model-context";
-import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
+import {
+  createRegistry,
+  defineSchema,
+  type AgentActivityEntry,
+  type AgentPresence,
+  type Registry,
+} from "model-context";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+} from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AgentProvider,
@@ -36,7 +45,11 @@ function deferred<T = void>() {
 }
 
 /** Latest values read during render, for assertions without extra DOM. */
-const seen: { activity: readonly AgentActivityEntry[]; presence: AgentPresence; renders: number } = {
+const seen: {
+  activity: readonly AgentActivityEntry[];
+  presence: AgentPresence;
+  renders: number;
+} = {
   activity: [],
   presence: { status: "idle", tool: null, inFlight: 0 },
   renders: 0,
@@ -61,9 +74,20 @@ function NamedProbe({ registry }: { registry: Registry }) {
   return <span data-testid="presence">{presenceLine(seen.presence)}</span>;
 }
 
-function ToolUnderTest({ name, execute }: { name: string; execute: WebMCPToolDefinition<typeof SCHEMA>["execute"] }) {
+function ToolUnderTest({
+  name,
+  execute,
+}: {
+  name: string;
+  execute: WebMCPToolDefinition<typeof SCHEMA>["execute"];
+}) {
   const { status } = useWebMCPTool<typeof SCHEMA>(
-    { name, description: "placeholder description", inputSchema: SCHEMA, execute },
+    {
+      name,
+      description: "placeholder description",
+      inputSchema: SCHEMA,
+      execute,
+    },
     { owner: "ToolUnderTest" },
   );
   return <span data-testid={`status-${name}`}>{status}</span>;
@@ -71,7 +95,10 @@ function ToolUnderTest({ name, execute }: { name: string; execute: WebMCPToolDef
 
 /** A submit event shaped like Chrome's agent-invoked one. */
 function agentSubmitEvent() {
-  const event = new Event("submit", { bubbles: true, cancelable: true }) as AgentSubmitEvent;
+  const event = new Event("submit", {
+    bubbles: true,
+    cancelable: true,
+  }) as AgentSubmitEvent;
   Object.defineProperty(event, "agentInvoked", { value: true });
   Object.defineProperty(event, "respondWith", { value: () => {} });
   return event;
@@ -80,8 +107,17 @@ function agentSubmitEvent() {
 function MinutesForm() {
   const onSubmit = useAgentSubmit(() => ({ ok: true }));
   return (
-    <form toolname="start_timer" tooldescription="Starts the phase timer." onSubmit={onSubmit} data-testid="form">
-      <input name="minutes" defaultValue="5" toolparamdescription="Minutes on the clock" />
+    <form
+      toolname="start_timer"
+      tooldescription="Starts the phase timer."
+      onSubmit={onSubmit}
+      data-testid="form"
+    >
+      <input
+        name="minutes"
+        defaultValue="5"
+        toolparamdescription="Minutes on the clock"
+      />
     </form>
   );
 }
@@ -102,7 +138,10 @@ describe("agent-presence", () => {
     fake.uninstall();
   });
 
-  const mount = (children: ReactNode, extra: Partial<React.ComponentProps<typeof AgentProvider>> = {}) =>
+  const mount = (
+    children: ReactNode,
+    extra: Partial<React.ComponentProps<typeof AgentProvider>> = {},
+  ) =>
     render(
       <AgentProvider modelContext={fake.modelContext} dev={false} {...extra}>
         {children}
@@ -112,7 +151,10 @@ describe("agent-presence", () => {
   describe("agent-presence: Feed resolution", () => {
     it("returns the named registry's snapshot when it renders under a different provider", async () => {
       const other = createFakeModelContext({ preset: "chrome152" });
-      const named = createRegistry({ modelContext: other.modelContext, dev: false });
+      const named = createRegistry({
+        modelContext: other.modelContext,
+        dev: false,
+      });
       try {
         named.acquire({
           name: "named_tool",
@@ -134,7 +176,9 @@ describe("agent-presence", () => {
           await other.settle();
         });
         expect(seen.activity).toBe(named.activity.getSnapshot());
-        expect(seen.activity.map((entry) => entry.tool)).toEqual(["named_tool"]);
+        expect(seen.activity.map((entry) => entry.tool)).toEqual([
+          "named_tool",
+        ]);
         expect(seen.presence).toEqual(named.activity.getPresence());
       } finally {
         cleanup();
@@ -202,7 +246,10 @@ describe("agent-presence", () => {
     });
 
     it("holds hook tools, declarative forms and tools acquired straight from the registry, oldest first", async () => {
-      const registry = createRegistry({ modelContext: fake.modelContext, dev: false });
+      const registry = createRegistry({
+        modelContext: fake.modelContext,
+        dev: false,
+      });
       try {
         render(
           <AgentProvider registry={registry} dev={false}>
@@ -213,7 +260,11 @@ describe("agent-presence", () => {
         );
         await fake.settle();
         registry.acquire(
-          { name: "derived", description: "placeholder description", execute: () => ({ ok: true }) },
+          {
+            name: "derived",
+            description: "placeholder description",
+            execute: () => ({ ok: true }),
+          },
           { source: "auto" },
         );
         await fake.settle();
@@ -226,7 +277,9 @@ describe("agent-presence", () => {
           await fake.executeTool("derived", {});
           await fake.settle();
         });
-        expect(seen.activity.map((entry) => [entry.tool, entry.status])).toEqual([
+        expect(
+          seen.activity.map((entry) => [entry.tool, entry.status]),
+        ).toEqual([
           ["hooked", "ok"],
           ["start_timer", "ok"],
           ["derived", "ok"],
@@ -256,16 +309,30 @@ describe("agent-presence", () => {
         call = fake.executeTool("board.slow", {});
         await fake.settle();
       });
-      expect(screen.getByTestId("presence").textContent).toBe("working:board.slow:1");
-      expect(seen.presence).toEqual({ status: "working", tool: "board.slow", inFlight: 1 });
-      expect(seen.activity[0]).toMatchObject({ status: "running", endedAt: null, durationMs: null });
+      expect(screen.getByTestId("presence").textContent).toBe(
+        "working:board.slow:1",
+      );
+      expect(seen.presence).toEqual({
+        status: "working",
+        tool: "board.slow",
+        inFlight: 1,
+      });
+      expect(seen.activity[0]).toMatchObject({
+        status: "running",
+        endedAt: null,
+        durationMs: null,
+      });
       await act(async () => {
         gate.resolve({ ok: true });
         await call;
         await fake.settle();
       });
       expect(screen.getByTestId("presence").textContent).toBe("idle:-:0");
-      expect(seen.presence).toEqual({ status: "idle", tool: null, inFlight: 0 });
+      expect(seen.presence).toEqual({
+        status: "idle",
+        tool: null,
+        inFlight: 0,
+      });
       expect(seen.activity[0]!.status).toBe("ok");
     });
   });
@@ -303,11 +370,18 @@ describe("agent-presence", () => {
         await fake.executeTool("tick", { text: "3" });
         await fake.settle();
       });
-      expect(seen.activity.map((entry) => entry.args)).toEqual(['{"text":"2"}', '{"text":"3"}']);
+      expect(seen.activity.map((entry) => entry.args)).toEqual([
+        '{"text":"2"}',
+        '{"text":"3"}',
+      ]);
     });
 
     it("keeps the sizing of a registry the provider was given", async () => {
-      const registry = createRegistry({ modelContext: fake.modelContext, dev: false, activity: { maxEntries: 1 } });
+      const registry = createRegistry({
+        modelContext: fake.modelContext,
+        dev: false,
+        activity: { maxEntries: 1 },
+      });
       try {
         render(
           <AgentProvider registry={registry} maxEntries={5} dev={false}>
@@ -321,7 +395,9 @@ describe("agent-presence", () => {
           await fake.executeTool("tick", { text: "2" });
           await fake.settle();
         });
-        expect(seen.activity.map((entry) => entry.args)).toEqual(['{"text":"2"}']);
+        expect(seen.activity.map((entry) => entry.args)).toEqual([
+          '{"text":"2"}',
+        ]);
       } finally {
         cleanup();
         registry.dispose();

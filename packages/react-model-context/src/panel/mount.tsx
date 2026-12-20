@@ -16,7 +16,10 @@ export function mountAgentPanel(
   options: AgentPanelProps = {},
 ): { update(options: AgentPanelProps): void; unmount(): void } {
   const target = typeof host === "string" ? document.querySelector(host) : host;
-  if (!target) throw new Error(`mountAgentPanel: no element matches ${typeof host === "string" ? host : "the given host"}.`);
+  if (!target)
+    throw new Error(
+      `mountAgentPanel: no element matches ${typeof host === "string" ? host : "the given host"}.`,
+    );
   const container = document.createElement("div");
   container.setAttribute("data-webmcp", "ignore");
   target.append(container);

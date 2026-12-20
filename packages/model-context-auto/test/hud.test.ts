@@ -4,21 +4,38 @@
 // cannot render never costs the registry a notification.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRegistry, type Registry } from "model-context";
-import { createFakeModelContext, type FakeModelContext, type FakePreset } from "model-context/testing";
-import { HUD_TAG, UNSUPPORTED_MESSAGE, mountHud, mountHudFor, type HudController } from "../src/hud";
+import {
+  createFakeModelContext,
+  type FakeModelContext,
+  type FakePreset,
+} from "model-context/testing";
+import {
+  HUD_TAG,
+  UNSUPPORTED_MESSAGE,
+  mountHud,
+  mountHudFor,
+  type HudController,
+} from "../src/hud";
 import type { AutoToolInfo } from "../src/engine";
 
-const sleep = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms = 0): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 const hosts = (): Element[] => [...document.querySelectorAll(HUD_TAG)];
-const text = (): string => hosts()[0]?.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-const lines = (): string[] => [...(hosts()[0]?.shadowRoot?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
+const text = (): string =>
+  hosts()[0]?.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+const lines = (): string[] =>
+  [...(hosts()[0]?.shadowRoot?.querySelectorAll("li") ?? [])].map(
+    (li) => li.textContent ?? "",
+  );
 
 const panels: HudController[] = [];
 const registries: Registry[] = [];
 const fakes: FakeModelContext[] = [];
 
-const context = (preset: FakePreset = "chrome152"): { fake: FakeModelContext; registry: Registry } => {
+const context = (
+  preset: FakePreset = "chrome152",
+): { fake: FakeModelContext; registry: Registry } => {
   const fake = createFakeModelContext({ preset });
   const registry = createRegistry({ modelContext: fake.modelContext });
   fakes.push(fake);
@@ -32,7 +49,10 @@ const mount = (options: Parameters<typeof mountHud>[0]): HudController => {
   return panel;
 };
 
-const tool = (name: string, over: Partial<AutoToolInfo> = {}): AutoToolInfo => ({
+const tool = (
+  name: string,
+  over: Partial<AutoToolInfo> = {},
+): AutoToolInfo => ({
   name,
   kind: "button",
   status: "registered",
@@ -93,11 +113,19 @@ describe("The HUD", () => {
 
     infos = [
       tool("undo"),
-      tool("list_todos", { kind: "list", status: "released", reason: "overridden" }),
+      tool("list_todos", {
+        kind: "list",
+        status: "released",
+        reason: "overridden",
+      }),
       tool("page_2", { status: "released", reason: "capped" }),
     ];
     // The panel re-reads on the registry's next notification, on a microtask.
-    registry.acquire({ name: "probe", description: "placeholder probe tool", execute: () => null });
+    registry.acquire({
+      name: "probe",
+      description: "placeholder probe tool",
+      execute: () => null,
+    });
     await sleep(0);
 
     expect(text()).toContain("1 tool registered");
@@ -126,7 +154,11 @@ describe("The HUD", () => {
     fakes.push(fake);
     registries.push(registry);
 
-    const panel = mountHudFor(registry, () => [tool("clear_completed")], "[test]");
+    const panel = mountHudFor(
+      registry,
+      () => [tool("clear_completed")],
+      "[test]",
+    );
     if (panel) panels.push(panel);
     expect(panel).not.toBeNull();
     const host = hosts()[0];
@@ -146,7 +178,11 @@ describe("The HUD", () => {
 
   it("dismisses on the button's click and leaves the tools registered", async () => {
     const { fake, registry } = context();
-    registry.acquire({ name: "clear_completed", description: "placeholder derived tool", execute: () => null });
+    registry.acquire({
+      name: "clear_completed",
+      description: "placeholder derived tool",
+      execute: () => null,
+    });
     await fake.settle();
     mount({ registry, tools: () => [tool("clear_completed")] });
 
@@ -155,10 +191,16 @@ describe("The HUD", () => {
     dismiss.click();
 
     expect(hosts()).toHaveLength(0);
-    expect(fake.tools().map((entry) => entry.name)).toEqual(["clear_completed"]);
+    expect(fake.tools().map((entry) => entry.name)).toEqual([
+      "clear_completed",
+    ]);
     // A second removal, and updates after it, are no-ops.
     dismiss.click();
-    registry.acquire({ name: "undo", description: "placeholder derived tool", execute: () => null });
+    registry.acquire({
+      name: "undo",
+      description: "placeholder derived tool",
+      execute: () => null,
+    });
     await sleep(0);
     expect(hosts()).toHaveLength(0);
   });
@@ -191,7 +233,11 @@ describe("The HUD", () => {
     registry.subscribe(() => seen.push(registry.getSnapshot().length));
 
     expect(() =>
-      registry.acquire({ name: "undo", description: "placeholder derived tool", execute: () => null }),
+      registry.acquire({
+        name: "undo",
+        description: "placeholder derived tool",
+        execute: () => null,
+      }),
     ).not.toThrow();
     await sleep(0);
     expect(seen.length).toBeGreaterThan(0);
@@ -201,14 +247,19 @@ describe("The HUD", () => {
   it("reports a page that refuses the panel as a warning, and returns null", () => {
     const { registry } = context();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const attachShadow = vi.spyOn(Element.prototype, "attachShadow").mockImplementation(() => {
-      throw new Error("placeholder: shadow root refused");
-    });
+    const attachShadow = vi
+      .spyOn(Element.prototype, "attachShadow")
+      .mockImplementation(() => {
+        throw new Error("placeholder: shadow root refused");
+      });
     try {
       expect(mountHudFor(registry, () => [], "[test]")).toBeNull();
       expect(hosts()).toHaveLength(0);
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("HUD not mounted"), expect.any(Error));
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("HUD not mounted"),
+        expect.any(Error),
+      );
     } finally {
       attachShadow.mockRestore();
       warn.mockRestore();

@@ -45,7 +45,13 @@ export {
   originAgentClusterState,
   supportsDeclarativeTools,
 } from "./detect";
-export type { ClientKind, SupportSnapshot, SupportStatus, SupportStore, SupportStoreOptions } from "./detect";
+export type {
+  ClientKind,
+  SupportSnapshot,
+  SupportStatus,
+  SupportStore,
+  SupportStoreOptions,
+} from "./detect";
 
 export {
   DESCRIPTOR_LIMITS,
@@ -67,7 +73,14 @@ export type {
   ValidationResult,
 } from "./schema";
 
-export { EMPTY_ACTIVITY, IDLE_PRESENCE, classifyResult, classifyThrown, createActivityStore, summarizeArgs } from "./activity";
+export {
+  EMPTY_ACTIVITY,
+  IDLE_PRESENCE,
+  classifyResult,
+  classifyThrown,
+  createActivityStore,
+  summarizeArgs,
+} from "./activity";
 export type {
   ActivityFeed,
   ActivityStore,

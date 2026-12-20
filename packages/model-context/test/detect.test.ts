@@ -35,13 +35,19 @@ describe("client-adapters: Client detection", () => {
     expect(detectClient({})).toBe("none");
     expect(detectClient(stubContext())).toBe("polyfill");
     expect(detectClient(new EventTargetContext())).toBe("chrome-native");
-    expect(detectClient(Object.freeze(stubContext({ codexGetTools: () => [] })))).toBe("chatgpt-shim");
+    expect(
+      detectClient(Object.freeze(stubContext({ codexGetTools: () => [] }))),
+    ).toBe("chatgpt-shim");
   });
 
   it.each(FAKE_PRESETS)("classifies the %s fake", (preset) => {
     const fake = createFakeModelContext({ preset });
     const expected =
-      preset === "chatgpt" ? "chatgpt-shim" : preset === "polyfill" ? "polyfill" : "chrome-native";
+      preset === "chatgpt"
+        ? "chatgpt-shim"
+        : preset === "polyfill"
+          ? "polyfill"
+          : "chrome-native";
     expect(detectClient(fake.modelContext)).toBe(expected);
   });
 
@@ -56,18 +62,25 @@ describe("client-adapters: Client detection", () => {
 
   it("Polyfill marker wins over shape: a marked EventTarget and the installed polyfill preset are polyfills, chrome152 stays chrome-native", () => {
     const marked = new EventTargetContext();
-    Object.defineProperty(marked, POLYFILL_MARKER, { value: true, enumerable: false });
+    Object.defineProperty(marked, POLYFILL_MARKER, {
+      value: true,
+      enumerable: false,
+    });
     expect(detectClient(marked)).toBe("polyfill");
     expect(Symbol.for("model-context.polyfill")).toBe(POLYFILL_MARKER);
 
     const polyfill = createFakeModelContext({ preset: "polyfill" });
     const uninstallPolyfill = polyfill.install();
-    expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("polyfill");
+    expect(
+      detectClient((document as { modelContext?: unknown }).modelContext),
+    ).toBe("polyfill");
     uninstallPolyfill();
 
     const chrome = createFakeModelContext({ preset: "chrome152" });
     const uninstall = chrome.install();
-    expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("chrome-native");
+    expect(
+      detectClient((document as { modelContext?: unknown }).modelContext),
+    ).toBe("chrome-native");
     uninstall();
   });
 });
@@ -116,13 +129,21 @@ describe("client-adapters: Support store", () => {
     const context = new EventTargetContext();
     const store = createSupportStore({ resolve: () => context });
     expect(store.getSnapshot()).toBe(SERVER_SUPPORT_SNAPSHOT);
-    expect(store.getSnapshot()).toEqual({ status: "unknown", client: "unknown", supported: false });
+    expect(store.getSnapshot()).toEqual({
+      status: "unknown",
+      client: "unknown",
+      supported: false,
+    });
     expect(store.getServerSnapshot()).toBe(SERVER_SUPPORT_SNAPSHOT);
     const listener = vi.fn();
     store.subscribe(listener);
     store.start();
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(store.getSnapshot()).toEqual({ status: "available", client: "chrome-native", supported: true });
+    expect(store.getSnapshot()).toEqual({
+      status: "available",
+      client: "chrome-native",
+      supported: true,
+    });
     const before = store.getSnapshot();
     store.start();
     expect(store.getSnapshot()).toBe(before);
@@ -149,7 +170,11 @@ describe("client-adapters: Support store", () => {
     context = new EventTargetContext();
     vi.advanceTimersByTime(300);
     expect(resolve).toHaveBeenCalledTimes(4);
-    expect(store.getSnapshot()).toEqual({ status: "available", client: "chrome-native", supported: true });
+    expect(store.getSnapshot()).toEqual({
+      status: "available",
+      client: "chrome-native",
+      supported: true,
+    });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
     stop();
@@ -164,7 +189,11 @@ describe("client-adapters: Support store", () => {
     expect(store.getSnapshot().status).toBe("unknown");
     vi.advanceTimersByTime(500);
     expect(resolve).toHaveBeenCalledTimes(21);
-    expect(store.getSnapshot()).toEqual({ status: "unavailable", client: "none", supported: false });
+    expect(store.getSnapshot()).toEqual({
+      status: "unavailable",
+      client: "none",
+      supported: false,
+    });
     expect(vi.getTimerCount()).toBe(0);
     store.start();
     expect(vi.getTimerCount()).toBe(0);
@@ -173,7 +202,11 @@ describe("client-adapters: Support store", () => {
 
   it("stops the poll when the last interested caller withdraws and resumes on the next start", () => {
     vi.useFakeTimers();
-    const store = createSupportStore({ resolve: () => undefined, pollAttempts: 3, pollIntervalMs: 10 });
+    const store = createSupportStore({
+      resolve: () => undefined,
+      pollAttempts: 3,
+      pollIntervalMs: 10,
+    });
     const stopA = store.start();
     const stopB = store.start();
     stopA();
@@ -194,7 +227,11 @@ describe("client-adapters: Support store", () => {
     expect(store.check().status).toBe("unknown");
     expect(vi.getTimerCount()).toBe(0);
     context = stubContext();
-    expect(store.check()).toEqual({ status: "available", client: "polyfill", supported: true });
+    expect(store.check()).toEqual({
+      status: "available",
+      client: "polyfill",
+      supported: true,
+    });
     expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -5,7 +5,15 @@
 // handoff between two components cost no browser calls (the registry defers
 // the abort). All hooks are no-ops on the server: effects never run there and
 // every external-store snapshot starts as 'unknown'.
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import {
   confirmWithoutHost,
   fingerprintOf,
@@ -23,7 +31,13 @@ import {
   type ToolStatus,
   type UpdateOptions,
 } from "model-context";
-import { joinToolName, useHost, useRegistry, useScope, type ToolHost } from "./context";
+import {
+  joinToolName,
+  useHost,
+  useRegistry,
+  useScope,
+  type ToolHost,
+} from "./context";
 
 /** Second argument of a hook-registered tool's `execute`. */
 export interface ToolExecuteContext extends ExecuteContext {
@@ -47,7 +61,9 @@ export interface ToolExecuteContext extends ExecuteContext {
 }
 
 /** A tool as written in a component; `execute` is called with the latest committed closure. */
-export interface WebMCPToolDefinition<S extends JsonSchema | undefined = JsonSchema | undefined> {
+export interface WebMCPToolDefinition<
+  S extends JsonSchema | undefined = JsonSchema | undefined,
+> {
   /** `[A-Za-z0-9_.-]{1,128}` after the <ToolScope> prefix and the optional instance suffix. */
   name: string;
   title?: string;
@@ -96,7 +112,8 @@ export interface ModelContextSupport extends SupportSnapshot {
   declarative: boolean;
 }
 
-const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect;
+const useIsomorphicLayoutEffect =
+  typeof document !== "undefined" ? useLayoutEffect : useEffect;
 
 /**
  * Makes any string a valid tool name: characters outside `[A-Za-z0-9_.-]`
@@ -120,8 +137,17 @@ const noopUnsubscribe = () => {};
 
 /** A `useSyncExternalStore` source over a handle created in an effect. */
 function useHandleStore() {
-  const ref = useRef<{ handle: ToolHandle | null; listeners: Set<() => void>; unsubscribe: () => void }>(null);
-  if (ref.current === null) ref.current = { handle: null, listeners: new Set(), unsubscribe: noopUnsubscribe };
+  const ref = useRef<{
+    handle: ToolHandle | null;
+    listeners: Set<() => void>;
+    unsubscribe: () => void;
+  }>(null);
+  if (ref.current === null)
+    ref.current = {
+      handle: null,
+      listeners: new Set(),
+      unsubscribe: noopUnsubscribe,
+    };
   const state = ref.current;
   const notify = () => {
     for (const listener of [...state.listeners]) listener();
@@ -168,21 +194,40 @@ function enrichedExecute(
     const host = hostRef.current;
     const invocationId = host.nextInvocationId();
     const tool = nameRef.current;
-    const execute = def.execute as (args: unknown, ctx: ToolExecuteContext) => unknown;
+    const execute = def.execute as (
+      args: unknown,
+      ctx: ToolExecuteContext,
+    ) => unknown;
     // `confirm` arrives on the context when the collaboration layer wraps the registry.
-    const confirm = (ctx as Partial<Pick<ToolExecuteContext, "confirm">>).confirm ?? confirmWithoutHost;
+    const confirm =
+      (ctx as Partial<Pick<ToolExecuteContext, "confirm">>).confirm ??
+      confirmWithoutHost;
     return execute(args, {
       signal: ctx.signal,
       invocationId,
       commit: () => hostRef.current.commit(),
-      touched: (ids) => hostRef.current.touched({ tool, invocationId, ids: [...ids], at: Date.now() }),
+      touched: (ids) =>
+        hostRef.current.touched({
+          tool,
+          invocationId,
+          ids: [...ids],
+          at: Date.now(),
+        }),
       confirm,
     });
   };
 }
 
-function descriptorFrom(name: string, def: WebMCPToolDefinition<any>, execute: Enriched): ToolDefinition<any> {
-  const descriptor: ToolDefinition<any> = { name, description: def.description, execute };
+function descriptorFrom(
+  name: string,
+  def: WebMCPToolDefinition<any>,
+  execute: Enriched,
+): ToolDefinition<any> {
+  const descriptor: ToolDefinition<any> = {
+    name,
+    description: def.description,
+    execute,
+  };
   if (def.title !== undefined) descriptor.title = def.title;
   if (def.inputSchema !== undefined) descriptor.inputSchema = def.inputSchema;
   if (def.annotations !== undefined) descriptor.annotations = def.annotations;
@@ -205,7 +250,9 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
   const scope = useScope();
   const registry = host.registry;
   const reactId = useId();
-  const name = joinToolName(scope.prefix, def.name) + (options.unique ? sanitizeToolName(reactId) : "");
+  const name =
+    joinToolName(scope.prefix, def.name) +
+    (options.unique ? sanitizeToolName(reactId) : "");
   const exposedTo = def.exposedTo ?? scope.exposedTo;
   const fingerprint = useMemo(
     () =>
@@ -217,7 +264,14 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
         annotations: def.annotations,
         exposedTo,
       }),
-    [name, def.title, def.description, def.inputSchema, def.annotations, exposedTo],
+    [
+      name,
+      def.title,
+      def.description,
+      def.inputSchema,
+      def.annotations,
+      exposedTo,
+    ],
   );
   const enabled = scope.enabled && options.enabled !== false;
   const sticky = options.sticky ?? scope.sticky;
@@ -228,18 +282,29 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
 
   // Closures are published in a layout effect on every commit, so a call
   // arriving between commit and passive effects sees committed state.
-  const latest = useRef({ def: def as WebMCPToolDefinition<any>, name, fingerprint, enabled, exposedTo, host });
+  const latest = useRef({
+    def: def as WebMCPToolDefinition<any>,
+    name,
+    fingerprint,
+    enabled,
+    exposedTo,
+    host,
+  });
   useIsomorphicLayoutEffect(() => {
     latest.current = { def, name, fingerprint, enabled, exposedTo, host };
   });
 
   const hostRef = useRef(host);
   const nameRef = useRef(name);
-  const wrapped = useRef<{ execute: Enriched; onError: NonNullable<AcquireOptions["onError"]> }>(null);
+  const wrapped = useRef<{
+    execute: Enriched;
+    onError: NonNullable<AcquireOptions["onError"]>;
+  }>(null);
   if (wrapped.current === null) {
     wrapped.current = {
       execute: enrichedExecute(hostRef, nameRef, () => latest.current.def),
-      onError: (error, args) => latest.current.def.onError?.(error, args as ArgsOf<S>),
+      onError: (error, args) =>
+        latest.current.def.onError?.(error, args as ArgsOf<S>),
     };
   }
   const { state, subscribe, attach } = useHandleStore();
@@ -256,10 +321,15 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
       source: "app",
     };
     if (sticky !== undefined) acquireOptions.sticky = sticky;
-    if (current.exposedTo !== undefined) acquireOptions.exposedTo = current.exposedTo;
+    if (current.exposedTo !== undefined)
+      acquireOptions.exposedTo = current.exposedTo;
     if (owner !== undefined) acquireOptions.owner = owner;
-    if (typeof current.def.onError === "function") acquireOptions.onError = wrapped.current!.onError;
-    const handle = registry.acquire(descriptorFrom(current.name, current.def, wrapped.current!.execute), acquireOptions);
+    if (typeof current.def.onError === "function")
+      acquireOptions.onError = wrapped.current!.onError;
+    const handle = registry.acquire(
+      descriptorFrom(current.name, current.def, wrapped.current!.execute),
+      acquireOptions,
+    );
     const detach = attach(handle);
     return () => {
       detach();
@@ -280,12 +350,23 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
       exposedTo: current.exposedTo,
       onError: hasOnError ? wrapped.current!.onError : undefined,
     };
-    handle.update(descriptorFrom(current.name, current.def, wrapped.current!.execute), updateOptions);
+    handle.update(
+      descriptorFrom(current.name, current.def, wrapped.current!.execute),
+      updateOptions,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the deps are the values the update carries
   }, [state, host, fingerprint, enabled, hasOnError]);
 
-  const status = useSyncExternalStore(subscribe, () => state.handle?.status ?? "unknown", serverStatus);
-  const error = useSyncExternalStore(subscribe, () => state.handle?.error ?? null, serverError);
+  const status = useSyncExternalStore(
+    subscribe,
+    () => state.handle?.status ?? "unknown",
+    serverStatus,
+  );
+  const error = useSyncExternalStore(
+    subscribe,
+    () => state.handle?.error ?? null,
+    serverError,
+  );
   return { name, status, error, registered: status === "registered" };
 }
 
@@ -308,7 +389,10 @@ interface KeyedDef {
 }
 
 /** The definition a name resolves to when the list repeats it: the last entry wins, as the wanted map does. */
-function definitionFor(keyed: readonly KeyedDef[], name: string): WebMCPToolDefinition<any> | undefined {
+function definitionFor(
+  keyed: readonly KeyedDef[],
+  name: string,
+): WebMCPToolDefinition<any> | undefined {
   for (let index = keyed.length - 1; index >= 0; index -= 1) {
     const entry = keyed[index]!;
     if (entry.name === name) return entry.def;
@@ -353,7 +437,12 @@ export function useWebMCPTools(
       fingerprint: fingerprintOf({ ...def, name, exposedTo }),
     };
   });
-  const key = keyed.map((entry) => `${entry.name} ${entry.fingerprint} ${entry.hasOnError ? 1 : 0}`).join("");
+  const key = keyed
+    .map(
+      (entry) =>
+        `${entry.name} ${entry.fingerprint} ${entry.hasOnError ? 1 : 0}`,
+    )
+    .join("");
 
   const latest = useRef({ keyed, enabled, host });
   useIsomorphicLayoutEffect(() => {
@@ -362,7 +451,11 @@ export function useWebMCPTools(
   const hostRef = useRef(host);
   const entries = useRef(new Map<string, ToolsEntry>());
   const listeners = useRef(new Set<() => void>());
-  const snapshot = useRef<ToolsRegistration>({ status: "unknown", statuses: {}, errors: {} });
+  const snapshot = useRef<ToolsRegistration>({
+    status: "unknown",
+    statuses: {},
+    errors: {},
+  });
   const stale = useRef(true);
 
   const notify = useCallback(() => {
@@ -384,8 +477,10 @@ export function useWebMCPTools(
     let first = true;
     for (const [name, entry] of entries.current) {
       statuses[name] = entry.handle.status;
-      if (entry.handle.error !== null && entry.handle.error !== undefined) errors[name] = entry.handle.error;
-      if (first || STATUS_RANK[entry.handle.status] > STATUS_RANK[worst]) worst = entry.handle.status;
+      if (entry.handle.error !== null && entry.handle.error !== undefined)
+        errors[name] = entry.handle.error;
+      if (first || STATUS_RANK[entry.handle.status] > STATUS_RANK[worst])
+        worst = entry.handle.status;
       first = false;
     }
     snapshot.current = { status: worst, statuses, errors };
@@ -405,18 +500,26 @@ export function useWebMCPTools(
     for (const [name, wantedEntry] of wanted) {
       const existing = entries.current.get(name);
       if (existing) {
-        existing.handle.update(descriptorFrom(name, wantedEntry.def, existing.execute), {
-          fingerprint: wantedEntry.fingerprint,
-          enabled: current.enabled,
-          exposedTo: wantedEntry.exposedTo,
-          onError: wantedEntry.hasOnError ? existing.onError : undefined,
-        });
+        existing.handle.update(
+          descriptorFrom(name, wantedEntry.def, existing.execute),
+          {
+            fingerprint: wantedEntry.fingerprint,
+            enabled: current.enabled,
+            exposedTo: wantedEntry.exposedTo,
+            onError: wantedEntry.hasOnError ? existing.onError : undefined,
+          },
+        );
         continue;
       }
       const nameRef = { current: name };
-      const execute = enrichedExecute(hostRef, nameRef, () => definitionFor(latest.current.keyed, name));
+      const execute = enrichedExecute(hostRef, nameRef, () =>
+        definitionFor(latest.current.keyed, name),
+      );
       const onError: NonNullable<AcquireOptions["onError"]> = (error, args) =>
-        definitionFor(latest.current.keyed, name)?.onError?.(error, args as Record<string, unknown>);
+        definitionFor(latest.current.keyed, name)?.onError?.(
+          error,
+          args as Record<string, unknown>,
+        );
       const acquireOptions: AcquireOptions = {
         fingerprint: wantedEntry.fingerprint,
         enabled: current.enabled,
@@ -425,16 +528,29 @@ export function useWebMCPTools(
         source: "app",
       };
       if (sticky !== undefined) acquireOptions.sticky = sticky;
-      if (wantedEntry.exposedTo !== undefined) acquireOptions.exposedTo = wantedEntry.exposedTo;
+      if (wantedEntry.exposedTo !== undefined)
+        acquireOptions.exposedTo = wantedEntry.exposedTo;
       if (owner !== undefined) acquireOptions.owner = owner;
       if (wantedEntry.hasOnError) acquireOptions.onError = onError;
-      const handle = registry.acquire(descriptorFrom(name, wantedEntry.def, execute), acquireOptions);
+      const handle = registry.acquire(
+        descriptorFrom(name, wantedEntry.def, execute),
+        acquireOptions,
+      );
       const detach = handle.subscribe(notify);
       entries.current.set(name, { handle, detach, execute, onError });
     }
     notify();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` and `enabled` stand for the rendered defs
-  }, [registry, key, enabled, sticky, cancelOnUnmount, validateInput, owner, notify]);
+  }, [
+    registry,
+    key,
+    enabled,
+    sticky,
+    cancelOnUnmount,
+    validateInput,
+    owner,
+    notify,
+  ]);
 
   useEffect(
     () => () => {
@@ -461,10 +577,18 @@ export function useWebMCPTools(
  */
 export function useModelContextSupport(): ModelContextSupport {
   const { support } = useRegistry();
-  const snapshot = useSyncExternalStore(support.subscribe, support.getSnapshot, support.getServerSnapshot);
+  const snapshot = useSyncExternalStore(
+    support.subscribe,
+    support.getSnapshot,
+    support.getServerSnapshot,
+  );
   useEffect(() => support.start(), [support]);
   return useMemo(
-    () => ({ ...snapshot, declarative: snapshot.status === "available" && supportsDeclarativeTools() }),
+    () => ({
+      ...snapshot,
+      declarative:
+        snapshot.status === "available" && supportsDeclarativeTools(),
+    }),
     [snapshot],
   );
 }

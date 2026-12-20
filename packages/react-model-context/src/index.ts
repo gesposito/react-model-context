@@ -3,10 +3,27 @@
 // re-exported here as well, so an application that renders tools imports one
 // package; the declarative form attributes live behind `react-model-context/jsx`.
 
-export { ModelContextProvider, getDefaultRegistry, joinToolName, useRegistry, useTouched } from "./context";
-export type { ModelContextProviderProps, ScopeValue, ToolHost, TouchedMarker } from "./context";
+export {
+  ModelContextProvider,
+  getDefaultRegistry,
+  joinToolName,
+  useRegistry,
+  useTouched,
+} from "./context";
+export type {
+  ModelContextProviderProps,
+  ScopeValue,
+  ToolHost,
+  TouchedMarker,
+} from "./context";
 
-export { sanitizeToolName, useModelContextSupport, useToolId, useWebMCPTool, useWebMCPTools } from "./hooks";
+export {
+  sanitizeToolName,
+  useModelContextSupport,
+  useToolId,
+  useWebMCPTool,
+  useWebMCPTools,
+} from "./hooks";
 export type {
   ModelContextSupport,
   ToolExecuteContext,
@@ -32,11 +49,19 @@ export {
   useRegistryActivity,
   useRegistryPresence,
 } from "./agent/provider";
-export type { AgentProviderProps, AgentStores, ConfirmationHostProps } from "./agent/provider";
+export type {
+  AgentProviderProps,
+  AgentStores,
+  ConfirmationHostProps,
+} from "./agent/provider";
 
 // ---- re-exports of the framework-free core ---------------------------------
 
-export { CHANGE_BUDGET, TOOL_NAME_PATTERN, createRegistry } from "model-context";
+export {
+  CHANGE_BUDGET,
+  TOOL_NAME_PATTERN,
+  createRegistry,
+} from "model-context";
 export type {
   AcquireOptions,
   AdapterKind,
@@ -94,7 +119,13 @@ export {
   originAgentClusterState,
   supportsDeclarativeTools,
 } from "model-context";
-export type { ClientKind, SupportSnapshot, SupportStatus, SupportStore, SupportStoreOptions } from "model-context";
+export type {
+  ClientKind,
+  SupportSnapshot,
+  SupportStatus,
+  SupportStore,
+  SupportStoreOptions,
+} from "model-context";
 
 export {
   DESCRIPTOR_LIMITS,

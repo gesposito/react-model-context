@@ -8,7 +8,15 @@
 //   (the same-commit handoff relies on this);
 // - useId() on this react-dom already satisfies the tool-name regex;
 // - useSyncExternalStore reads getServerSnapshot during hydration only.
-import { StrictMode, useEffect, useId, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  StrictMode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { flushSync, version as reactDomVersion } from "react-dom";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -47,13 +55,22 @@ function Probe({ id, push }: { id: string; push: (entry: string) => void }) {
   return <span>{id}</span>;
 }
 
-function microtaskBetween(log: string[], before: string, after: string): boolean {
+function microtaskBetween(
+  log: string[],
+  before: string,
+  after: string,
+): boolean {
   const start = log.indexOf(before);
   const end = log.indexOf(after);
-  return start >= 0 && end > start && log.slice(start + 1, end).some((line) => line.startsWith("  µ"));
+  return (
+    start >= 0 &&
+    end > start &&
+    log.slice(start + 1, end).some((line) => line.startsWith("  µ"))
+  );
 }
 
-const wrap = (strict: boolean, node: ReactNode) => (strict ? <StrictMode>{node}</StrictMode> : node);
+const wrap = (strict: boolean, node: ReactNode) =>
+  strict ? <StrictMode>{node}</StrictMode> : node;
 
 describe(`React timing assumptions are verified [react-dom ${reactDomVersion}, no act]`, () => {
   for (const strict of [false, true]) {
@@ -99,7 +116,9 @@ describe(`React timing assumptions are verified [react-dom ${reactDomVersion}, n
       root.render(wrap(strict, <App />));
       await sleep(50);
       log.length = 0;
-      host.querySelector("button")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      host
+        .querySelector("button")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
       push("--- dispatchEvent returned ---");
       await sleep(100);
       expect(microtaskBetween(log, "K L-setup", "K P-setup")).toBe(false);
@@ -145,7 +164,9 @@ describe(`React timing assumptions are verified [react-dom ${reactDomVersion}, n
     expect(passive).toEqual(["M P-setup", "M P-cleanup", "M P-setup"]);
     const first = log.indexOf("M P-setup");
     const second = log.indexOf("M P-setup", first + 1);
-    expect(log.slice(first + 1, second).some((line) => line.startsWith("  µ"))).toBe(false);
+    expect(
+      log.slice(first + 1, second).some((line) => line.startsWith("  µ")),
+    ).toBe(false);
     root.unmount();
     await sleep(20);
   });
@@ -177,7 +198,11 @@ describe(`React timing assumptions are verified: getServerSnapshot [react-dom ${
   const getSnapshot = () => "client";
   const getServerSnapshot = () => "server";
   function Store({ seen }: { seen: string[] }) {
-    const value = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+    const value = useSyncExternalStore(
+      subscribe,
+      getSnapshot,
+      getServerSnapshot,
+    );
     seen.push(value);
     return <b>{value}</b>;
   }

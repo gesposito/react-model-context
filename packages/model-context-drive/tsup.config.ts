@@ -9,7 +9,9 @@ export default defineConfig({
     cli: "src/cli.ts",
   },
   format: ["esm"],
-  dts: true,
+  // tsup sets `baseUrl` in its declaration build, which TypeScript 6 (the
+  // `typescript` package tsup loads) rejects as deprecated (TS5101).
+  dts: { compilerOptions: { ignoreDeprecations: "6.0" } },
   sourcemap: true,
   clean: true,
   splitting: true,

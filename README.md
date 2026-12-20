@@ -19,9 +19,14 @@ The demo site that vendors these packages lives in the `withreact` repository an
 bun install
 bun run build       # every package
 bun run test        # every package (vitest + jsdom)
-bun run typecheck
+bun run typecheck   # bun check in every package
+bun run lint        # oxlint
+bun run format      # bun fmt
+bun run check       # typecheck, format check, lint, then the tests
 bun run spec        # openspec validate --all --strict
 ```
+
+`mise.toml` pins Bun 1.4.5 and Node 26, and `bunfig.toml` installs only versions published at least 7 days ago, as exact versions. TypeScript is 7.0.2; each package also installs TypeScript 6 under the `typescript` name, because tsup's declaration build loads the TypeScript API, which TypeScript 7 does not ship. `lint` allows oxlint's `unicorn(no-useless-spread)`: the loops it reports iterate a copy of a set or map whose entries the loop adds or removes. `bun fmt` leaves the package READMEs and `docs/` as written: their examples are laid out by hand, and the readme tests parse the package READMEs' tables.
 
 The plan lives in `openspec/`: `openspec/config.yaml` carries the project context, `openspec/changes/<name>/` carries one proposal, its delta specs, design and tasks per change. Build order: `core-registry` → `react-bindings` → `agent-collaboration` → `auto-derive` → `agent-panel` → `machine-agent-tooling`. In Claude Code, `/openspec-apply-change <name>` implements a change against its tasks and `/openspec-archive-change <name>` folds its delta into `openspec/specs/`.
 

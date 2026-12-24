@@ -2,11 +2,7 @@
 // `update` go through the wrapper, everything else is the wrapped registry
 // itself, so both views share one browser registration and one activity feed.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  createRegistry,
-  type Registry,
-  type RegistryExecuteContext,
-} from "../src/registry";
+import { createRegistry, type Registry, type RegistryExecuteContext } from "../src/registry";
 import { createFakeModelContext, type FakeModelContext } from "../src/testing";
 import type { ExecuteContext, ToolDefinition } from "../src/types";
 import { wrapRegistry, type ExecuteWrapper } from "../src/wrap-registry";
@@ -46,8 +42,7 @@ describe("collaboration-layer: wrapRegistry delegates everything", () => {
     const view = setup((tool, execute) => {
       wrapped.push(tool);
       return (args: unknown, ctx?: ExecuteContext) => {
-        const entryId = (ctx as Partial<RegistryExecuteContext> | undefined)
-          ?.activityId;
+        const entryId = (ctx as Partial<RegistryExecuteContext> | undefined)?.activityId;
         return { entryId, inner: execute(args, ctx as ExecuteContext) };
       };
     });
@@ -69,9 +64,7 @@ describe("collaboration-layer: wrapRegistry delegates everything", () => {
     });
     expect(result.entryId).toBe(entries[0]!.id);
     expect(view.activity.getSnapshot()).toBe(entries);
-    expect(base.getSnapshot().map((entry) => entry.name)).toEqual([
-      "placeholder_a",
-    ]);
+    expect(base.getSnapshot().map((entry) => entry.name)).toEqual(["placeholder_a"]);
     expect(view.getSnapshot()).toBe(base.getSnapshot());
   });
 
@@ -102,9 +95,7 @@ describe("collaboration-layer: wrapRegistry delegates everything", () => {
     await fake.settle();
     expect(wrapped).toEqual(["placeholder_b", "placeholder_b"]);
     expect(handle.fingerprint).not.toBe(firstFingerprint);
-    await expect(
-      fake.executeTool("placeholder_b", { value: "y" }),
-    ).resolves.toMatchObject({
+    await expect(fake.executeTool("placeholder_b", { value: "y" })).resolves.toMatchObject({
       pass: 2,
       inner: { echoed: { value: "y" } },
     });
@@ -125,10 +116,9 @@ describe("collaboration-layer: wrapRegistry delegates everything", () => {
 
     const listener = vi.fn();
     const unsubscribe = view.subscribe(listener);
-    view.acquire(
-      defineTool("placeholder_c", { annotations: { readOnlyHint: true } }),
-      { owner: "Placeholder" },
-    );
+    view.acquire(defineTool("placeholder_c", { annotations: { readOnlyHint: true } }), {
+      owner: "Placeholder",
+    });
     await fake.settle();
     expect(listener).toHaveBeenCalled();
     expect(view.claims("placeholder_c")).toEqual(base.claims("placeholder_c"));

@@ -22,11 +22,7 @@
 // - every call the registry routes is an entry in its activity feed
 //   (`registry.activity`), whether `execute` ran or the registry answered on
 //   its own, so a feed reader sees every caller of its tools alike.
-import {
-  createActivityStore,
-  type ActivityStore,
-  type ActivityStoreOptions,
-} from "./activity";
+import { createActivityStore, type ActivityStore, type ActivityStoreOptions } from "./activity";
 import {
   type ClientKind,
   createSupportStore,
@@ -34,13 +30,7 @@ import {
   findModelContext,
   type SupportStore,
 } from "./detect";
-import {
-  fingerprintOf,
-  lintTool,
-  utf8ByteLength,
-  validate,
-  withClosedObject,
-} from "./schema";
+import { fingerprintOf, lintTool, utf8ByteLength, validate, withClosedObject } from "./schema";
 import type {
   ExecuteContext,
   ModelContextLike,
@@ -60,8 +50,7 @@ export type ToolStatus =
   | "error"
   | "released";
 
-export type ToolErrorCode =
-  "SCOPE_INACTIVE" | "TOOL_RELEASED" | "INVALID_INPUT" | "EXECUTE_FAILED";
+export type ToolErrorCode = "SCOPE_INACTIVE" | "TOOL_RELEASED" | "INVALID_INPUT" | "EXECUTE_FAILED";
 
 /** Structured failure returned to the agent instead of throwing (a throw surfaces as UnknownError). */
 export interface ToolFailure {
@@ -263,9 +252,7 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
   typeof (value as PromiseLike<unknown>).then === "function";
 
 const errorName = (error: unknown): string =>
-  error !== null && typeof error === "object" && "name" in error
-    ? String(error.name)
-    : "";
+  error !== null && typeof error === "object" && "name" in error ? String(error.name) : "";
 
 const errorMessage = (error: unknown): string => {
   if (
@@ -278,12 +265,10 @@ const errorMessage = (error: unknown): string => {
   return typeof error === "string" ? error : String(error);
 };
 
-const compareNames = (a: string, b: string): number =>
-  a < b ? -1 : a > b ? 1 : 0;
+const compareNames = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const combineSignals = (a: AbortSignal, b: AbortSignal): AbortSignal => {
-  const any = (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal })
-    .any;
+  const any = (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }).any;
   if (typeof any === "function") return any.call(AbortSignal, [a, b]);
   const controller = new AbortController();
   for (const signal of [a, b]) {
@@ -310,11 +295,7 @@ const isDevEnvironment = (): boolean => {
   }
 };
 
-const failure = (
-  code: ToolErrorCode,
-  message: string,
-  issues?: unknown,
-): ToolFailure =>
+const failure = (code: ToolErrorCode, message: string, issues?: unknown): ToolFailure =>
   issues === undefined
     ? { ok: false, error: { code, message } }
     : { ok: false, error: { code, message, issues } };
@@ -374,8 +355,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
 
   const forget = (name: string): void => {
     const found = names.get(name);
-    if (found && found.active === null && found.queue.length === 0)
-      names.delete(name);
+    if (found && found.active === null && found.queue.length === 0) names.delete(name);
   };
 
   const notifyRegistry = (): void => {
@@ -384,11 +364,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     for (const listener of [...registryListeners]) listener();
   };
 
-  const setStatus = (
-    holder: Holder,
-    status: ToolStatus,
-    error: unknown = null,
-  ): void => {
+  const setStatus = (holder: Holder, status: ToolStatus, error: unknown = null): void => {
     if (holder.status === status && holder.error === error) return;
     holder.status = status;
     holder.error = error;
@@ -399,8 +375,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
   const isSticky = (holder: Holder): boolean =>
     holder.options.sticky ?? currentClient() === "chatgpt-shim";
 
-  const wantsRegistration = (holder: Holder): boolean =>
-    holder.enabled || isSticky(holder);
+  const wantsRegistration = (holder: Holder): boolean => holder.enabled || isSticky(holder);
 
   // ---- change budget (what a ChatGPT-style host observes) ------------------
 
@@ -424,9 +399,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
         return {
           name,
           description: def.description,
-          inputSchema: def.inputSchema
-            ? JSON.stringify(withClosedObject(def.inputSchema))
-            : null,
+          inputSchema: def.inputSchema ? JSON.stringify(withClosedObject(def.inputSchema)) : null,
         };
       });
     const serialized = JSON.stringify(descriptors);
@@ -474,10 +447,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
       try {
         if (!holder || holder.released) {
           return answer(
-            failure(
-              "TOOL_RELEASED",
-              `Tool "${reg.name}" is no longer available on this page.`,
-            ),
+            failure("TOOL_RELEASED", `Tool "${reg.name}" is no longer available on this page.`),
           );
         }
         if (!holder.enabled) {
@@ -489,10 +459,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
           );
         }
         if (holder.options.validateInput !== false && holder.def.inputSchema) {
-          const result = validate(
-            withClosedObject(holder.def.inputSchema),
-            args,
-          );
+          const result = validate(withClosedObject(holder.def.inputSchema), args);
           if (!result.ok) {
             return answer(
               failure(
@@ -503,9 +470,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
             );
           }
         }
-        const clientSignal = isAbortSignal(ctx?.signal)
-          ? ctx.signal
-          : NEVER_ABORTED;
+        const clientSignal = isAbortSignal(ctx?.signal) ? ctx.signal : NEVER_ABORTED;
         const signal = holder.options.cancelOnUnmount
           ? combineSignals(clientSignal, holder.unmount.signal)
           : clientSignal;
@@ -531,9 +496,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
           }
           const name = errorName(reported);
           return failure(
-            (name && name !== "Error"
-              ? name
-              : "EXECUTE_FAILED") as ToolErrorCode,
+            (name && name !== "Error" ? name : "EXECUTE_FAILED") as ToolErrorCode,
             errorMessage(reported),
           );
         }
@@ -556,8 +519,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
   /** Whether some released registration is still answering a call. */
   const draining = (): boolean => {
     for (const e of names.values()) {
-      if (e.active !== null && e.active.released && e.active.inFlight > 0)
-        return true;
+      if (e.active !== null && e.active.released && e.active.inFlight > 0) return true;
     }
     return false;
   };
@@ -593,8 +555,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     const e = entry(reg.name);
     if (e.active === reg) e.active = null;
     reg.controller.abort();
-    if (reg.holder && reg.holder.registration === reg)
-      reg.holder.registration = null;
+    if (reg.holder && reg.holder.registration === reg) reg.holder.registration = null;
     reg.holder = null;
     scheduleObserve();
     advance(reg.name);
@@ -603,10 +564,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     if (!draining()) flushJoinedAborts();
   };
 
-  const scheduleAbort = (
-    reg: Registration,
-    when: "now" | "microtask" | "macrotask",
-  ): void => {
+  const scheduleAbort = (reg: Registration, when: "now" | "microtask" | "macrotask"): void => {
     reg.cancelAbort?.();
     reg.cancelAbort = null;
     if (when === "now") {
@@ -661,10 +619,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     if (!draining()) flushJoinedAborts();
   };
 
-  const buildDescriptor = (
-    holder: Holder,
-    reg: Registration,
-  ): ToolDefinition<any> => {
+  const buildDescriptor = (holder: Holder, reg: Registration): ToolDefinition<any> => {
     const def = holder.def;
     const descriptor: ToolDefinition<any> = {
       name: def.name,
@@ -710,9 +665,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
       if (current && current.registration === reg) current.registration = null;
       const name = errorName(error);
       const status: ToolStatus =
-        name === "NotAllowedError" || name === "InvalidStateError"
-          ? "blocked"
-          : "error";
+        name === "NotAllowedError" || name === "InvalidStateError" ? "blocked" : "error";
       if (current && !current.released) setStatus(current, status, error);
       if (name === "NotAllowedError") {
         warnOnce(
@@ -734,17 +687,13 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     const succeed = (): void => {
       if (reg.controller.signal.aborted) return;
       reg.status = "registered";
-      if (reg.holder && !reg.holder.released)
-        setStatus(reg.holder, "registered");
+      if (reg.holder && !reg.holder.released) setStatus(reg.holder, "registered");
       notifyRegistry();
     };
 
     let result: unknown;
     try {
-      result = context.registerTool(
-        buildDescriptor(holder, reg),
-        registerOptions,
-      );
+      result = context.registerTool(buildDescriptor(holder, reg), registerOptions);
     } catch (error) {
       fail(error);
       return;
@@ -757,8 +706,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     Promise.resolve(result).then(succeed, (error: unknown) => {
       // The registry's own abort rejects the pending promise with the signal's
       // reason (Chrome 151+, ChatGPT); nothing to report.
-      if (reg.controller.signal.aborted && errorName(error) === "AbortError")
-        return;
+      if (reg.controller.signal.aborted && errorName(error) === "AbortError") return;
       fail(error);
     });
   };
@@ -855,10 +803,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
       return;
     }
     const successor = e?.queue.find(
-      (h) =>
-        !h.released &&
-        wantsRegistration(h) &&
-        h.fingerprint === reg.fingerprint,
+      (h) => !h.released && wantsRegistration(h) && h.fingerprint === reg.fingerprint,
     );
     if (successor) {
       e!.queue.splice(e!.queue.indexOf(successor), 1);
@@ -868,8 +813,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     reg.holder = null;
     reg.released = true;
     if (holder.options.cancelOnUnmount) scheduleAbort(reg, "now");
-    else if (reg.inFlight === 0)
-      scheduleAbort(reg, deferRelease ? "microtask" : "now");
+    else if (reg.inFlight === 0) scheduleAbort(reg, deferRelease ? "microtask" : "now");
     // Otherwise the execute wrapper aborts in a macrotask after the last settle.
   };
 
@@ -901,8 +845,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
       setStatus(holder, "error", new TypeError(fatal.message));
       return false;
     }
-    for (const issue of issues)
-      warnOnce(`lint:${holder.name}:${issue.code}`, issue.message);
+    for (const issue of issues) warnOnce(`lint:${holder.name}:${issue.code}`, issue.message);
     return true;
   };
 
@@ -928,14 +871,11 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
       "onError",
       "validateInput",
     ] as const) {
-      if (key in updateOptions)
-        (nextOptions as Record<string, unknown>)[key] = updateOptions[key];
+      if (key in updateOptions) (nextOptions as Record<string, unknown>)[key] = updateOptions[key];
     }
     const nextFingerprint =
-      nextOptions.fingerprint ??
-      fingerprintOf({ ...def, exposedTo: nextOptions.exposedTo });
-    const descriptorChanged =
-      def.name !== holder.name || nextFingerprint !== holder.fingerprint;
+      nextOptions.fingerprint ?? fingerprintOf({ ...def, exposedTo: nextOptions.exposedTo });
+    const descriptorChanged = def.name !== holder.name || nextFingerprint !== holder.fingerprint;
     holder.def = def;
     holder.options = nextOptions;
     holder.enabled = nextOptions.enabled !== false;
@@ -978,8 +918,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
     // sticky holder keeps `registered` across the flip and answers
     // SCOPE_INACTIVE, so `setStatus` returns early and the snapshot readers
     // would otherwise never hear that the scope went inactive.
-    if (holder.enabled !== wasEnabled && notifications === sent)
-      notifyRegistry();
+    if (holder.enabled !== wasEnabled && notifications === sent) notifyRegistry();
   };
 
   const makeHandle = (holder: Holder): ToolHandle => ({
@@ -1001,15 +940,11 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
         holder.listeners.delete(listener);
       };
     },
-    update: (def, updateOptions = {}) =>
-      updateHolder(holder, def, updateOptions),
+    update: (def, updateOptions = {}) => updateHolder(holder, def, updateOptions),
     release: () => releaseHolder(holder),
   });
 
-  const acquire = (
-    def: ToolDefinition<any>,
-    acquireOptions: AcquireOptions = {},
-  ): ToolHandle => {
+  const acquire = (def: ToolDefinition<any>, acquireOptions: AcquireOptions = {}): ToolHandle => {
     const holder: Holder = {
       id: nextId++,
       name: def.name,
@@ -1041,9 +976,7 @@ export function createRegistry(options: RegistryOptions = {}): Registry {
   };
 
   const liveHolders = (name: string): Holder[] =>
-    [...holders]
-      .filter((h) => h.name === name && !h.released)
-      .sort((a, b) => a.id - b.id);
+    [...holders].filter((h) => h.name === name && !h.released).sort((a, b) => a.id - b.id);
 
   const buildSnapshot = (): readonly RegistrySnapshotEntry[] =>
     Object.freeze(

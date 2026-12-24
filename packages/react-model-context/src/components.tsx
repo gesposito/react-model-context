@@ -3,34 +3,15 @@
 // switch that releases (Chrome) or gates (sticky, ChatGPT) every tool below.
 import { useMemo, type ReactNode } from "react";
 import type { JsonSchema } from "model-context";
-import {
-  joinToolName,
-  ScopeContext,
-  useScope,
-  type ScopeValue,
-} from "./context";
-import {
-  useWebMCPTool,
-  type WebMCPToolDefinition,
-  type WebMCPToolOptions,
-} from "./hooks";
+import { joinToolName, ScopeContext, useScope, type ScopeValue } from "./context";
+import { useWebMCPTool, type WebMCPToolDefinition, type WebMCPToolOptions } from "./hooks";
 
-export type ToolProps<S extends JsonSchema | undefined = undefined> =
-  WebMCPToolDefinition<S> & WebMCPToolOptions;
+export type ToolProps<S extends JsonSchema | undefined = undefined> = WebMCPToolDefinition<S> &
+  WebMCPToolOptions;
 
 /** Registers one tool while mounted; renders nothing. */
-export function Tool<S extends JsonSchema | undefined = undefined>(
-  props: ToolProps<S>,
-): null {
-  const {
-    enabled,
-    cancelOnUnmount,
-    sticky,
-    unique,
-    validateInput,
-    owner,
-    ...def
-  } = props;
+export function Tool<S extends JsonSchema | undefined = undefined>(props: ToolProps<S>): null {
+  const { enabled, cancelOnUnmount, sticky, unique, validateInput, owner, ...def } = props;
   const options: WebMCPToolOptions = {};
   if (enabled !== undefined) options.enabled = enabled;
   if (cancelOnUnmount !== undefined) options.cancelOnUnmount = cancelOnUnmount;
@@ -75,7 +56,5 @@ export function ToolScope({
     }),
     [parent, prefix, enabled, sticky, exposedTo],
   );
-  return (
-    <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>
-  );
+  return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
 }

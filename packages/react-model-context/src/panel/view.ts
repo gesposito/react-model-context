@@ -5,13 +5,7 @@
 // disabled, blocked or in error. Tools keep the order of their first live
 // sighting. The console runs tools through `executeTool`, the same path an
 // agent uses.
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type {
   ClientKind,
   ExecuteToolInput,
@@ -63,8 +57,7 @@ const asArray = (
 ): Promise<RegisteredToolLike[]> =>
   Promise.resolve(value).then((tools) => (Array.isArray(tools) ? tools : []));
 
-const compareNames = (a: string, b: string): number =>
-  a < b ? -1 : a > b ? 1 : 0;
+const compareNames = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * The tool set as a consumer sees it, for `registry` or the nearest
@@ -86,8 +79,7 @@ export function useToolsView(registry?: Registry): ToolsView {
     const entries = target.getSnapshot();
     const byName = new Map<string, ToolView>();
     for (const tool of browser.current) {
-      if (!firstSeen.current.has(tool.name))
-        firstSeen.current.set(tool.name, now);
+      if (!firstSeen.current.has(tool.name)) firstSeen.current.set(tool.name, now);
       byName.set(tool.name, {
         name: tool.name,
         description: tool.description,
@@ -131,10 +123,7 @@ export function useToolsView(registry?: Registry): ToolsView {
       return a.firstSeenAt - b.firstSeenAt || compareNames(a.name, b.name);
     });
     const liveCount = tools.filter((tool) => tool.live).length;
-    const changedAt =
-      liveCount === previous.current.liveCount
-        ? previous.current.changedAt
-        : now;
+    const changedAt = liveCount === previous.current.liveCount ? previous.current.changedAt : now;
     const next = { tools, liveCount, changedAt };
     previous.current = next;
     setView(next);
@@ -222,9 +211,7 @@ export interface ClientDescription {
 }
 
 /** The client kind plus the browser's major version, for the panel's client line and a status pill. */
-export function describeClient(
-  client: ClientKind | "unknown",
-): ClientDescription {
+export function describeClient(client: ClientKind | "unknown"): ClientDescription {
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const chrome = /Chrome\/(\d+)/.exec(ua)?.[1];
   const chromeLabel = chrome ? `Chrome ${chrome}` : "Chrome";
@@ -260,9 +247,5 @@ const serverClient = (): ClientKind | "unknown" => "unknown";
 
 /** `registry.client`, re-read when support changes; `unknown` on the server. */
 export function useClientKind(registry: Registry): ClientKind | "unknown" {
-  return useSyncExternalStore(
-    registry.support.subscribe,
-    () => registry.client,
-    serverClient,
-  );
+  return useSyncExternalStore(registry.support.subscribe, () => registry.client, serverClient);
 }

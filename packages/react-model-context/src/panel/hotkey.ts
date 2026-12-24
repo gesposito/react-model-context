@@ -80,18 +80,13 @@ export function parseHotkey(spec: string): Hotkey | null {
 /** `true` on macOS, iOS and iPadOS, where `mod` means Command. */
 export function isApplePlatform(): boolean {
   if (typeof navigator === "undefined") return false;
-  const data = (navigator as { userAgentData?: { platform?: string } })
-    .userAgentData;
+  const data = (navigator as { userAgentData?: { platform?: string } }).userAgentData;
   const platform = data?.platform ?? navigator.platform ?? "";
   return /mac|iphone|ipad|ipod/i.test(platform);
 }
 
 /** Whether `event` is exactly the combo: every named modifier held and no other. */
-export function matchesHotkey(
-  event: KeyboardEvent,
-  hotkey: Hotkey,
-  apple: boolean,
-): boolean {
+export function matchesHotkey(event: KeyboardEvent, hotkey: Hotkey, apple: boolean): boolean {
   const ctrl = hotkey.ctrl || (hotkey.mod && !apple);
   const meta = hotkey.meta || (hotkey.mod && apple);
   if (
@@ -111,26 +106,16 @@ export const hasCommandModifier = (hotkey: Hotkey): boolean =>
   hotkey.mod || hotkey.ctrl || hotkey.meta;
 
 /** `true` for an editable target: a text field, a select or a contenteditable region. */
-export function isTypingTarget(
-  target: EventTarget | null | undefined,
-): boolean {
-  if (!target || typeof (target as { tagName?: unknown }).tagName !== "string")
-    return false;
+export function isTypingTarget(target: EventTarget | null | undefined): boolean {
+  if (!target || typeof (target as { tagName?: unknown }).tagName !== "string") return false;
   const element = target as HTMLElement;
   const tag = element.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT") return true;
   if (tag === "INPUT") {
     const type = (element as HTMLInputElement).type;
-    return ![
-      "button",
-      "checkbox",
-      "radio",
-      "submit",
-      "reset",
-      "file",
-      "range",
-      "color",
-    ].includes(type);
+    return !["button", "checkbox", "radio", "submit", "reset", "file", "range", "color"].includes(
+      type,
+    );
   }
   return element.isContentEditable === true;
 }
@@ -157,5 +142,4 @@ export function formatHotkey(hotkey: Hotkey, apple: boolean): string {
   return parts.join("+");
 }
 
-const capitalise = (word: string): string =>
-  word.charAt(0).toUpperCase() + word.slice(1);
+const capitalise = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);

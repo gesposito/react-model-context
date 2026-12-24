@@ -14,18 +14,8 @@ import {
   teardown,
 } from "../../model-context-auto/test/support/todomvc";
 import { UNSUPPORTED_MESSAGE } from "model-context-auto";
-import {
-  AutoScope,
-  AutoTools,
-  HUD_TAG,
-  SCOPE_ATTRIBUTE,
-  startAutoTools,
-} from "../src/auto/index";
-import {
-  ModelContextProvider,
-  getDefaultRegistry,
-  useWebMCPTool,
-} from "../src/index";
+import { AutoScope, AutoTools, HUD_TAG, SCOPE_ATTRIBUTE, startAutoTools } from "../src/auto/index";
+import { ModelContextProvider, getDefaultRegistry, useWebMCPTool } from "../src/index";
 
 /** An application tool claiming a name the deriver produces for the fixture. */
 function AuthoredAdd() {
@@ -82,19 +72,18 @@ describe("AutoTools renders its children unchanged", () => {
     );
     await h.fake.settle();
 
-    expect([...h.container.children].map((element) => element.tagName)).toEqual(
-      ["HEADER", "MAIN", "FOOTER", "P"],
-    );
+    expect([...h.container.children].map((element) => element.tagName)).toEqual([
+      "HEADER",
+      "MAIN",
+      "FOOTER",
+      "P",
+    ]);
     expect(h.container.querySelector(`[${SCOPE_ATTRIBUTE}]`)).toBeNull();
     expect(h.names()).toEqual(FULL);
     const listing = await h.call("list_todos");
-    expect(listing.todos.map((todo: { title: string }) => todo.title)).toEqual([
-      "Outside",
-    ]);
+    expect(listing.todos.map((todo: { title: string }) => todo.title)).toEqual(["Outside"]);
 
-    await h.render(
-      <App initial={[{ id: "a", title: "Outside", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "Outside", completed: false }]} />);
     await h.fake.settle();
     expect(h.names()).toEqual([]);
   });
@@ -136,15 +125,11 @@ describe("subtree scope", () => {
     );
     await h.fake.settle();
 
-    const scope = h.container.querySelector<HTMLElement>(
-      `[${SCOPE_ATTRIBUTE}]`,
-    )!;
+    const scope = h.container.querySelector<HTMLElement>(`[${SCOPE_ATTRIBUTE}]`)!;
     expect(scope.tagName).toBe("DIV");
     expect(scope.style.display).toBe("contents");
     expect(scope.parentElement).toBe(h.container);
-    expect([...scope.children].map((element) => element.tagName)).toEqual([
-      "P",
-    ]);
+    expect([...scope.children].map((element) => element.tagName)).toEqual(["P"]);
     // The list is inside `root` but outside the scope, so it stays out.
     expect(h.names()).toEqual([]);
     expect(h.fake.calls.register).toHaveLength(0);
@@ -155,14 +140,10 @@ describe("subtree scope", () => {
       </AutoTools>,
     );
     await h.fake.settle();
-    expect(
-      h.container.querySelector(`[${SCOPE_ATTRIBUTE}] > header`),
-    ).not.toBeNull();
+    expect(h.container.querySelector(`[${SCOPE_ATTRIBUTE}] > header`)).not.toBeNull();
     expect(h.names()).toEqual(FULL);
     const listing = await h.call("list_todos");
-    expect(listing.todos.map((todo: { title: string }) => todo.title)).toEqual([
-      "Inside",
-    ]);
+    expect(listing.todos.map((todo: { title: string }) => todo.title)).toEqual(["Inside"]);
   });
 });
 
@@ -186,12 +167,7 @@ describe("Props follow the engine", () => {
     expect(h.names()).toEqual(FULL.map((name) => `todo_${name}`));
 
     await h.render(
-      <AutoTools
-        registry={h.registry}
-        root={h.container}
-        prefix="todo_"
-        maxResultItems={1}
-      >
+      <AutoTools registry={h.registry} root={h.container} prefix="todo_" maxResultItems={1}>
         <App initial={[{ id: "a", title: "One", completed: false }]} />
       </AutoTools>,
     );
@@ -247,20 +223,15 @@ describe("Props follow the engine", () => {
 
   it("reads onTool live, without restarting", async () => {
     const h = await setup();
-    const record =
-      (kinds: string[]) => (def: { name: string }, meta: { kind: string }) => {
-        kinds.push(`${meta.kind}:${def.name}`);
-        return undefined;
-      };
+    const record = (kinds: string[]) => (def: { name: string }, meta: { kind: string }) => {
+      kinds.push(`${meta.kind}:${def.name}`);
+      return undefined;
+    };
     const first: string[] = [];
     const second: string[] = [];
 
     await h.render(
-      <AutoTools
-        registry={h.registry}
-        root={h.container}
-        onTool={record(first)}
-      >
+      <AutoTools registry={h.registry} root={h.container} onTool={record(first)}>
         <App />
       </AutoTools>,
     );
@@ -274,11 +245,7 @@ describe("Props follow the engine", () => {
     const registrations = h.fake.calls.register.length;
 
     await h.render(
-      <AutoTools
-        registry={h.registry}
-        root={h.container}
-        onTool={record(second)}
-      >
+      <AutoTools registry={h.registry} root={h.container} onTool={record(second)}>
         <App />
       </AutoTools>,
     );
@@ -290,11 +257,7 @@ describe("Props follow the engine", () => {
 
     await h.call("add_todo", { text: "One" });
     await h.fake.settle();
-    expect(second).toEqual([
-      "set:set_todo_completed",
-      "edit:edit_todo",
-      "delete:delete_todo",
-    ]);
+    expect(second).toEqual(["set:set_todo_completed", "edit:edit_todo", "delete:delete_todo"]);
     expect(first).toHaveLength(4);
   });
 });
@@ -334,10 +297,7 @@ describe("AutoScope marks a subtree", () => {
     expect(scope.getAttribute("data-webmcp")).toBe("ignore");
     expect(scope.querySelector("button")).toBe(undo);
     expect(h.names()).toEqual([]);
-    expect(h.fake.calls.abort.map((call) => call.name).sort()).toEqual([
-      "redo",
-      "undo",
-    ]);
+    expect(h.fake.calls.abort.map((call) => call.name).sort()).toEqual(["redo", "undo"]);
   });
 
   it("emits the marked wrapper on the server", () => {
@@ -388,18 +348,14 @@ describe("Registry resolution and overrides", () => {
     await h.fake.settle();
 
     expect(h.names()).toEqual(CORE);
-    expect(
-      h.fake.tools().filter((tool) => tool.name === "add_todo"),
-    ).toHaveLength(1);
-    expect(
-      h.fake.tools().find((tool) => tool.name === "add_todo")!.description,
-    ).toBe("placeholder authored add tool");
+    expect(h.fake.tools().filter((tool) => tool.name === "add_todo")).toHaveLength(1);
+    expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toBe(
+      "placeholder authored add tool",
+    );
     expect(h.registry.claims("add_todo")).toEqual([
       { owner: "", source: "app", status: "registered" },
     ]);
-    expect(
-      h.fake.calls.register.filter((call) => call.name === "add_todo"),
-    ).toHaveLength(1);
+    expect(h.fake.calls.register.filter((call) => call.name === "add_todo")).toHaveLength(1);
     await expect(h.call("add_todo", { text: "x" })).resolves.toEqual({
       ok: true,
       authored: true,
@@ -418,12 +374,10 @@ describe("Registry resolution and overrides", () => {
     expect(h.registry.claims("add_todo")).toEqual([
       { owner: "AutoTools", source: "auto", status: "registered" },
     ]);
-    expect(
-      h.fake.tools().find((tool) => tool.name === "add_todo")!.description,
-    ).toContain("New Todo Input");
-    await expect(
-      h.call("add_todo", { text: "Derived" }),
-    ).resolves.toMatchObject({ ok: true });
+    expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toContain(
+      "New Todo Input",
+    );
+    await expect(h.call("add_todo", { text: "Derived" })).resolves.toMatchObject({ ok: true });
     expect(h.titles().map((todo) => todo.title)).toEqual(["Derived"]);
   });
 
@@ -442,9 +396,9 @@ describe("Registry resolution and overrides", () => {
 
       expect(h.names()).toEqual(CORE);
       expect(getDefaultRegistry().isClaimed("add_todo", "app")).toBe(true);
-      expect(
-        h.fake.tools().find((tool) => tool.name === "add_todo")!.description,
-      ).toBe("placeholder authored add tool");
+      expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toBe(
+        "placeholder authored add tool",
+      );
       await expect(h.call("add_todo", { text: "x" })).resolves.toEqual({
         ok: true,
         authored: true,
@@ -536,10 +490,7 @@ describe("hud prop", () => {
   const hosts = (): Element[] => [...document.querySelectorAll(HUD_TAG)];
   const hudText = (): string =>
     hosts()[0]?.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-  const waitFor = async (
-    condition: () => boolean,
-    attempts = 300,
-  ): Promise<void> => {
+  const waitFor = async (condition: () => boolean, attempts = 300): Promise<void> => {
     for (let i = 0; i < attempts && !condition(); i += 1) await sleep(1);
     expect(condition()).toBe(true);
   };
@@ -640,11 +591,9 @@ describe("hud prop", () => {
       pollAttempts: 500,
     });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const attachShadow = vi
-      .spyOn(Element.prototype, "attachShadow")
-      .mockImplementation(() => {
-        throw new Error("placeholder: shadow root refused");
-      });
+    const attachShadow = vi.spyOn(Element.prototype, "attachShadow").mockImplementation(() => {
+      throw new Error("placeholder: shadow root refused");
+    });
     try {
       await h.render(
         <AutoTools registry={h.registry} root={h.container} hud>

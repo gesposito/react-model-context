@@ -42,8 +42,7 @@ export function wrapRegistry(base: Registry, wrap: ExecuteWrapper): Registry {
   });
 
   return {
-    acquire: (def, options) =>
-      wrapHandle(base.acquire(wrapDefinition(def), options)),
+    acquire: (def, options) => wrapHandle(base.acquire(wrapDefinition(def), options)),
     claims: (name) => base.claims(name),
     isClaimed: (name, source) => base.isClaimed(name, source),
     get support() {

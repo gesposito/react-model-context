@@ -32,9 +32,7 @@ function FormApp() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          const field = event.currentTarget.elements.namedItem(
-            "note",
-          ) as HTMLInputElement;
+          const field = event.currentTarget.elements.namedItem("note") as HTMLInputElement;
           if (field.value.trim())
             setNotes((current) =>
               current.concat({
@@ -52,10 +50,7 @@ function FormApp() {
 }
 
 /** The agent-visible half of a descriptor, for a byte-for-byte comparison. */
-const descriptors = (
-  tools: Array<Record<string, unknown>>,
-  names: string[],
-): string =>
+const descriptors = (tools: Array<Record<string, unknown>>, names: string[]): string =>
   JSON.stringify(
     tools
       .filter((tool) => names.includes(tool.name as string))
@@ -82,10 +77,7 @@ describe("List derivation from an array prop", () => {
 
     expect(h.names()).toEqual(CORE);
     expect(h.fake.calls.register.map((call) => call.name).sort()).toEqual(CORE);
-    const before = descriptors(
-      h.fake.tools() as unknown as Array<Record<string, unknown>>,
-      CORE,
-    );
+    const before = descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>, CORE);
 
     const listed = h.fake.tools().find((tool) => tool.name === "list_todos")!;
     expect(JSON.parse(listed.inputSchema as string)).toEqual({
@@ -93,9 +85,7 @@ describe("List derivation from an array prop", () => {
       properties: {},
       additionalProperties: false,
     });
-    expect(listed.description).toContain(
-      "Read-only snapshot of the todos list",
-    );
+    expect(listed.description).toContain("Read-only snapshot of the todos list");
     const add = h.fake.tools().find((tool) => tool.name === "add_todo")!;
     expect(add.description).toContain('"New Todo Input"');
     expect(JSON.parse(add.inputSchema as string).required).toEqual(["text"]);
@@ -107,38 +97,24 @@ describe("List derivation from an array prop", () => {
     expect(h.names()).toEqual(FULL);
     expect(h.fake.calls.register).toHaveLength(7);
     expect(h.fake.calls.abort).toHaveLength(0);
-    expect(
-      descriptors(
-        h.fake.tools() as unknown as Array<Record<string, unknown>>,
-        CORE,
-      ),
-    ).toBe(before);
+    expect(descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>, CORE)).toBe(
+      before,
+    );
 
-    const setTool = h.fake
-      .tools()
-      .find((tool) => tool.name === "set_todo_completed")!;
+    const setTool = h.fake.tools().find((tool) => tool.name === "set_todo_completed")!;
     const schema = JSON.parse(setTool.inputSchema as string);
-    expect(Object.keys(schema.properties).sort()).toEqual([
-      "all",
-      "completed",
-      "id",
-      "title",
-    ]);
+    expect(Object.keys(schema.properties).sort()).toEqual(["all", "completed", "id", "title"]);
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.id.description).toContain("list_todos");
     const editTool = h.fake.tools().find((tool) => tool.name === "edit_todo")!;
-    expect(JSON.parse(editTool.inputSchema as string).required).toEqual([
-      "newTitle",
-    ]);
+    expect(JSON.parse(editTool.inputSchema as string).required).toEqual(["newTitle"]);
     expect(h.warn).toEqual([]);
   });
 
   it("names the tools after the array prop when the current filter renders zero rows", async () => {
     const h = await setup();
     location.hash = "#/completed";
-    await h.render(
-      <App initial={[{ id: "a", title: "Active only", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "Active only", completed: false }]} />);
     expect(h.container.querySelectorAll("ul.todo-list > li")).toHaveLength(0);
 
     start(h);
@@ -185,17 +161,13 @@ describe("Annotations and sensitivity", () => {
   // getTools(), so the annotations are read on that preset.
   it("marks a click tool consequential and every derived tool untrusted", async () => {
     const h = await setup("chrome153");
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
     start(h);
     await h.fake.settle();
     expect(h.names()).toEqual(FULL);
 
     const annotations = Object.fromEntries(
-      h.fake
-        .tools()
-        .map((tool) => [tool.name, tool.annotations ?? {}] as const),
+      h.fake.tools().map((tool) => [tool.name, tool.annotations ?? {}] as const),
     );
     for (const name of FULL)
       expect(annotations[name], name).toMatchObject({
@@ -227,26 +199,23 @@ describe("Annotations and sensitivity", () => {
     expect(add.description).toContain('"New Todo Input"');
     await h.call("add_todo", { text: "Milk" });
     expect(h.titles()).toEqual([{ title: "Milk", completed: false }]);
-    expect(
-      (h.container.querySelector("input[type=password]") as HTMLInputElement)
-        .value,
-    ).toBe("");
+    expect((h.container.querySelector("input[type=password]") as HTMLInputElement).value).toBe("");
   });
 });
 
 describe("Filter derivation", () => {
   it("derives one set_filter tool with an enum of the hash links' slugs", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
     start(h);
     await h.fake.settle();
 
     const filter = h.fake.tools().find((tool) => tool.name === "set_filter")!;
-    expect(
-      JSON.parse(filter.inputSchema as string).properties.filter.enum,
-    ).toEqual(["all", "active", "completed"]);
+    expect(JSON.parse(filter.inputSchema as string).properties.filter.enum).toEqual([
+      "all",
+      "active",
+      "completed",
+    ]);
 
     const result = await h.call("set_filter", { filter: "active" });
     expect(result.ok).toBe(true);
@@ -285,9 +254,7 @@ describe("Snapshot results", () => {
   it("marks a record the current filter hides with visible: false", async () => {
     const h = await setup();
     location.hash = "#/completed";
-    await h.render(
-      <App initial={[{ id: "a", title: "Active only", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "Active only", completed: false }]} />);
     start(h);
     await h.fake.settle();
 
@@ -355,9 +322,7 @@ describe("Every action result carries the diff and counts", () => {
     const cleared = await h.call("clear_completed");
     expect(cleared.ok).toBe(true);
     expect(cleared.action).toBe("clear_completed");
-    expect(cleared.diff.removed).toEqual([
-      { id: "2", title: "Walk dog", completed: true },
-    ]);
+    expect(cleared.diff.removed).toEqual([{ id: "2", title: "Walk dog", completed: true }]);
     expect(cleared.counts).toEqual({
       before: { total: 2, completed: 1, remaining: 1 },
       after: { total: 1, completed: 0, remaining: 1 },
@@ -395,9 +360,7 @@ describe("Every action result carries the diff and counts", () => {
 describe("Typed failures, never exceptions", () => {
   it("answers invalid_args, unavailable and no_effect with the current snapshot", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "1", title: "Only", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "1", title: "Only", completed: false }]} />);
     start(h);
     await h.fake.settle();
 
@@ -443,10 +406,7 @@ describe("Typed failures, never exceptions", () => {
 
     // The fixture's entry ignores a value React never saw as a change; typing
     // through a stubbed setter leaves the app with nothing to add.
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
     Object.defineProperty(HTMLInputElement.prototype, "value", {
       ...setter,
       set(this: HTMLInputElement, _value: string) {
@@ -468,9 +428,7 @@ describe("Typed failures, never exceptions", () => {
 
   it("answers internal when something in the call path throws, and never rethrows", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "1", title: "Only", completed: true }]} />,
-    );
+    await h.render(<App initial={[{ id: "1", title: "Only", completed: true }]} />);
     start(h);
     await h.fake.settle();
 
@@ -499,9 +457,7 @@ describe("Typed failures, never exceptions", () => {
 
   it("answers internal when the read-only list tool cannot read the page", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "1", title: "Only", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "1", title: "Only", completed: false }]} />);
     start(h);
     await h.fake.settle();
 
@@ -562,15 +518,11 @@ describe("Typed failures, never exceptions", () => {
       const result = await h.call("boom");
       expect(result.ok).toBe(true);
       expect(result.diff.changed).toEqual([]);
-      expect(errors.join(" ")).toContain(
-        "placeholder: the app's handler threw",
-      );
-      await expect(
-        h.call("add_todo", { text: "Still working" }),
-      ).resolves.toMatchObject({ ok: true });
-      expect(h.titles()).toEqual([
-        { title: "Still working", completed: false },
-      ]);
+      expect(errors.join(" ")).toContain("placeholder: the app's handler threw");
+      await expect(h.call("add_todo", { text: "Still working" })).resolves.toMatchObject({
+        ok: true,
+      });
+      expect(h.titles()).toEqual([{ title: "Still working", completed: false }]);
     } finally {
       window.removeEventListener("error", onError, true);
     }
@@ -605,9 +557,7 @@ describe("Per-row tools target by id or text", () => {
     });
 
     const cleared = await h.call("clear_completed");
-    expect(cleared.diff.removed).toEqual([
-      expect.objectContaining({ title: "Walk dog" }),
-    ]);
+    expect(cleared.diff.removed).toEqual([expect.objectContaining({ title: "Walk dog" })]);
     expect(h.titles()).toEqual([
       { title: "Buy milk", completed: false },
       { title: "Read book", completed: false },
@@ -636,9 +586,7 @@ describe("Per-row tools target by id or text", () => {
     ]);
 
     const deleted = await h.call("delete_todo", { title: "Buy milk" });
-    expect(deleted.diff.removed).toEqual([
-      expect.objectContaining({ title: "Buy milk" }),
-    ]);
+    expect(deleted.diff.removed).toEqual([expect.objectContaining({ title: "Buy milk" })]);
     expect(deleted.counts.after.total).toBe(1);
 
     await h.fake.settle();
@@ -649,9 +597,7 @@ describe("Per-row tools target by id or text", () => {
 
   it("toggles the row it found by text and reports before and after", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "1", title: "Milk", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "1", title: "Milk", completed: false }]} />);
     start(h);
     await h.fake.settle();
 
@@ -680,8 +626,7 @@ describe("Per-row tools target by id or text", () => {
     start(h);
     await h.fake.settle();
 
-    const bulk =
-      h.container.querySelector<HTMLInputElement>("input.toggle-all")!;
+    const bulk = h.container.querySelector<HTMLInputElement>("input.toggle-all")!;
     const clicks: Element[] = [];
     bulk.addEventListener("click", () => clicks.push(bulk));
 
@@ -697,9 +642,10 @@ describe("Per-row tools target by id or text", () => {
       completed: 2,
       remaining: 0,
     });
-    await expect(
-      h.call("set_todo_completed", { all: true }),
-    ).resolves.toMatchObject({ ok: true, noop: true });
+    await expect(h.call("set_todo_completed", { all: true })).resolves.toMatchObject({
+      ok: true,
+      noop: true,
+    });
   });
 
   it("fails with ambiguous, not_found and unsupported instead of acting", async () => {
@@ -749,8 +695,7 @@ describe("Per-row tools target by id or text", () => {
     expect(emptyEdit.error.message).toContain("delete_todo");
 
     // A row whose remove button the app took away has no delete affordance.
-    for (const button of h.container.querySelectorAll("button.destroy"))
-      button.remove();
+    for (const button of h.container.querySelectorAll("button.destroy")) button.remove();
     const unsupported = await h.call("delete_todo", { id: "1" });
     expect(unsupported).toMatchObject({
       ok: false,
@@ -767,9 +712,7 @@ describe("Per-row tools target by id or text", () => {
 describe("Hidden rows are reached through the filters", () => {
   it("switches the filter for an edit, restores it and says so in the result", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "Milk", completed: true }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "Milk", completed: true }]} />);
     start(h);
     await h.fake.settle();
     location.hash = "#/active";
@@ -793,17 +736,14 @@ describe("Hidden rows are reached through the filters", () => {
 
   it("fails with not_rendered when no filter renders the row", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "Milk", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "Milk", completed: false }]} />);
     start(h);
     await h.fake.settle();
 
     // Every filter link gone, and a filter in force that renders nothing.
     location.hash = "#/completed";
     await new Promise((resolve) => setTimeout(resolve, 0));
-    for (const anchor of h.container.querySelectorAll("ul.filters a"))
-      anchor.remove();
+    for (const anchor of h.container.querySelectorAll("ul.filters a")) anchor.remove();
     const result = await h.call("delete_todo", { id: "a" });
     expect(result).toMatchObject({
       ok: false,
@@ -827,12 +767,8 @@ describe("Calls are serialised", () => {
     ]);
     expect(first.ok).toBe(true);
     expect(second.ok).toBe(true);
-    expect(
-      first.diff.added.map((todo: { title: string }) => todo.title),
-    ).toEqual(["First"]);
-    expect(
-      second.diff.added.map((todo: { title: string }) => todo.title),
-    ).toEqual(["Second"]);
+    expect(first.diff.added.map((todo: { title: string }) => todo.title)).toEqual(["First"]);
+    expect(second.diff.added.map((todo: { title: string }) => todo.title)).toEqual(["Second"]);
     expect(second.total).toBe(2);
     expect(h.titles().map((todo) => todo.title)).toEqual(["First", "Second"]);
   });
@@ -841,23 +777,16 @@ describe("Calls are serialised", () => {
 describe('Opt-out with data-webmcp="ignore"', () => {
   it("releases the tools of a target that opted out and re-acquires them unchanged", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
     const controller = start(h);
     await h.fake.settle();
     expect(h.names()).toEqual(FULL);
-    const before = descriptors(
-      h.fake.tools() as unknown as Array<Record<string, unknown>>,
-      FULL,
-    );
+    const before = descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>, FULL);
 
     h.container.querySelector("main")!.setAttribute("data-webmcp", "ignore");
     await h.fake.settle();
     expect(h.names()).toEqual(CORE.filter((name) => name !== "list_todos"));
-    expect(
-      controller.tools().find((tool) => tool.name === "list_todos"),
-    ).toMatchObject({
+    expect(controller.tools().find((tool) => tool.name === "list_todos")).toMatchObject({
       status: "released",
       reason: "ignored",
     });
@@ -871,12 +800,9 @@ describe('Opt-out with data-webmcp="ignore"', () => {
     h.container.querySelector("main")!.removeAttribute("data-webmcp");
     await h.fake.settle();
     expect(h.names()).toEqual(FULL);
-    expect(
-      descriptors(
-        h.fake.tools() as unknown as Array<Record<string, unknown>>,
-        FULL,
-      ),
-    ).toBe(before);
+    expect(descriptors(h.fake.tools() as unknown as Array<Record<string, unknown>>, FULL)).toBe(
+      before,
+    );
   });
 
   it("never derives from a subtree that opted out before it started", async () => {
@@ -899,9 +825,7 @@ describe('Opt-out with data-webmcp="ignore"', () => {
         <App initial={[{ id: "a", title: "One", completed: true }]} />
       </div>,
     );
-    h.container
-      .querySelector("button.clear-completed")!
-      .setAttribute("data-webmcp", "derive");
+    h.container.querySelector("button.clear-completed")!.setAttribute("data-webmcp", "derive");
     start(h);
     await h.fake.settle();
 
@@ -911,9 +835,7 @@ describe('Opt-out with data-webmcp="ignore"', () => {
 
   it("fails with unavailable when the target opts out between the scan and the call", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: true }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
     start(h);
     await h.fake.settle();
 
@@ -948,15 +870,11 @@ describe("Authored tools replace derived ones by name", () => {
     await h.fake.settle();
 
     expect(authored.status).toBe("registered");
-    expect(
-      h.fake.tools().filter((tool) => tool.name === "add_todo"),
-    ).toHaveLength(1);
-    expect(
-      h.fake.tools().find((tool) => tool.name === "add_todo")!.description,
-    ).toBe("placeholder authored add tool");
-    expect(
-      controller.tools().find((tool) => tool.name === "add_todo"),
-    ).toMatchObject({
+    expect(h.fake.tools().filter((tool) => tool.name === "add_todo")).toHaveLength(1);
+    expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toBe(
+      "placeholder authored add tool",
+    );
+    expect(controller.tools().find((tool) => tool.name === "add_todo")).toMatchObject({
       status: "released",
       reason: "overridden",
     });
@@ -968,18 +886,16 @@ describe("Authored tools replace derived ones by name", () => {
 
     authored.release();
     await h.fake.settle();
-    expect(
-      controller.tools().find((tool) => tool.name === "add_todo"),
-    ).toMatchObject({
+    expect(controller.tools().find((tool) => tool.name === "add_todo")).toMatchObject({
       status: "registered",
       reason: null,
     });
-    expect(
-      h.fake.tools().find((tool) => tool.name === "add_todo")!.description,
-    ).toContain("New Todo Input");
-    await expect(
-      h.call("add_todo", { text: "Derived again" }),
-    ).resolves.toMatchObject({ ok: true });
+    expect(h.fake.tools().find((tool) => tool.name === "add_todo")!.description).toContain(
+      "New Todo Input",
+    );
+    await expect(h.call("add_todo", { text: "Derived again" })).resolves.toMatchObject({
+      ok: true,
+    });
     expect(h.titles().map((todo) => todo.title)).toEqual(["Derived again"]);
   });
 
@@ -1000,9 +916,7 @@ describe("Authored tools replace derived ones by name", () => {
     start(h);
     await h.fake.settle();
     expect(h.names()).toEqual(CORE);
-    expect(
-      h.fake.calls.register.filter((call) => call.name === "list_todos"),
-    ).toHaveLength(1);
+    expect(h.fake.calls.register.filter((call) => call.name === "list_todos")).toHaveLength(1);
     expect(authored.status).toBe("registered");
     expect(h.warn).toEqual([]);
   });
@@ -1023,17 +937,11 @@ describe("Prefix, onTool and discover", () => {
     });
     await h.fake.settle();
 
-    expect(h.names()).toEqual([
-      "todo_add_todo",
-      "todo_clear_completed",
-      "todo_list_todos",
-    ]);
-    expect(
-      h.fake.tools().find((tool) => tool.name === "todo_add_todo")!.description,
-    ).toBe("placeholder replacement description");
-    expect(
-      controller.tools().find((tool) => tool.kind === "filter"),
-    ).toMatchObject({
+    expect(h.names()).toEqual(["todo_add_todo", "todo_clear_completed", "todo_list_todos"]);
+    expect(h.fake.tools().find((tool) => tool.name === "todo_add_todo")!.description).toBe(
+      "placeholder replacement description",
+    );
+    expect(controller.tools().find((tool) => tool.kind === "filter")).toMatchObject({
       status: "released",
       reason: "vetoed",
     });
@@ -1041,18 +949,11 @@ describe("Prefix, onTool and discover", () => {
 
   it('discover: "controls" keeps the entry, the buttons and the filters and skips the list', async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
     start(h, { discover: "controls" });
     await h.fake.settle();
 
-    expect(h.names()).toEqual([
-      "add_item",
-      "clear_completed",
-      "delete_todo",
-      "set_filter",
-    ]);
+    expect(h.names()).toEqual(["add_item", "clear_completed", "delete_todo", "set_filter"]);
     const added = await h.call("add_item", { text: "Two" });
     expect(added).toMatchObject({ ok: true, unverified: true });
     expect(h.titles().map((todo) => todo.title)).toEqual(["One", "Two"]);
@@ -1074,8 +975,8 @@ describe("Entry field derivation: the submit strategy", () => {
     const result = await h.call("add_note", { text: "Buy milk" });
     expect(result).toMatchObject({ ok: true, action: "add" });
     expect(result.diff.added).toEqual([{ id: "note-1", text: "Buy milk" }]);
-    expect(
-      [...h.container.querySelectorAll("ul > li")].map((li) => li.textContent),
-    ).toEqual(["Buy milk"]);
+    expect([...h.container.querySelectorAll("ul > li")].map((li) => li.textContent)).toEqual([
+      "Buy milk",
+    ]);
   });
 });

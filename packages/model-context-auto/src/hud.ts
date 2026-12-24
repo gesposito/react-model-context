@@ -155,11 +155,7 @@ export function mountHud(options: HudOptions): HudController {
   panel.append(head);
   shadow.append(style, panel);
 
-  const renderLine = (
-    parent: HTMLElement,
-    text: string,
-    muted: string,
-  ): void => {
+  const renderLine = (parent: HTMLElement, text: string, muted: string): void => {
     parent.textContent = "";
     parent.append(doc.createTextNode(text));
     if (muted) {
@@ -173,8 +169,7 @@ export function mountHud(options: HudOptions): HudController {
   const render = (): void => {
     // One host for the whole life of the panel: a model context arriving after
     // the mount swaps the message for the tool list in place.
-    const unsupported =
-      message !== undefined && registry.getModelContext() === undefined;
+    const unsupported = message !== undefined && registry.getModelContext() === undefined;
     const body = unsupported ? [note] : [client, count, list];
     if (panel.lastElementChild !== body[body.length - 1]) {
       while (panel.lastElementChild !== null && panel.lastElementChild !== head)
@@ -184,11 +179,8 @@ export function mountHud(options: HudOptions): HudController {
     if (unsupported) return;
     renderLine(client, "client:", CLIENT_LABELS[registry.client]);
     const infos = tools ? tools() : [];
-    const registered = infos.filter(
-      (info) => info.status === "registered",
-    ).length;
-    const hint =
-      infos.length === 0 ? "(nothing derived from this page yet)" : "";
+    const registered = infos.filter((info) => info.status === "registered").length;
+    const hint = infos.length === 0 ? "(nothing derived from this page yet)" : "";
     renderLine(count, `${pluralise(registered, "tool")} registered`, hint);
     list.textContent = "";
     for (const info of infos) {

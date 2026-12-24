@@ -35,19 +35,15 @@ describe("client-adapters: Client detection", () => {
     expect(detectClient({})).toBe("none");
     expect(detectClient(stubContext())).toBe("polyfill");
     expect(detectClient(new EventTargetContext())).toBe("chrome-native");
-    expect(
-      detectClient(Object.freeze(stubContext({ codexGetTools: () => [] }))),
-    ).toBe("chatgpt-shim");
+    expect(detectClient(Object.freeze(stubContext({ codexGetTools: () => [] })))).toBe(
+      "chatgpt-shim",
+    );
   });
 
   it.each(FAKE_PRESETS)("classifies the %s fake", (preset) => {
     const fake = createFakeModelContext({ preset });
     const expected =
-      preset === "chatgpt"
-        ? "chatgpt-shim"
-        : preset === "polyfill"
-          ? "polyfill"
-          : "chrome-native";
+      preset === "chatgpt" ? "chatgpt-shim" : preset === "polyfill" ? "polyfill" : "chrome-native";
     expect(detectClient(fake.modelContext)).toBe(expected);
   });
 
@@ -71,16 +67,14 @@ describe("client-adapters: Client detection", () => {
 
     const polyfill = createFakeModelContext({ preset: "polyfill" });
     const uninstallPolyfill = polyfill.install();
-    expect(
-      detectClient((document as { modelContext?: unknown }).modelContext),
-    ).toBe("polyfill");
+    expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe("polyfill");
     uninstallPolyfill();
 
     const chrome = createFakeModelContext({ preset: "chrome152" });
     const uninstall = chrome.install();
-    expect(
-      detectClient((document as { modelContext?: unknown }).modelContext),
-    ).toBe("chrome-native");
+    expect(detectClient((document as { modelContext?: unknown }).modelContext)).toBe(
+      "chrome-native",
+    );
     uninstall();
   });
 });

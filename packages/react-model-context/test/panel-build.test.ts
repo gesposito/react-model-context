@@ -19,10 +19,7 @@ const newestMtime = (dir: string): number => {
   let newest = 0;
   for (const item of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, item.name);
-    newest = Math.max(
-      newest,
-      item.isDirectory() ? newestMtime(path) : statSync(path).mtimeMs,
-    );
+    newest = Math.max(newest, item.isDirectory() ? newestMtime(path) : statSync(path).mtimeMs);
   }
   return newest;
 };
@@ -40,22 +37,16 @@ if (stale())
   });
 
 const resolved =
-  typeof config === "function"
-    ? undefined
-    : Array.isArray(config)
-      ? config[0]
-      : config;
-const manifest = JSON.parse(
-  readFileSync(join(packageRoot, "package.json"), "utf8"),
-) as {
+  typeof config === "function" ? undefined : Array.isArray(config) ? config[0] : config;
+const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as {
   exports: Record<string, { types: string; import: string }>;
 };
 
 describe("the panel subpath", () => {
   it("is a tsup entry and an export of the package", () => {
-    expect(
-      (resolved?.entry as Record<string, string> | undefined)?.["panel/index"],
-    ).toBe("src/panel/index.ts");
+    expect((resolved?.entry as Record<string, string> | undefined)?.["panel/index"]).toBe(
+      "src/panel/index.ts",
+    );
     expect(manifest.exports["./panel"]).toEqual({
       types: "./dist/panel/index.d.ts",
       import: "./dist/panel/index.js",
@@ -65,21 +56,13 @@ describe("the panel subpath", () => {
   it("builds to dist/panel/index.js and .d.ts with the source entry's exports", async () => {
     expect(existsSync(entryPath)).toBe(true);
     expect(existsSync(typesPath)).toBe(true);
-    const built = (await import(pathToFileURL(entryPath).href)) as Record<
-      string,
-      unknown
-    >;
-    const source = (await import("../src/panel/index")) as Record<
-      string,
-      unknown
-    >;
+    const built = (await import(pathToFileURL(entryPath).href)) as Record<string, unknown>;
+    const source = (await import("../src/panel/index")) as Record<string, unknown>;
     expect(Object.keys(built).sort()).toEqual(Object.keys(source).sort());
     expect(built.HOST_TAG).toBe("rmc-agent-panel");
   });
 
   it("carries the 'use client' directive", () => {
-    expect(readFileSync(entryPath, "utf8").startsWith("'use client';")).toBe(
-      true,
-    );
+    expect(readFileSync(entryPath, "utf8").startsWith("'use client';")).toBe(true);
   });
 });

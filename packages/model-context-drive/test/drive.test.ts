@@ -73,9 +73,7 @@ describe("agent-drivers: Transcript shape", () => {
       },
     ]);
 
-    const transcript = await drive(webmcp, [
-      { call: "item.claim", input: { id: "t4" } },
-    ]);
+    const transcript = await drive(webmcp, [{ call: "item.claim", input: { id: "t4" } }]);
 
     expect(transcript.calls).toHaveLength(1);
     expect(transcript.calls[0]).toMatchObject({
@@ -222,15 +220,9 @@ describe("agent-drivers: Steps run in order and stop on a missing tool", () => {
       },
     ]);
 
-    const transcript = await drive(webmcp, [
-      { call: "item.claim" },
-      { call: "item.list" },
-    ]);
+    const transcript = await drive(webmcp, [{ call: "item.claim" }, { call: "item.list" }]);
 
-    expect(transcript.calls.map((call) => call.tool)).toEqual([
-      "item.claim",
-      "item.list",
-    ]);
+    expect(transcript.calls.map((call) => call.tool)).toEqual(["item.claim", "item.list"]);
     expect(transcript.calls[1]?.result).toEqual({ ok: true });
   });
 
@@ -278,9 +270,7 @@ describe("agent-drivers: Steps run in order and stop on a missing tool", () => {
 
   it("reads an array index, an escaped token, the whole result and a path that runs out", async () => {
     const output = { ok: true, notes: [{ "a/b": "escaped" }] };
-    const webmcp = stubWebmcp([
-      { name: "item.claim", result: { status: "Completed", output } },
-    ]);
+    const webmcp = stubWebmcp([{ name: "item.claim", result: { status: "Completed", output } }]);
 
     const transcript = await drive(webmcp, [
       { call: "item.claim" },
@@ -289,18 +279,12 @@ describe("agent-drivers: Steps run in order and stop on a missing tool", () => {
       { expect: "/notes/9/kind", equals: undefined },
     ]);
 
-    expect(transcript.checks.map((check) => check.ok)).toEqual([
-      true,
-      true,
-      true,
-    ]);
+    expect(transcript.checks.map((check) => check.ok)).toEqual([true, true, true]);
     expect(transcript.ok).toBe(true);
   });
 
   it("records a call whose execute rejects as an error, and turns ok false", async () => {
-    const webmcp = stubWebmcp([
-      { name: "item.claim", rejects: new Error("detached frame") },
-    ]);
+    const webmcp = stubWebmcp([{ name: "item.claim", rejects: new Error("detached frame") }]);
 
     const transcript = await drive(webmcp, [{ call: "item.claim" }]);
 
@@ -332,24 +316,15 @@ describe("agent-drivers: Steps run in order and stop on a missing tool", () => {
   it("sees the tools the page registered between two steps", async () => {
     const webmcp = stubWebmcp([{ name: "item.list" }]);
 
-    const transcript = await drive(webmcp, [
-      { list: true },
-      { call: "item.claim" },
-    ]);
+    const transcript = await drive(webmcp, [{ list: true }, { call: "item.claim" }]);
     webmcp.setTools([
       { name: "item.list" },
       { name: "item.claim", result: { status: "Completed", output: claimed } },
     ]);
-    const second = await drive(webmcp, [
-      { list: true },
-      { call: "item.claim" },
-    ]);
+    const second = await drive(webmcp, [{ list: true }, { call: "item.claim" }]);
 
     expect(transcript.calls[0]?.missing).toBe(true);
-    expect(second.tools.map((tool) => tool.name)).toEqual([
-      "item.list",
-      "item.claim",
-    ]);
+    expect(second.tools.map((tool) => tool.name)).toEqual(["item.list", "item.claim"]);
     expect(second.calls[0]?.missing).toBeUndefined();
     expect(second.ok).toBe(true);
   });
@@ -370,9 +345,7 @@ describe("agent-drivers: Steps run in order and stop on a missing tool", () => {
     controller.abort();
     const transcript = await running;
 
-    expect(transcript.events).toEqual([
-      { at: 120, type: "toolsadded", tools: ["item.claim"] },
-    ]);
+    expect(transcript.events).toEqual([{ at: 120, type: "toolsadded", tools: ["item.claim"] }]);
   });
 });
 
@@ -386,26 +359,20 @@ describe("agent-drivers: Machine actor by default", () => {
       },
     ]);
 
-    const transcript = await drive(
-      webmcp,
-      [{ call: "item.claim", input: { id: "t4" } }],
-      { as: "Claude Code" },
-    );
+    const transcript = await drive(webmcp, [{ call: "item.claim", input: { id: "t4" } }], {
+      as: "Claude Code",
+    });
 
     expect(transcript.calls[0]?.input).toEqual({ id: "t4", as: "Claude Code" });
     expect(webmcp.inputs).toEqual([{ id: "t4", as: "Claude Code" }]);
   });
 
   it("leaves the input alone when the schema does not declare as, so additionalProperties false is never broken", async () => {
-    const webmcp = stubWebmcp([
-      { name: "item.list", inputSchema: LIST_SCHEMA },
-    ]);
+    const webmcp = stubWebmcp([{ name: "item.list", inputSchema: LIST_SCHEMA }]);
 
-    const transcript = await drive(
-      webmcp,
-      [{ call: "item.list", input: { open: true } }],
-      { as: "Claude Code" },
-    );
+    const transcript = await drive(webmcp, [{ call: "item.list", input: { open: true } }], {
+      as: "Claude Code",
+    });
 
     expect(transcript.calls[0]?.input).toEqual({ open: true });
     expect(webmcp.inputs).toEqual([{ open: true }]);
@@ -414,19 +381,15 @@ describe("agent-drivers: Machine actor by default", () => {
   it("leaves the input alone when the browser reported no schema at all", async () => {
     const webmcp = stubWebmcp([{ name: "item.claim" }]);
 
-    const transcript = await drive(
-      webmcp,
-      [{ call: "item.claim", input: { id: "t4" } }],
-      { as: "Claude Code" },
-    );
+    const transcript = await drive(webmcp, [{ call: "item.claim", input: { id: "t4" } }], {
+      as: "Claude Code",
+    });
 
     expect(transcript.calls[0]?.input).toEqual({ id: "t4" });
   });
 
   it("keeps an actor the caller wrote into the input", async () => {
-    const webmcp = stubWebmcp([
-      { name: "item.claim", inputSchema: CLAIM_SCHEMA },
-    ]);
+    const webmcp = stubWebmcp([{ name: "item.claim", inputSchema: CLAIM_SCHEMA }]);
 
     const transcript = await drive(
       webmcp,
@@ -438,13 +401,9 @@ describe("agent-drivers: Machine actor by default", () => {
   });
 
   it("adds nothing when no actor is given, which is the default", async () => {
-    const webmcp = stubWebmcp([
-      { name: "item.claim", inputSchema: CLAIM_SCHEMA },
-    ]);
+    const webmcp = stubWebmcp([{ name: "item.claim", inputSchema: CLAIM_SCHEMA }]);
 
-    const transcript = await drive(webmcp, [
-      { call: "item.claim", input: { id: "t4" } },
-    ]);
+    const transcript = await drive(webmcp, [{ call: "item.claim", input: { id: "t4" } }]);
 
     expect(transcript.calls[0]?.input).toEqual({ id: "t4" });
   });

@@ -19,13 +19,8 @@ const useClientDirective: NonNullable<Options["plugins"]>[number] = {
   name: "use-client-directive",
   renderChunk(code, chunk) {
     const entry = chunk.entryPoint;
-    if (
-      !entry ||
-      !CLIENT_ENTRIES.some((candidate) => entry.endsWith(candidate))
-    )
-      return undefined;
-    if (code.startsWith("'use client'") || code.startsWith('"use client"'))
-      return undefined;
+    if (!entry || !CLIENT_ENTRIES.some((candidate) => entry.endsWith(candidate))) return undefined;
+    if (code.startsWith("'use client'") || code.startsWith('"use client"')) return undefined;
     return { code: `'use client';\n${code}` };
   },
 };

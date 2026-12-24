@@ -1,19 +1,10 @@
 // The read-only snapshot tool: forced hints, an input schema that tolerates
 // stray members, a result read at call time and no browser call for a
 // re-render.
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { createRegistry, type Registry } from "model-context";
-import {
-  createFakeModelContext,
-  type FakeModelContext,
-} from "model-context/testing";
+import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ToolScope } from "../src/components";
 import { ModelContextProvider } from "../src/context";
@@ -51,10 +42,7 @@ describe("Snapshot tool", () => {
       },
     });
     return (
-      <button
-        type="button"
-        onClick={() => setNotes((previous) => [...previous, "b"])}
-      >
+      <button type="button" onClick={() => setNotes((previous) => [...previous, "b"])}>
         add
       </button>
     );
@@ -99,9 +87,7 @@ describe("Snapshot tool", () => {
       fireEvent.click(screen.getByText("add"));
     });
     await act(async () => {
-      await expect(
-        fake.executeTool("get_board", { stray: 1 }),
-      ).resolves.toEqual({
+      await expect(fake.executeTool("get_board", { stray: 1 })).resolves.toEqual({
         notes: ["a", "b"],
         revision: 2,
       });

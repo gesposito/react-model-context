@@ -1,28 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientKind } from "../src/detect";
-import {
-  CHANGE_BUDGET,
-  createRegistry,
-  type Registry,
-  type ToolFailure,
-} from "../src/registry";
+import { CHANGE_BUDGET, createRegistry, type Registry, type ToolFailure } from "../src/registry";
 import {
   createFakeModelContext,
   FAKE_PRESETS,
   type FakeModelContext,
   type FakePreset,
 } from "../src/testing";
-import type {
-  ExecuteContext,
-  ModelContextLike,
-  ToolDefinition,
-} from "../src/types";
+import type { ExecuteContext, ModelContextLike, ToolDefinition } from "../src/types";
 
 const microtasks = async (count = 4): Promise<void> => {
   for (let i = 0; i < count; i += 1) await Promise.resolve();
 };
-const macrotask = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 0));
+const macrotask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -102,9 +92,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
           },
         }),
       );
-      expect(handle.status).toBe(
-        preset === "chrome150" ? "registered" : "pending",
-      );
+      expect(handle.status).toBe(preset === "chrome150" ? "registered" : "pending");
       await fake.settle();
       expect(handle.status).toBe("registered");
       expect(counts()).toEqual({ register: 1, abort: 0 });
@@ -114,21 +102,17 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         properties: { value: { type: "string" } },
         additionalProperties: false,
       });
-      expect(fake.calls.register[0]!.options?.signal).toBeInstanceOf(
-        AbortSignal,
-      );
-      await expect(
-        fake.executeTool("placeholder_a", { value: "x" }),
-      ).resolves.toEqual({ echoed: { value: "x" } });
+      expect(fake.calls.register[0]!.options?.signal).toBeInstanceOf(AbortSignal);
+      await expect(fake.executeTool("placeholder_a", { value: "x" })).resolves.toEqual({
+        echoed: { value: "x" },
+      });
     });
   });
 
   describe("registry: Same-tick re-acquire costs no browser call", () => {
     it("costs one register and no abort for a remount with an equal fingerprint", async () => {
       setup();
-      const first = registry.acquire(
-        defineTool("placeholder_strict", { execute: () => "first" }),
-      );
+      const first = registry.acquire(defineTool("placeholder_strict", { execute: () => "first" }));
       first.release();
       const second = registry.acquire(
         defineTool("placeholder_strict", { execute: () => "second" }),
@@ -138,21 +122,15 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       expect(counts()).toEqual({ register: 1, abort: 0 });
       expect(second.status).toBe("registered");
       expect(fake.tools().map((t) => t.name)).toEqual(["placeholder_strict"]);
-      await expect(fake.executeTool("placeholder_strict")).resolves.toBe(
-        "second",
-      );
+      await expect(fake.executeTool("placeholder_strict")).resolves.toBe("second");
       expect(registry.claims("placeholder_strict")).toHaveLength(1);
     });
 
     it("aborts and registers anew in the same tick for a different fingerprint", async () => {
       setup();
-      const first = registry.acquire(
-        defineTool("placeholder_fp", { description: "one" }),
-      );
+      const first = registry.acquire(defineTool("placeholder_fp", { description: "one" }));
       first.release();
-      const second = registry.acquire(
-        defineTool("placeholder_fp", { description: "two" }),
-      );
+      const second = registry.acquire(defineTool("placeholder_fp", { description: "two" }));
       expect(counts()).toEqual({ register: 2, abort: 1 });
       await fake.settle();
       expect(second.status).toBe("registered");
@@ -183,9 +161,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       const second = registry.acquire(defineTool("placeholder_sync"));
       expect(counts()).toEqual({ register: 2, abort: 1 });
       expect(
-        fake.log.filter(
-          (line) => line.startsWith("register ") || line.startsWith("abort "),
-        ),
+        fake.log.filter((line) => line.startsWith("register ") || line.startsWith("abort ")),
       ).toEqual([
         "register placeholder_sync",
         "abort placeholder_sync",
@@ -241,9 +217,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await expect(fake.executeTool("placeholder_self")).resolves.toEqual({
         released: true,
       });
-      expect(fake.log).not.toContain(
-        "caller-rejected placeholder_self UnknownError",
-      );
+      expect(fake.log).not.toContain("caller-rejected placeholder_self UnknownError");
       await fake.settle();
       expect(counts()).toEqual({ register: 1, abort: 1 });
     });
@@ -266,20 +240,14 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await fake.settle();
       expect(counts()).toEqual({ register: 1, abort: 0 });
       expect(second.status).toBe("registered");
-      await expect(fake.executeTool("placeholder_redrain")).resolves.toBe(
-        "second",
-      );
+      await expect(fake.executeTool("placeholder_redrain")).resolves.toBe("second");
     });
 
     it("answers TOOL_RELEASED to a call arriving in the drain window without extending it", async () => {
       setup();
-      const handle = registry.acquire(
-        defineTool("placeholder_window", { execute: () => "live" }),
-      );
+      const handle = registry.acquire(defineTool("placeholder_window", { execute: () => "live" }));
       await fake.settle();
-      const descriptor = fake.calls.register.find(
-        (c) => c.name === "placeholder_window",
-      )!.tool;
+      const descriptor = fake.calls.register.find((c) => c.name === "placeholder_window")!.tool;
       handle.release();
       await expect(descriptor.execute({}, undefined)).resolves.toEqual({
         ok: false,
@@ -320,16 +288,14 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
   describe("registry: Same-tick handoff between holders", () => {
     it("hands the registration over without a browser call", async () => {
       setup();
-      const a = registry.acquire(
-        defineTool("placeholder_handoff", { execute: () => "a" }),
-        { owner: "PageA" },
-      );
+      const a = registry.acquire(defineTool("placeholder_handoff", { execute: () => "a" }), {
+        owner: "PageA",
+      });
       await fake.settle();
       a.release();
-      const b = registry.acquire(
-        defineTool("placeholder_handoff", { execute: () => "b" }),
-        { owner: "PageB" },
-      );
+      const b = registry.acquire(defineTool("placeholder_handoff", { execute: () => "b" }), {
+        owner: "PageB",
+      });
       expect(b.status).toBe("registered");
       await fake.settle();
       expect(counts()).toEqual({ register: 1, abort: 0 });
@@ -342,14 +308,12 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
   describe("registry: A second live holder waits in a queue", () => {
     it("reports the second holder blocked, warns naming both owners once, and registers it on release", async () => {
       setup();
-      const a = registry.acquire(
-        defineTool("placeholder_wait", { description: "a" }),
-        { owner: "ComponentA" },
-      );
-      const b = registry.acquire(
-        defineTool("placeholder_wait", { description: "b" }),
-        { owner: "ComponentB" },
-      );
+      const a = registry.acquire(defineTool("placeholder_wait", { description: "a" }), {
+        owner: "ComponentA",
+      });
+      const b = registry.acquire(defineTool("placeholder_wait", { description: "b" }), {
+        owner: "ComponentB",
+      });
       await fake.settle();
       expect(a.status).toBe("registered");
       expect(b.status).toBe("blocked");
@@ -370,12 +334,8 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
 
     it("lets an equal-fingerprint waiter take over without a browser call", async () => {
       setup();
-      const a = registry.acquire(
-        defineTool("placeholder_share", { execute: () => "a" }),
-      );
-      const b = registry.acquire(
-        defineTool("placeholder_share", { execute: () => "b" }),
-      );
+      const a = registry.acquire(defineTool("placeholder_share", { execute: () => "a" }));
+      const b = registry.acquire(defineTool("placeholder_share", { execute: () => "b" }));
       await fake.settle();
       expect(b.status).toBe("blocked");
       a.release();
@@ -387,15 +347,9 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
 
     it("never calls the browser for a waiter released while still queued", async () => {
       setup();
-      const a = registry.acquire(
-        defineTool("placeholder_queue_gone", { description: "a" }),
-      );
-      const b = registry.acquire(
-        defineTool("placeholder_queue_gone", { description: "b" }),
-      );
-      const c = registry.acquire(
-        defineTool("placeholder_queue_gone", { description: "c" }),
-      );
+      const a = registry.acquire(defineTool("placeholder_queue_gone", { description: "a" }));
+      const b = registry.acquire(defineTool("placeholder_queue_gone", { description: "b" }));
+      const c = registry.acquire(defineTool("placeholder_queue_gone", { description: "c" }));
       await fake.settle();
       b.release();
       expect(counts()).toEqual({ register: 1, abort: 0 });
@@ -482,8 +436,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         defineTool("placeholder_ctx", {
           execute: (_args: unknown, ctx?: ExecuteContext) => {
             received = ctx?.signal;
-            activityId = (ctx as { activityId?: string } | undefined)
-              ?.activityId;
+            activityId = (ctx as { activityId?: string } | undefined)?.activityId;
             return null;
           },
         }),
@@ -493,9 +446,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       expect(received).toBeInstanceOf(AbortSignal);
       expect(received!.aborted).toBe(false);
       expect(activityId).toMatch(/^act_\d+$/);
-      const clientSignals = fake.log.filter((line) =>
-        line.startsWith("execute "),
-      );
+      const clientSignals = fake.log.filter((line) => line.startsWith("execute "));
       expect(clientSignals).toHaveLength(1);
     });
   });
@@ -548,9 +499,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         ok: false,
         error: { code: "Custom", message: "custom failure" },
       });
-      expect(
-        fake.log.filter((line) => line.startsWith("execute-failed")),
-      ).toEqual([]);
+      expect(fake.log.filter((line) => line.startsWith("execute-failed"))).toEqual([]);
     });
 
     it("passes results through, mapping only undefined to null", async () => {
@@ -572,9 +521,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       }
       await fake.settle();
       for (const [label, , expected] of values) {
-        await expect(
-          fake.executeTool(`placeholder_result_${label}`),
-        ).resolves.toEqual(expected);
+        await expect(fake.executeTool(`placeholder_result_${label}`)).resolves.toEqual(expected);
       }
     });
 
@@ -603,9 +550,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         ok: false,
         handled: true,
       });
-      await expect(
-        fake.executeTool("placeholder_mapper_throws"),
-      ).resolves.toEqual({
+      await expect(fake.executeTool("placeholder_mapper_throws")).resolves.toEqual({
         ok: false,
         error: { code: "TypeError", message: "mapper blew up" },
       });
@@ -632,10 +577,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         validateInput: false,
       });
       await fake.settle();
-      const missing = (await fake.executeTool(
-        "placeholder_required",
-        {},
-      )) as ToolFailure;
+      const missing = (await fake.executeTool("placeholder_required", {})) as ToolFailure;
       expect(missing.ok).toBe(false);
       expect(missing.error.code).toBe("INVALID_INPUT");
       expect(missing.error.issues).toEqual([
@@ -648,21 +590,15 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         expect.objectContaining({ path: "/value", code: "type" }),
       ]);
       expect(execute).not.toHaveBeenCalled();
-      await expect(
-        fake.executeTool("placeholder_validate", { value: "ok" }),
-      ).resolves.toBe("ran");
-      await expect(
-        fake.executeTool("placeholder_unchecked", { value: 1 }),
-      ).resolves.toBe("ran");
+      await expect(fake.executeTool("placeholder_validate", { value: "ok" })).resolves.toBe("ran");
+      await expect(fake.executeTool("placeholder_unchecked", { value: 1 })).resolves.toBe("ran");
     });
   });
 
   describe("registry: Update repoints or re-registers", () => {
     it("repoints execute for an equal fingerprint and re-registers for a different one", async () => {
       setup();
-      const handle = registry.acquire(
-        defineTool("placeholder_update", { execute: () => "v1" }),
-      );
+      const handle = registry.acquire(defineTool("placeholder_update", { execute: () => "v1" }));
       await fake.settle();
       handle.update(defineTool("placeholder_update", { execute: () => "v2" }));
       await fake.settle();
@@ -705,9 +641,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await fake.settle();
       expect(counts()).toEqual({ register: 2, abort: 1 });
       expect(handle.status).toBe("registered");
-      await expect(fake.executeTool("placeholder_update_drain")).resolves.toBe(
-        "next",
-      );
+      await expect(fake.executeTool("placeholder_update_drain")).resolves.toBe("next");
     });
 
     it("does not re-issue registerTool for an unchanged descriptor on a refused holder", async () => {
@@ -725,9 +659,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       handle.update(defineTool("placeholder_refused"));
       await fake.settle();
       expect(fake.calls.register).toHaveLength(registers);
-      handle.update(
-        defineTool("placeholder_refused", { description: "different" }),
-      );
+      handle.update(defineTool("placeholder_refused", { description: "different" }));
       await fake.settle();
       expect(fake.calls.register.length).toBe(registers + 1);
     });
@@ -746,38 +678,28 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await fake.settle();
       expect(handle.status).toBe("blocked");
       expect((handle.error as DOMException).name).toBe("NotAllowedError");
-      expect(
-        warn.mock.calls.filter(([m]) => m.includes("Permissions-Policy")),
-      ).toHaveLength(1);
+      expect(warn.mock.calls.filter(([m]) => m.includes("Permissions-Policy"))).toHaveLength(1);
       handle.release();
       const again = registry.acquire(defineTool("placeholder_denied"));
       await fake.settle();
       expect(again.status).toBe("blocked");
-      expect(
-        warn.mock.calls.filter(([m]) => m.includes("Permissions-Policy")),
-      ).toHaveLength(1);
+      expect(warn.mock.calls.filter(([m]) => m.includes("Permissions-Policy"))).toHaveLength(1);
     });
 
     it("marks a collision with a tool registered outside the registry blocked and warns once", async () => {
       setup();
-      await Promise.resolve(
-        fake.modelContext.registerTool(defineTool("placeholder_foreign")),
-      );
+      await Promise.resolve(fake.modelContext.registerTool(defineTool("placeholder_foreign")));
       const handle = registry.acquire(defineTool("placeholder_foreign"));
       await fake.settle();
       expect(handle.status).toBe("blocked");
       expect((handle.error as DOMException).name).toBe("InvalidStateError");
-      expect(
-        warn.mock.calls.filter(([m]) => m.includes("collided")),
-      ).toHaveLength(1);
+      expect(warn.mock.calls.filter(([m]) => m.includes("collided"))).toHaveLength(1);
     });
 
     it("fails an invalid name or an empty description before calling the browser", async () => {
       setup();
       const bad = registry.acquire(defineTool("bad name"));
-      const empty = registry.acquire(
-        defineTool("placeholder_empty", { description: "" }),
-      );
+      const empty = registry.acquire(defineTool("placeholder_empty", { description: "" }));
       expect(bad.status).toBe("error");
       expect(empty.status).toBe("error");
       expect(bad.error).toBeInstanceOf(TypeError);
@@ -820,9 +742,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await fake.settle();
       expect(handle.status).toBe("released");
       expect(counts()).toEqual({ register: 1, abort: 1 });
-      expect(warn.mock.calls.filter(([m]) => m.includes("AbortError"))).toEqual(
-        [],
-      );
+      expect(warn.mock.calls.filter(([m]) => m.includes("AbortError"))).toEqual([]);
     });
   });
 
@@ -838,15 +758,9 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       registry.acquire(def);
       await fake.settle();
       const messages = warn.mock.calls.map(([message]) => message);
-      expect(messages.filter((m) => m.includes("readOnlyHint"))).toHaveLength(
-        1,
-      );
-      expect(
-        messages.filter((m) => m.includes("additionalProperties")),
-      ).toHaveLength(1);
-      expect(messages.every((m) => m.startsWith("[model-context] "))).toBe(
-        true,
-      );
+      expect(messages.filter((m) => m.includes("readOnlyHint"))).toHaveLength(1);
+      expect(messages.filter((m) => m.includes("additionalProperties"))).toHaveLength(1);
+      expect(messages.every((m) => m.startsWith("[model-context] "))).toBe(true);
     });
 
     it("stays quiet when dev is off", async () => {
@@ -857,9 +771,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         dev: false,
         warn: quiet,
       });
-      registry.acquire(
-        defineTool("placeholder.get_quiet", { annotations: undefined }),
-      );
+      registry.acquire(defineTool("placeholder.get_quiet", { annotations: undefined }));
       await fake.settle();
       expect(quiet).not.toHaveBeenCalled();
     });
@@ -872,18 +784,13 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         owner: "App",
         source: "app",
       });
-      const auto = registry.acquire(
-        defineTool("placeholder_claim", { description: "auto" }),
-        {
-          owner: "Auto",
-          source: "auto",
-        },
-      );
+      const auto = registry.acquire(defineTool("placeholder_claim", { description: "auto" }), {
+        owner: "Auto",
+        source: "auto",
+      });
       await fake.settle();
       expect(
-        registry
-          .claims("placeholder_claim")
-          .map((c) => [c.owner, c.source, c.status]),
+        registry.claims("placeholder_claim").map((c) => [c.owner, c.source, c.status]),
       ).toEqual([
         ["App", "app", "registered"],
         ["Auto", "auto", "blocked"],
@@ -913,10 +820,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       const second = registry.getSnapshot();
       expect(first).toBe(second);
       expect(Object.isFrozen(first)).toBe(true);
-      expect(first.map((e) => e.name)).toEqual([
-        "placeholder_snap_a",
-        "placeholder_snap_b",
-      ]);
+      expect(first.map((e) => e.name)).toEqual(["placeholder_snap_a", "placeholder_snap_b"]);
       expect(first[0]).toEqual({
         name: "placeholder_snap_a",
         status: "registered",
@@ -974,15 +878,11 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
   describe("registry: Release is idempotent and stale handles are inert", () => {
     it("leaves a successor untouched when a stale handle is released or updated", async () => {
       setup();
-      const a = registry.acquire(
-        defineTool("placeholder_stale", { execute: () => "a" }),
-      );
+      const a = registry.acquire(defineTool("placeholder_stale", { execute: () => "a" }));
       await fake.settle();
       a.release();
       a.release();
-      const b = registry.acquire(
-        defineTool("placeholder_stale", { execute: () => "b" }),
-      );
+      const b = registry.acquire(defineTool("placeholder_stale", { execute: () => "b" }));
       await fake.settle();
       a.release();
       a.update(defineTool("placeholder_stale", { description: "hijack" }));
@@ -1007,9 +907,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       expect(fake.tools()).toEqual([]);
       expect(counts()).toEqual({ register: 3, abort: 3 });
       expect(registry.activity.getSnapshot()).toEqual([]);
-      expect(registry.acquire(defineTool("placeholder_d4")).status).toBe(
-        "released",
-      );
+      expect(registry.acquire(defineTool("placeholder_d4")).status).toBe("released");
     });
   });
 
@@ -1018,10 +916,9 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
 
     it("defaults sticky to the client kind and gates execute while disabled", async () => {
       setup();
-      const handle = registry.acquire(
-        defineTool("placeholder_scope", { execute: () => "live" }),
-        { enabled: false },
-      );
+      const handle = registry.acquire(defineTool("placeholder_scope", { execute: () => "live" }), {
+        enabled: false,
+      });
       await fake.settle();
       if (stickyByDefault) {
         expect(handle.status).toBe("registered");
@@ -1037,18 +934,12 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         expect(handle.status).toBe("disabled");
         expect(counts()).toEqual({ register: 0, abort: 0 });
       }
-      handle.update(
-        defineTool("placeholder_scope", { execute: () => "live" }),
-        { enabled: true },
-      );
+      handle.update(defineTool("placeholder_scope", { execute: () => "live" }), { enabled: true });
       await fake.settle();
       expect(handle.status).toBe("registered");
       expect(counts()).toEqual({ register: 1, abort: 0 });
       await expect(fake.executeTool("placeholder_scope")).resolves.toBe("live");
-      handle.update(
-        defineTool("placeholder_scope", { execute: () => "live" }),
-        { enabled: false },
-      );
+      handle.update(defineTool("placeholder_scope", { execute: () => "live" }), { enabled: false });
       await fake.settle();
       if (stickyByDefault) {
         expect(handle.status).toBe("registered");
@@ -1141,9 +1032,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         enabled: false,
         sticky: true,
       });
-      const released = registry.acquire(
-        defineTool("placeholder_feed_gone", { execute }),
-      );
+      const released = registry.acquire(defineTool("placeholder_feed_gone", { execute }));
       await fake.settle();
       await expect(
         fake.executeTool("placeholder_feed_invalid", { value: 1 }),
@@ -1151,25 +1040,19 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         ok: false,
         error: { code: "INVALID_INPUT" },
       });
-      await expect(
-        fake.executeTool("placeholder_feed_off"),
-      ).resolves.toMatchObject({
+      await expect(fake.executeTool("placeholder_feed_off")).resolves.toMatchObject({
         ok: false,
         error: { code: "SCOPE_INACTIVE" },
       });
       // The descriptor the browser holds, called after its holder released (the drain window on Chrome 152).
-      const descriptor = fake.calls.register.find(
-        (c) => c.name === "placeholder_feed_gone",
-      )!.tool;
+      const descriptor = fake.calls.register.find((c) => c.name === "placeholder_feed_gone")!.tool;
       released.release();
       await expect(descriptor.execute({}, undefined)).resolves.toMatchObject({
         ok: false,
         error: { code: "TOOL_RELEASED" },
       });
       expect(execute).not.toHaveBeenCalled();
-      expect(
-        feed().map((entry) => [entry.tool, entry.status, entry.code]),
-      ).toEqual([
+      expect(feed().map((entry) => [entry.tool, entry.status, entry.code])).toEqual([
         ["placeholder_feed_invalid", "error", "INVALID_INPUT"],
         ["placeholder_feed_off", "error", "SCOPE_INACTIVE"],
         ["placeholder_feed_gone", "error", "TOOL_RELEASED"],
@@ -1186,11 +1069,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
           execute: (_args: unknown, ctx?: ExecuteContext) => {
             seen = (ctx as { activityId?: string } | undefined)?.activityId;
             registry.activity.link(seen!, "inv_1");
-            registry.activity.touched("inv_1", "placeholder_feed_ctx", [
-              "a",
-              "b",
-              "a",
-            ]);
+            registry.activity.touched("inv_1", "placeholder_feed_ctx", ["a", "b", "a"]);
             return "done";
           },
         }),
@@ -1212,10 +1091,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await fake.executeTool("placeholder_feed_cap", { value: "1" });
       await fake.executeTool("placeholder_feed_cap", { value: "2" });
       await fake.executeTool("placeholder_feed_cap", { value: "3".repeat(40) });
-      expect(feed().map((entry) => entry.args)).toEqual([
-        '{"value":"2"}',
-        '{"value":"33333…',
-      ]);
+      expect(feed().map((entry) => entry.args)).toEqual(['{"value":"2"}', '{"value":"33333…']);
     });
   });
 
@@ -1238,23 +1114,15 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         { onError: () => ({ ok: true, recovered: true }) },
       );
       await fake.settle();
-      await expect(fake.executeTool("placeholder_feed_throw")).resolves.toEqual(
-        {
-          ok: false,
-          error: { code: "RangeError", message: "boom" },
-        },
-      );
-      await expect(
-        fake.executeTool("placeholder_feed_mapped"),
-      ).resolves.toEqual({ ok: true, recovered: true });
-      expect(
-        feed().map((entry) => [
-          entry.tool,
-          entry.status,
-          entry.code,
-          entry.message,
-        ]),
-      ).toEqual([
+      await expect(fake.executeTool("placeholder_feed_throw")).resolves.toEqual({
+        ok: false,
+        error: { code: "RangeError", message: "boom" },
+      });
+      await expect(fake.executeTool("placeholder_feed_mapped")).resolves.toEqual({
+        ok: true,
+        recovered: true,
+      });
+      expect(feed().map((entry) => [entry.tool, entry.status, entry.code, entry.message])).toEqual([
         ["placeholder_feed_throw", "error", "RangeError", "boom"],
         ["placeholder_feed_mapped", "error", "RangeError", "boom"],
       ]);
@@ -1264,8 +1132,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
   describe("change-budget: One change per macrotask", () => {
     it("counts one change for a batch of registrations and none for a remount or handoff", async () => {
       setup();
-      for (let i = 0; i < 5; i += 1)
-        registry.acquire(defineTool(`placeholder_batch_${i}`));
+      for (let i = 0; i < 5; i += 1) registry.acquire(defineTool(`placeholder_batch_${i}`));
       await fake.settle();
       expect(registry.budget.changes).toBe(1);
 
@@ -1300,32 +1167,22 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       expect(registry.budget.changes).toBe(6);
       if (preset === "chatgpt") {
         expect(fake.budget.changes).toBe(6);
-        expect(
-          warn.mock.calls.filter(([m]) => m.includes("6 tool-set changes")),
-        ).toHaveLength(1);
+        expect(warn.mock.calls.filter(([m]) => m.includes("6 tool-set changes"))).toHaveLength(1);
         for (let i = 3; i < 5; i += 1) await cycle(i);
         expect(registry.budget.changes).toBe(10);
-        expect(
-          warn.mock.calls.filter(([m]) => m.includes("10 tool-set changes")),
-        ).toHaveLength(1);
+        expect(warn.mock.calls.filter(([m]) => m.includes("10 tool-set changes"))).toHaveLength(1);
         expect(fake.budget.disabled).toBe(false);
         await cycle(5);
         expect(fake.budget.disabled).toBe(true);
-        expect(
-          warn.mock.calls.filter(([m]) => m.includes("tool-set changes")),
-        ).toHaveLength(2);
+        expect(warn.mock.calls.filter(([m]) => m.includes("tool-set changes"))).toHaveLength(2);
       } else {
-        expect(
-          warn.mock.calls.filter(([m]) => m.includes("tool-set changes")),
-        ).toHaveLength(0);
+        expect(warn.mock.calls.filter(([m]) => m.includes("tool-set changes"))).toHaveLength(0);
       }
     });
 
     it("warns when the descriptors exceed the ChatGPT byte limit", async () => {
       setup();
-      registry.acquire(
-        defineTool("placeholder_huge", { description: "x".repeat(70_000) }),
-      );
+      registry.acquire(defineTool("placeholder_huge", { description: "x".repeat(70_000) }));
       await fake.settle();
       const byteWarnings = warn.mock.calls.filter(([m]) => m.includes("bytes"));
       expect(byteWarnings).toHaveLength(preset === "chatgpt" ? 1 : 0);
@@ -1350,9 +1207,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
         await fake.settle();
       }
       expect(
-        fake.calls.register.filter(
-          (c) => c.name === "placeholder_toggle_sticky",
-        ),
+        fake.calls.register.filter((c) => c.name === "placeholder_toggle_sticky"),
       ).toHaveLength(1);
       expect(registry.budget.changes).toBe(1);
       sticky.release();
@@ -1374,13 +1229,10 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       // One change for the registration plus one per toggle.
       expect(registry.budget.changes - before).toBe(12);
       expect(
-        fake.calls.register.filter((c) => c.name === "placeholder_toggle_plain")
-          .length,
+        fake.calls.register.filter((c) => c.name === "placeholder_toggle_plain").length,
       ).toBeGreaterThan(1);
       if (preset === "chatgpt") {
-        expect(
-          warn.mock.calls.filter(([m]) => m.includes("tool-set changes")),
-        ).toHaveLength(2);
+        expect(warn.mock.calls.filter(([m]) => m.includes("tool-set changes"))).toHaveLength(2);
         expect(fake.budget.disabled).toBe(true);
       }
     });
@@ -1437,9 +1289,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       finish.resolve("done");
       await expect(call).resolves.toBe("done");
       await fake.settle();
-      expect(fake.tools().map((tool) => tool.name)).toEqual([
-        "placeholder_join_a",
-      ]);
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_join_a"]);
       expect(counts()).toEqual({ register: 2, abort: 1 });
       expect(registry.budget.changes).toBe(2);
     });
@@ -1459,13 +1309,9 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await microtasks();
       await macrotask();
       expect(fake.tools()).toHaveLength(2);
-      registry.acquire(
-        defineTool("placeholder_rejoin_b", { execute: () => finish.promise }),
-      );
+      registry.acquire(defineTool("placeholder_rejoin_b", { execute: () => finish.promise }));
       await fake.settle();
-      expect(fake.tools().map((tool) => tool.name)).toEqual([
-        "placeholder_rejoin_b",
-      ]);
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_rejoin_b"]);
       finish.resolve("done");
       await expect(call).resolves.toBe("done");
       await fake.settle();
@@ -1499,9 +1345,7 @@ describe.each(FAKE_PRESETS)("registry [%s]", (preset) => {
       await vi.advanceTimersByTimeAsync(1500);
       expect(fake.tools()).toHaveLength(2);
       await vi.advanceTimersByTimeAsync(600);
-      expect(fake.tools().map((tool) => tool.name)).toEqual([
-        "placeholder_stuck_b",
-      ]);
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_stuck_b"]);
       expect(counts()).toEqual({ register: 2, abort: 1 });
       finish.resolve("done");
       await vi.advanceTimersByTimeAsync(10);
@@ -1570,9 +1414,7 @@ describe("registry without a context", () => {
         supported: true,
       });
       expect(registry.client).toBe("chrome-native");
-      expect(fake.calls.register.map((c) => c.name)).toEqual([
-        "placeholder_late",
-      ]);
+      expect(fake.calls.register.map((c) => c.name)).toEqual(["placeholder_late"]);
       await vi.advanceTimersByTimeAsync(10);
       expect(handle.status).toBe("registered");
       expect(vi.getTimerCount()).toBe(0);
@@ -1613,9 +1455,7 @@ describe("registry without a context", () => {
       expect(fake.calls.register).toEqual([]);
       handle.update(defineTool("placeholder_parked_off"), { enabled: true });
       await vi.advanceTimersByTimeAsync(10);
-      expect(fake.calls.register.map((c) => c.name)).toEqual([
-        "placeholder_parked_off",
-      ]);
+      expect(fake.calls.register.map((c) => c.name)).toEqual(["placeholder_parked_off"]);
       expect(handle.status).toBe("registered");
       registry.dispose();
       await vi.advanceTimersByTimeAsync(10);
@@ -1647,9 +1487,7 @@ describe("registry without a context", () => {
         warn: () => {},
       });
       expect(registry.client).toBe("none");
-      expect(registry.acquire(defineTool("placeholder_off")).status).toBe(
-        "unsupported",
-      );
+      expect(registry.acquire(defineTool("placeholder_off")).status).toBe("unsupported");
       expect(fake.calls.register).toEqual([]);
       expect(registry.getModelContext()).toBeUndefined();
       registry.dispose();
@@ -1700,18 +1538,13 @@ describe("registry without a context", () => {
         defineTool("placeholder_shim_sticky", { execute: () => "live" }),
       );
       await fake.settle();
-      handle.update(
-        defineTool("placeholder_shim_sticky", { execute: () => "live" }),
-        { enabled: false },
-      );
+      handle.update(defineTool("placeholder_shim_sticky", { execute: () => "live" }), {
+        enabled: false,
+      });
       await fake.settle();
       expect(handle.status).toBe("registered");
-      expect(fake.tools().map((t) => t.name)).toEqual([
-        "placeholder_shim_sticky",
-      ]);
-      await expect(
-        fake.executeTool("placeholder_shim_sticky"),
-      ).resolves.toMatchObject({
+      expect(fake.tools().map((t) => t.name)).toEqual(["placeholder_shim_sticky"]);
+      await expect(fake.executeTool("placeholder_shim_sticky")).resolves.toMatchObject({
         ok: false,
         error: { code: "SCOPE_INACTIVE" },
       });
@@ -1728,17 +1561,13 @@ describe("registry without a context", () => {
         warn,
       });
       for (let i = 0; i < 11; i += 1) {
-        const handle = registry.acquire(
-          defineTool(`placeholder_chrome_churn_${i}`),
-        );
+        const handle = registry.acquire(defineTool(`placeholder_chrome_churn_${i}`));
         await fake.settle();
         handle.release();
         await fake.settle();
       }
       expect(registry.budget.changes).toBeGreaterThan(10);
-      expect(
-        warn.mock.calls.filter(([m]) => m.includes("tool-set changes")),
-      ).toEqual([]);
+      expect(warn.mock.calls.filter(([m]) => m.includes("tool-set changes"))).toEqual([]);
       registry.dispose();
       await fake.settle();
     });

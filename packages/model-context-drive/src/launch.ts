@@ -69,14 +69,10 @@ const toDriverTool = (tool: WebMCPTool): WebmcpTool => ({
  * behind the `WebmcpLike` interface `drive` runs against. Nothing here decides
  * what to do with the page; that is the steps' job.
  */
-export async function launch(
-  url: string,
-  options: LaunchOptions = {},
-): Promise<Session> {
+export async function launch(url: string, options: LaunchOptions = {}): Promise<Session> {
   const env = options.env ?? process.env;
   const executablePath = options.chrome ?? env["CHROME_PATH"];
-  if (executablePath === undefined || executablePath === "")
-    throw new Error(NO_CHROME);
+  if (executablePath === undefined || executablePath === "") throw new Error(NO_CHROME);
 
   const viewport = options.viewport ?? DEFAULT_VIEWPORT;
   const profile = await mkdtemp(join(tmpdir(), "mcd-profile-"));
@@ -100,9 +96,7 @@ export async function launch(
     });
   } catch (error) {
     await rm(profile, { recursive: true, force: true });
-    throw new Error(
-      `${NO_CHROME}\n\n${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new Error(`${NO_CHROME}\n\n${error instanceof Error ? error.message : String(error)}`);
   }
 
   const consoleErrors: string[] = [];
@@ -120,9 +114,7 @@ export async function launch(
         consoleErrors.push(message.text().slice(0, CONSOLE_ERROR_CHARS));
     });
     page.on("pageerror", (error) =>
-      consoleErrors.push(
-        `pageerror: ${String(error).slice(0, CONSOLE_ERROR_CHARS)}`,
-      ),
+      consoleErrors.push(`pageerror: ${String(error).slice(0, CONSOLE_ERROR_CHARS)}`),
     );
 
     await page.goto(url, {
@@ -131,8 +123,7 @@ export async function launch(
     });
 
     const native = page.webmcp;
-    if (native === undefined || typeof native.tools !== "function")
-      throw new Error(NO_WEBMCP);
+    if (native === undefined || typeof native.tools !== "function") throw new Error(NO_WEBMCP);
     const webmcp: WebmcpLike = {
       tools: () => native.tools().map(toDriverTool),
       on: (event, listener) => native.on(event, listener),

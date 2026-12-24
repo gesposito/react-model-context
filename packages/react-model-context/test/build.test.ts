@@ -7,17 +7,10 @@
 import { describe, expect, it } from "vitest";
 import config from "../tsup.config";
 
-type RenderChunk = (
-  code: string,
-  chunk: { entryPoint?: string },
-) => { code: string } | undefined;
+type RenderChunk = (code: string, chunk: { entryPoint?: string }) => { code: string } | undefined;
 
 const resolved =
-  typeof config === "function"
-    ? undefined
-    : Array.isArray(config)
-      ? config[0]
-      : config;
+  typeof config === "function" ? undefined : Array.isArray(config) ? config[0] : config;
 const plugin = resolved?.plugins?.[0];
 if (!plugin || typeof plugin.renderChunk !== "function")
   throw new Error("tsup config has no renderChunk plugin");
@@ -40,9 +33,7 @@ describe("use-client-directive", () => {
 
   it("leaves a shared chunk and an already-prefixed entry alone", () => {
     expect(renderChunk("export {};\n", {})).toBeUndefined();
-    expect(
-      renderChunk("export {};\n", { entryPoint: "src/other.ts" }),
-    ).toBeUndefined();
+    expect(renderChunk("export {};\n", { entryPoint: "src/other.ts" })).toBeUndefined();
     expect(
       renderChunk("'use client';\nexport {};\n", {
         entryPoint: "src/index.ts",

@@ -11,10 +11,7 @@ import {
   type ToolAnnotations,
 } from "../src/index";
 import { AgentPanel, type PanelCatalog } from "../src/panel/index";
-import {
-  createFakeModelContext,
-  type FakeModelContext,
-} from "model-context/testing";
+import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
 
 const HOST = "rmc-agent-panel";
 
@@ -56,25 +53,15 @@ const rowOf = (name: string): HTMLElement => {
 };
 
 const badgesOf = (name: string): string[] =>
-  [...rowOf(name).querySelectorAll(".rmc-badge")].map(
-    (el) => el.textContent ?? "",
-  );
+  [...rowOf(name).querySelectorAll(".rmc-badge")].map((el) => el.textContent ?? "");
 
 const whyOf = (name: string): string | undefined =>
   rowOf(name).querySelector(".rmc-why")?.textContent ?? undefined;
 
 const scopeTitles = (): string[] =>
-  [...root().querySelectorAll(".rmc-scope")].map((el) =>
-    (el.firstChild?.textContent ?? "").trim(),
-  );
+  [...root().querySelectorAll(".rmc-scope")].map((el) => (el.firstChild?.textContent ?? "").trim());
 
-function Tool({
-  name,
-  annotations,
-}: {
-  name: string;
-  annotations?: ToolAnnotations;
-}) {
+function Tool({ name, annotations }: { name: string; annotations?: ToolAnnotations }) {
   useWebMCPTool(
     annotations
       ? {
@@ -187,10 +174,7 @@ describe("panel catalog", () => {
           <Tool name="loose.tool" />
         </>,
         {
-          entries: [
-            { name: "board.snapshot", group: "core" },
-            { name: "loose.tool" },
-          ],
+          entries: [{ name: "board.snapshot", group: "core" }, { name: "loose.tool" }],
         },
       );
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("2"));
@@ -224,10 +208,9 @@ describe("panel catalog", () => {
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("2"), {
         timeout: 4000,
       });
-      await waitFor(
-        () => expect(root().querySelector(".rmc-scope-fresh")).not.toBeNull(),
-        { timeout: 4000 },
-      );
+      await waitFor(() => expect(root().querySelector(".rmc-scope-fresh")).not.toBeNull(), {
+        timeout: 4000,
+      });
       expect(q(".rmc-scope-fresh").textContent).toMatch(/^appeared \d+ s ago$/);
       expect(qa(".rmc-scope-meta")).toEqual(["1 on"]);
     });
@@ -236,18 +219,14 @@ describe("panel catalog", () => {
   describe("Entries", () => {
     it("draws the catalog tag ahead of the badges", async () => {
       mount(<Tool name="selection.move" />, {
-        entries: [
-          { name: "selection.move", tag: "3 notes", badges: ["destructive"] },
-        ],
+        entries: [{ name: "selection.move", tag: "3 notes", badges: ["destructive"] }],
       });
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
       expect(badgesOf("selection.move")).toEqual(["3 notes", "destructive"]);
-      expect(
-        rowOf("selection.move").querySelector(".rmc-badge-tag")?.textContent,
-      ).toBe("3 notes");
-      expect(
-        rowOf("selection.move").querySelector(".rmc-badge-danger")?.textContent,
-      ).toBe("destructive");
+      expect(rowOf("selection.move").querySelector(".rmc-badge-tag")?.textContent).toBe("3 notes");
+      expect(rowOf("selection.move").querySelector(".rmc-badge-danger")?.textContent).toBe(
+        "destructive",
+      );
     });
 
     it("draws every declared badge and, for a tool the catalog does not name, the browser's annotations", async () => {
@@ -311,16 +290,13 @@ describe("panel catalog", () => {
       await waitFor(() => expect(q(".rmc-big-num").textContent).toBe("1"));
       expect(scopeTitles()).toEqual(["not in the catalog", "never"]);
       expect(whyOf("board.decide")).toBe("deciding stays human");
-      expect(rowOf("board.decide").getAttribute("data-status")).toBe(
-        "withheld",
-      );
+      expect(rowOf("board.decide").getAttribute("data-status")).toBe("withheld");
     });
 
     it("replaces the withheld list with withheldNote and titles the ungrouped tools", async () => {
       mount(<Tool name="todo.add" />, {
         ungroupedTitle: "derived",
-        withheldNote:
-          "nothing is withheld: the deriver registers whatever it can click",
+        withheldNote: "nothing is withheld: the deriver registers whatever it can click",
         withheld: [{ name: "board.decide", why: "deciding stays human" }],
       });
       await waitFor(() => expect(toolNames()).toEqual(["todo.add"]));

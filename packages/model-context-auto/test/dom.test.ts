@@ -41,9 +41,7 @@ afterEach(() => {
 
 describe("nameOf: accessible names", () => {
   it("prefers aria-label over everything else", () => {
-    html(
-      '<button id="b" aria-label="Clear completed" title="t">Other text</button>',
-    );
+    html('<button id="b" aria-label="Clear completed" title="t">Other text</button>');
     expect(nameOf(one("#b"))).toBe("Clear completed");
   });
 
@@ -96,9 +94,7 @@ describe("isSensitive: password-like fields", () => {
       <input id="plain" placeholder="What needs to be done?" />
     `);
     for (const id of ["pw", "cc", "otp", "secret", "token", "pin", "iban"]) {
-      expect(isSensitive(one(`#${id}`)), `#${id} should be sensitive`).toBe(
-        true,
-      );
+      expect(isSensitive(one(`#${id}`)), `#${id} should be sensitive`).toBe(true);
     }
     expect(isSensitive(one("#plain"))).toBe(false);
     expect(isSensitive(null)).toBe(false);
@@ -274,14 +270,11 @@ describe("event synthesis", () => {
       },
     });
     const nativeValue = (): string =>
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )!.get!.call(field) as string;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.get!.call(
+        field,
+      ) as string;
     const events: string[] = [];
-    field.addEventListener("input", () =>
-      events.push(`input:${nativeValue()}`),
-    );
+    field.addEventListener("input", () => events.push(`input:${nativeValue()}`));
 
     setValue(field, "Buy milk");
     // The write went past the tracker, which is what makes React read the field.
@@ -292,10 +285,7 @@ describe("event synthesis", () => {
   it("uses the element's own setter when the prototype has none", () => {
     html('<textarea id="area"></textarea>');
     const area = one<HTMLTextAreaElement>("#area");
-    const descriptor = Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value",
-    )!;
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!;
     Object.defineProperty(HTMLTextAreaElement.prototype, "value", {
       configurable: true,
       writable: true,
@@ -313,9 +303,7 @@ describe("event synthesis", () => {
     html('<div id="host"><button id="b">B</button></div>');
     const keys: string[] = [];
     let doubles = 0;
-    one("#host").addEventListener("keydown", (event) =>
-      keys.push((event as KeyboardEvent).key),
-    );
+    one("#host").addEventListener("keydown", (event) => keys.push((event as KeyboardEvent).key));
     one("#host").addEventListener("dblclick", () => (doubles += 1));
 
     expect(pressKey(one("#b"), "Enter")).toBe(true);

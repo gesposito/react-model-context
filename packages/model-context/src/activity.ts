@@ -31,8 +31,7 @@ export interface AgentActivityEntry {
   /** Ids marked as touched during this call, in order, without duplicates; linked by a wrapper. */
   touched: readonly string[];
   /** How a confirmation was answered, `pending` while the dialog is open, `null` when the tool never asked. */
-  confirmation:
-    "confirmed" | "declined" | "timed_out" | "unhosted" | "pending" | null;
+  confirmation: "confirmed" | "declined" | "timed_out" | "unhosted" | "pending" | null;
 }
 
 export interface AgentPresence {
@@ -76,10 +75,7 @@ export interface ActivityStore extends ActivityFeed {
   /** Closes the entry with a thrown value: the error's name (or `EXECUTE_FAILED`) and its message. */
   fail(id: string, error: unknown): void;
   touched(invocationId: string, tool: string, ids: readonly string[]): void;
-  confirmation(
-    id: string,
-    outcome: NonNullable<AgentActivityEntry["confirmation"]>,
-  ): void;
+  confirmation(id: string, outcome: NonNullable<AgentActivityEntry["confirmation"]>): void;
   /** Drops every entry, running ones included; a later settle of one of them is a no-op. */
   clear(): void;
 }
@@ -99,9 +95,7 @@ export function summarizeArgs(args: unknown, maxChars: number): string {
   } catch {
     text = String(args);
   }
-  return text.length > maxChars
-    ? `${text.slice(0, Math.max(0, maxChars - 1))}…`
-    : text;
+  return text.length > maxChars ? `${text.slice(0, Math.max(0, maxChars - 1))}…` : text;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -141,21 +135,16 @@ export function classifyThrown(error: unknown): {
   code: string;
   message: string;
 } {
-  const name =
-    isObject(error) && typeof error.name === "string" ? error.name : "";
+  const name = isObject(error) && typeof error.name === "string" ? error.name : "";
   const message =
-    isObject(error) && typeof error.message === "string"
-      ? error.message
-      : String(error);
+    isObject(error) && typeof error.message === "string" ? error.message : String(error);
   return {
     code: name !== "" && name !== "Error" ? name : "EXECUTE_FAILED",
     message,
   };
 }
 
-export function createActivityStore(
-  options: ActivityStoreOptions = {},
-): ActivityStore {
+export function createActivityStore(options: ActivityStoreOptions = {}): ActivityStore {
   const maxEntries = Math.max(1, options.maxEntries ?? 100);
   const maxArgsChars = Math.max(1, options.maxArgsChars ?? 240);
   const listeners = new Set<() => void>();
@@ -225,9 +214,7 @@ export function createActivityStore(
     clocks.delete(id);
     const endedAt = Date.now();
     const durationMs =
-      started === undefined
-        ? null
-        : Math.max(0, Math.round((now() - started) * 1000) / 1000);
+      started === undefined ? null : Math.max(0, Math.round((now() - started) * 1000) / 1000);
     const next = [...entries];
     next[index] = Object.freeze({
       ...entries[index]!,
@@ -274,14 +261,10 @@ export function createActivityStore(
       close(id, "error", outcome.code, outcome.message);
     },
     touched(invocationId, tool, ids) {
-      const byInvocation = entries.find(
-        (entry) => entry.invocationId === invocationId,
-      );
+      const byInvocation = entries.find((entry) => entry.invocationId === invocationId);
       const target =
         byInvocation ??
-        [...entries]
-          .reverse()
-          .find((entry) => entry.tool === tool && entry.status === "running");
+        [...entries].reverse().find((entry) => entry.tool === tool && entry.status === "running");
       if (!target) return;
       const merged = [...target.touched];
       for (const id of ids) if (!merged.includes(id)) merged.push(id);

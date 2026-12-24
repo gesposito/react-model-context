@@ -13,9 +13,7 @@ import { describe, expect, it } from "vitest";
 import config from "../tsup.config";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
-const enginePackageRoot = fileURLToPath(
-  new URL("../../model-context-auto", import.meta.url),
-);
+const enginePackageRoot = fileURLToPath(new URL("../../model-context-auto", import.meta.url));
 const entryPath = join(packageRoot, "dist/auto/index.js");
 const typesPath = join(packageRoot, "dist/auto/index.d.ts");
 
@@ -23,10 +21,7 @@ const newestMtime = (dir: string): number => {
   let newest = 0;
   for (const item of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, item.name);
-    newest = Math.max(
-      newest,
-      item.isDirectory() ? newestMtime(path) : statSync(path).mtimeMs,
-    );
+    newest = Math.max(newest, item.isDirectory() ? newestMtime(path) : statSync(path).mtimeMs);
   }
   return newest;
 };
@@ -53,23 +48,17 @@ if (stale(enginePackageRoot, engineArtefacts)) build(enginePackageRoot);
 if (stale(packageRoot, [entryPath, typesPath])) build(packageRoot);
 
 const resolved =
-  typeof config === "function"
-    ? undefined
-    : Array.isArray(config)
-      ? config[0]
-      : config;
-const manifest = JSON.parse(
-  readFileSync(join(packageRoot, "package.json"), "utf8"),
-) as {
+  typeof config === "function" ? undefined : Array.isArray(config) ? config[0] : config;
+const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as {
   exports: Record<string, { types: string; import: string }>;
   dependencies: Record<string, string>;
 };
 
 describe("the auto subpath", () => {
   it("is a tsup entry, an export of the package and a workspace dependency on the engine", () => {
-    expect(
-      (resolved?.entry as Record<string, string> | undefined)?.["auto/index"],
-    ).toBe("src/auto/index.ts");
+    expect((resolved?.entry as Record<string, string> | undefined)?.["auto/index"]).toBe(
+      "src/auto/index.ts",
+    );
     expect(manifest.exports["./auto"]).toEqual({
       types: "./dist/auto/index.d.ts",
       import: "./dist/auto/index.js",
@@ -81,21 +70,13 @@ describe("the auto subpath", () => {
   it("builds to dist/auto/index.js and .d.ts with the source entry's exports", async () => {
     expect(existsSync(entryPath)).toBe(true);
     expect(existsSync(typesPath)).toBe(true);
-    const built = (await import(pathToFileURL(entryPath).href)) as Record<
-      string,
-      unknown
-    >;
-    const source = (await import("../src/auto/index")) as Record<
-      string,
-      unknown
-    >;
+    const built = (await import(pathToFileURL(entryPath).href)) as Record<string, unknown>;
+    const source = (await import("../src/auto/index")) as Record<string, unknown>;
     expect(Object.keys(built).sort()).toEqual(Object.keys(source).sort());
     expect(built.SCOPE_ATTRIBUTE).toBe("data-rmc-auto-scope");
   });
 
   it("carries the 'use client' directive", () => {
-    expect(readFileSync(entryPath, "utf8").startsWith("'use client';")).toBe(
-      true,
-    );
+    expect(readFileSync(entryPath, "utf8").startsWith("'use client';")).toBe(true);
   });
 });

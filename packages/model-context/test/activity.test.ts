@@ -53,11 +53,7 @@ describe("activity-feed: Thrown errors close the entry", () => {
     store.fail(plain.id, new Error("boom"));
     const text = store.begin("placeholder_text", {});
     store.fail(text.id, "just a string");
-    expect(
-      store
-        .getSnapshot()
-        .map((entry) => [entry.status, entry.code, entry.message]),
-    ).toEqual([
+    expect(store.getSnapshot().map((entry) => [entry.status, entry.code, entry.message])).toEqual([
       ["error", "RangeError", "out of range"],
       ["error", "EXECUTE_FAILED", "boom"],
       ["error", "EXECUTE_FAILED", "just a string"],
@@ -85,11 +81,7 @@ describe("activity-feed: Structured failures are errors", () => {
     store.settle(mcp.id, { isError: true, message: "tool said no" });
     const shapeless = store.begin("placeholder_shapeless", {});
     store.settle(shapeless.id, { ok: false });
-    expect(
-      store
-        .getSnapshot()
-        .map((entry) => [entry.status, entry.code, entry.message]),
-    ).toEqual([
+    expect(store.getSnapshot().map((entry) => [entry.status, entry.code, entry.message])).toEqual([
       ["error", "DECLINED", "no"],
       ["error", "EXECUTE_FAILED", "tool said no"],
       ["error", "EXECUTE_FAILED", null],
@@ -148,20 +140,12 @@ describe("activity-feed: Retention", () => {
     });
     const snapshot = store.getSnapshot();
     expect(snapshot).toHaveLength(4);
+    expect(snapshot.filter((entry) => entry.status === "running").map((entry) => entry.id)).toEqual(
+      [running.id],
+    );
     expect(
-      snapshot
-        .filter((entry) => entry.status === "running")
-        .map((entry) => entry.id),
-    ).toEqual([running.id]);
-    expect(
-      snapshot
-        .filter((entry) => entry.status !== "running")
-        .map((entry) => entry.tool),
-    ).toEqual([
-      "placeholder_capped",
-      "placeholder_capped",
-      "placeholder_capped",
-    ]);
+      snapshot.filter((entry) => entry.status !== "running").map((entry) => entry.tool),
+    ).toEqual(["placeholder_capped", "placeholder_capped", "placeholder_capped"]);
     expect(snapshot.every((entry) => entry.args === '{"value":…')).toBe(true);
     expect(snapshot.every((entry) => entry.args.length <= 10)).toBe(true);
   });
@@ -223,15 +207,9 @@ describe("activity-feed: Links a wrapper adds", () => {
     store.settle(older.id, { ok: true });
     const running = store.begin("t", {});
     store.touched("inv_unknown", "t", ["z"]);
-    expect(store.getSnapshot().map((entry) => entry.touched)).toEqual([
-      [],
-      ["z"],
-    ]);
+    expect(store.getSnapshot().map((entry) => entry.touched)).toEqual([[], ["z"]]);
     store.touched("inv_unknown", "other", ["ignored"]);
-    expect(store.getSnapshot().map((entry) => entry.touched)).toEqual([
-      [],
-      ["z"],
-    ]);
+    expect(store.getSnapshot().map((entry) => entry.touched)).toEqual([[], ["z"]]);
     expect(running.touched).toEqual([]);
   });
 
@@ -287,8 +265,7 @@ describe("activity-feed: Snapshot semantics", () => {
       expect(reported).toEqual([thrown]);
     } finally {
       process.off("uncaughtException", capture);
-      for (const listener of runnerListeners)
-        process.on("uncaughtException", listener);
+      for (const listener of runnerListeners) process.on("uncaughtException", listener);
       unsubscribe();
     }
   });

@@ -40,8 +40,7 @@ export function useSnapshotTool<T>(
   getSnapshot: () => T,
   options: SnapshotToolOptions,
 ): ToolRegistration {
-  const { description, title, annotations, exposedTo, enabled, sticky, owner } =
-    options;
+  const { description, title, annotations, exposedTo, enabled, sticky, owner } = options;
   const mergedAnnotations = useMemo<ToolAnnotations>(
     () => ({ ...annotations, readOnlyHint: true, untrustedContentHint: true }),
     [annotations],

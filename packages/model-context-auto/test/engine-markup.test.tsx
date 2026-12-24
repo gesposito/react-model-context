@@ -52,13 +52,7 @@ const reduce = (state: Entry[], action: Action): Entry[] => {
   }
 };
 
-function Row({
-  record,
-  dispatch,
-}: {
-  record: Entry;
-  dispatch: React.Dispatch<Action>;
-}) {
+function Row({ record, dispatch }: { record: Entry; dispatch: React.Dispatch<Action> }) {
   const [editing, setEditing] = useState(false);
   return (
     <li>
@@ -68,10 +62,7 @@ function Row({
         onChange={() => dispatch({ type: "toggle", id: record.id })}
       />
       <label onDoubleClick={() => setEditing(true)}>{record.text}</label>
-      <button
-        aria-label="Remove"
-        onClick={() => dispatch({ type: "remove", id: record.id })}
-      />
+      <button aria-label="Remove" onClick={() => dispatch({ type: "remove", id: record.id })} />
       {editing ? (
         <input
           aria-label="Edit record"
@@ -111,18 +102,9 @@ function Rows({
 }
 
 /** A list app whose array prop is `records`, so only `data-webmcp-item` can name it anything else. */
-function RecordApp({
-  initial = [],
-  item,
-}: {
-  initial?: Entry[];
-  item?: string;
-}) {
+function RecordApp({ initial = [], item }: { initial?: Entry[]; item?: string }) {
   const [records, dispatch] = useReducer(reduce, initial);
-  const add = useCallback(
-    (text: string) => dispatch({ type: "add", text }),
-    [],
-  );
+  const add = useCallback((text: string) => dispatch({ type: "add", text }), []);
   return (
     <div>
       <input
@@ -140,11 +122,7 @@ function RecordApp({
 }
 
 /** Text fields with a React onKeyDown, each marked sensitive or not: entry-field candidates. */
-function Fields({
-  fields,
-}: {
-  fields: Array<{ label: string; sensitive?: boolean }>;
-}) {
+function Fields({ fields }: { fields: Array<{ label: string; sensitive?: boolean }> }) {
   const [texts, setTexts] = useState<string[]>([]);
   return (
     <div>
@@ -171,10 +149,7 @@ function SprintForm() {
   return (
     <div>
       {/* `toolname` is the browser's declarative attribute, not part of the vocabulary. */}
-      <form
-        {...{ toolname: "sprint.start" }}
-        onSubmit={(event) => event.preventDefault()}
-      >
+      <form {...{ toolname: "sprint.start" }} onSubmit={(event) => event.preventDefault()}>
         <input aria-label="Sprint name" type="text" onKeyDown={() => {}} />
         <button type="submit" onClick={() => {}}>
           Start sprint
@@ -186,11 +161,7 @@ function SprintForm() {
 }
 
 /** Page-level buttons, each with the markup the test wants on it. */
-function Buttons({
-  labels,
-}: {
-  labels: Array<{ label: string; name?: string }>;
-}) {
+function Buttons({ labels }: { labels: Array<{ label: string; name?: string }> }) {
   return (
     <div>
       {labels.map(({ label, name }) => (
@@ -202,24 +173,16 @@ function Buttons({
   );
 }
 
-const description = (
-  h: Awaited<ReturnType<typeof setup>>,
-  name: string,
-): string =>
+const description = (h: Awaited<ReturnType<typeof setup>>, name: string): string =>
   h.fake.tools().find((tool) => tool.name === name)!.description ?? "";
 
 describe("Markup names and describes a derived tool", () => {
   it("registers a button under the name and description its markup asks for", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: true }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
     const button = h.container.querySelector("button.clear-completed")!;
     button.setAttribute("data-webmcp-name", "archive_done");
-    button.setAttribute(
-      "data-webmcp-description",
-      "Archive every completed todo",
-    );
+    button.setAttribute("data-webmcp-description", "Archive every completed todo");
 
     start(h);
     await h.fake.settle();
@@ -233,9 +196,7 @@ describe("Markup names and describes a derived tool", () => {
 
     // The engine's prefix still goes in front of a name the markup chose.
     const prefixed = await setup();
-    await prefixed.render(
-      <App initial={[{ id: "a", title: "One", completed: true }]} />,
-    );
+    await prefixed.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
     prefixed.container
       .querySelector("button.clear-completed")!
       .setAttribute("data-webmcp-name", "archive_done");
@@ -246,12 +207,7 @@ describe("Markup names and describes a derived tool", () => {
 
   it("builds the whole list family from data-webmcp-item on the list", async () => {
     const h = await setup();
-    await h.render(
-      <RecordApp
-        initial={[{ id: "r1", text: "One", done: false }]}
-        item="note"
-      />,
-    );
+    await h.render(<RecordApp initial={[{ id: "r1", text: "One", done: false }]} item="note" />);
     start(h);
     await h.fake.settle();
 
@@ -263,15 +219,11 @@ describe("Markup names and describes a derived tool", () => {
       "set_note_done",
     ]);
     const listing = await h.call("list_notes");
-    expect(listing.notes.map((note: { text: string }) => note.text)).toEqual([
-      "One",
-    ]);
+    expect(listing.notes.map((note: { text: string }) => note.text)).toEqual(["One"]);
 
     // Without the attribute the same page is named after its array prop.
     const plain = await setup();
-    await plain.render(
-      <RecordApp initial={[{ id: "r1", text: "One", done: false }]} />,
-    );
+    await plain.render(<RecordApp initial={[{ id: "r1", text: "One", done: false }]} />);
     start(plain);
     await plain.fake.settle();
     expect(plain.names()).toEqual([
@@ -285,48 +237,34 @@ describe("Markup names and describes a derived tool", () => {
 
   it("names and describes the filter tool from whichever of its links carries the markup", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
     const links = [...h.container.querySelectorAll("ul.filters a")];
     // One tool switches all three links, so the second and the third speak for it too.
     links[1]!.setAttribute("data-webmcp-name", "choose_filter");
-    links[2]!.setAttribute(
-      "data-webmcp-description",
-      "Show all, active or completed todos",
-    );
+    links[2]!.setAttribute("data-webmcp-description", "Show all, active or completed todos");
 
     start(h);
     await h.fake.settle();
 
     expect(h.names()).toContain("choose_filter");
     expect(h.names()).not.toContain("set_filter");
-    expect(description(h, "choose_filter")).toBe(
-      "Show all, active or completed todos",
-    );
-    await expect(
-      h.call("choose_filter", { filter: "completed" }),
-    ).resolves.toMatchObject({ ok: true });
+    expect(description(h, "choose_filter")).toBe("Show all, active or completed todos");
+    await expect(h.call("choose_filter", { filter: "completed" })).resolves.toMatchObject({
+      ok: true,
+    });
 
     // And a link that gains an attribute after derivation re-derives the tool.
-    links[2]!.setAttribute(
-      "data-webmcp-description",
-      "Pick which todos the list shows",
-    );
+    links[2]!.setAttribute("data-webmcp-description", "Pick which todos the list shows");
     await settleScan();
     await h.fake.settle();
-    expect(description(h, "choose_filter")).toBe(
-      "Pick which todos the list shows",
-    );
+    expect(description(h, "choose_filter")).toBe("Pick which todos the list shows");
   });
 
   it("warns once and keeps the derived slug when the name is not a tool name", async () => {
     const h = await setup();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      await h.render(
-        <App initial={[{ id: "a", title: "One", completed: true }]} />,
-      );
+      await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
       h.container
         .querySelector("button.clear-completed")!
         .setAttribute("data-webmcp-name", "Clear Completed!");
@@ -390,9 +328,7 @@ describe("Controls of a declarative tool form are left to the browser", () => {
     // Opt-in mode does not let a marker inside the form back in either.
     const marked = await setup();
     await marked.render(<SprintForm />);
-    marked.container
-      .querySelector("form")!
-      .setAttribute("data-webmcp", "derive");
+    marked.container.querySelector("form")!.setAttribute("data-webmcp", "derive");
     start(marked, { mode: "opt-in" });
     await marked.fake.settle();
     expect(marked.names()).toEqual([]);
@@ -402,9 +338,7 @@ describe("Controls of a declarative tool form are left to the browser", () => {
 describe("Markup changes are live", () => {
   it("edits a description in place, for one tool-set change", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: true }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
     start(h);
     await h.fake.settle();
     expect(h.names()).toContain("clear_completed");
@@ -418,17 +352,13 @@ describe("Markup changes are live", () => {
     await settleScan();
     await h.fake.settle();
 
-    expect(description(h, "clear_completed")).toBe(
-      "Archive every completed todo",
-    );
+    expect(description(h, "clear_completed")).toBe("Archive every completed todo");
     expect(h.registry.budget.changes).toBe(changes + 1);
   });
 
   it("renames a registered tool without letting go of the control it came from", async () => {
     const h = await setup();
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: true }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
     const controller = start(h);
     await h.fake.settle();
     const changes = h.registry.budget.changes;
@@ -441,16 +371,14 @@ describe("Markup changes are live", () => {
 
     expect(h.names()).toContain("archive_done");
     expect(h.names()).not.toContain("clear_completed");
-    expect(controller.tools().filter((tool) => tool.kind === "button")).toEqual(
-      [
-        {
-          name: "archive_done",
-          kind: "button",
-          status: "registered",
-          reason: null,
-        },
-      ],
-    );
+    expect(controller.tools().filter((tool) => tool.kind === "button")).toEqual([
+      {
+        name: "archive_done",
+        kind: "button",
+        status: "registered",
+        reason: null,
+      },
+    ]);
     expect(h.registry.budget.changes).toBe(changes + 1);
     // Still the same button, which the call proves by clearing the completed todo.
     await expect(h.call("archive_done")).resolves.toMatchObject({ ok: true });
@@ -461,15 +389,13 @@ describe("Markup changes are live", () => {
   // it on every scan for a hint the page computes from state to reach the tool.
   it("takes the consequential hint a row's remove control gains after derivation", async () => {
     const h = await setup("chrome153");
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: false }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
     start(h);
     await h.fake.settle();
     const hint = (): unknown =>
       (
-        h.fake.tools().find((tool) => tool.name === "delete_todo")!
-          .annotations as Record<string, unknown> | undefined
+        h.fake.tools().find((tool) => tool.name === "delete_todo")!.annotations as
+          Record<string, unknown> | undefined
       )?.consequentialHint;
     expect(hint()).toBe(true);
 
@@ -509,9 +435,7 @@ describe("Markup overrides annotations and sensitivity", () => {
   // getTools(), so the annotations are read on that preset.
   it("carries the consequential hint the markup asks for, on a button and on a delete", async () => {
     const h = await setup("chrome153");
-    await h.render(
-      <App initial={[{ id: "a", title: "One", completed: true }]} />,
-    );
+    await h.render(<App initial={[{ id: "a", title: "One", completed: true }]} />);
     h.container
       .querySelector("button.clear-completed")!
       .setAttribute("data-webmcp-consequential", "false");
@@ -523,8 +447,10 @@ describe("Markup overrides annotations and sensitivity", () => {
     await h.fake.settle();
 
     const annotations = (name: string): Record<string, unknown> =>
-      (h.fake.tools().find((tool) => tool.name === name)!.annotations ??
-        {}) as Record<string, unknown>;
+      (h.fake.tools().find((tool) => tool.name === name)!.annotations ?? {}) as Record<
+        string,
+        unknown
+      >;
     expect(annotations("clear_completed")).toMatchObject({
       consequentialHint: false,
       untrustedContentHint: true,
@@ -544,11 +470,7 @@ describe("Markup overrides annotations and sensitivity", () => {
     expect(only.names()).toEqual([]);
 
     const h = await setup();
-    await h.render(
-      <Fields
-        fields={[{ label: "Note", sensitive: true }, { label: "Other" }]}
-      />,
-    );
+    await h.render(<Fields fields={[{ label: "Note", sensitive: true }, { label: "Other" }]} />);
     const controller = start(h);
     await h.fake.settle();
 
@@ -556,9 +478,7 @@ describe("Markup overrides annotations and sensitivity", () => {
     expect(h.names()).toEqual(["add_item"]);
     expect(h.fake.tools()[0]!.description).toContain('"Other"');
 
-    const note = h.container.querySelector<HTMLInputElement>(
-      'input[aria-label="Note"]',
-    )!;
+    const note = h.container.querySelector<HTMLInputElement>('input[aria-label="Note"]')!;
     const own =
       Object.getOwnPropertyDescriptor(note, "value") ??
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;

@@ -1,9 +1,4 @@
-import {
-  createTranscript,
-  describeTool,
-  parseSchema,
-  unwrapResult,
-} from "./transcript.js";
+import { createTranscript, describeTool, parseSchema, unwrapResult } from "./transcript.js";
 import type {
   DriveOptions,
   Step,
@@ -43,9 +38,7 @@ const stringOr = (value: unknown, fallback: string | null): string | null =>
 const eventToolNames = (payload: unknown): string[] => {
   const tools = isRecord(payload) ? payload["tools"] : undefined;
   if (!Array.isArray(tools)) return [];
-  return tools.map((tool) =>
-    isRecord(tool) ? (stringOr(tool["name"], "") ?? "") : "",
-  );
+  return tools.map((tool) => (isRecord(tool) ? (stringOr(tool["name"], "") ?? "") : ""));
 };
 
 /** The tool name on a `toolinvoked` call or the `call` of a `toolresponded` result. */
@@ -79,8 +72,7 @@ export const readPointer = (value: unknown, pointer: string): unknown => {
     const token = raw.replaceAll("~1", "/").replaceAll("~0", "~");
     if (Array.isArray(current)) {
       const index = Number(token);
-      current =
-        Number.isInteger(index) && index >= 0 ? current[index] : undefined;
+      current = Number.isInteger(index) && index >= 0 ? current[index] : undefined;
     } else if (isRecord(current) && Object.hasOwn(current, token)) {
       current = current[token];
     } else {
@@ -93,13 +85,10 @@ export const readPointer = (value: unknown, pointer: string): unknown => {
 /** Structural equality, so an `expect` can name an object or an array as well as a scalar. */
 export const deepEqual = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) return true;
-  if (!isRecord(a) || !isRecord(b) || Array.isArray(a) !== Array.isArray(b))
-    return false;
+  if (!isRecord(a) || !isRecord(b) || Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
-  return keys.every(
-    (key) => Object.hasOwn(b, key) && deepEqual(a[key], b[key]),
-  );
+  return keys.every((key) => Object.hasOwn(b, key) && deepEqual(a[key], b[key]));
 };
 
 /** True when a tool's parsed schema has an `as` property of its own. */
@@ -119,11 +108,7 @@ const withActor = (
   schema: unknown,
   actor: string | undefined,
 ): Record<string, unknown> => {
-  if (
-    actor === undefined ||
-    Object.hasOwn(input, "as") ||
-    !schemaDeclaresAs(schema)
-  )
+  if (actor === undefined || Object.hasOwn(input, "as") || !schemaDeclaresAs(schema))
     return { ...input };
   return { ...input, as: actor };
 };
@@ -139,9 +124,7 @@ const errorTextOf = (error: unknown): string =>
 const untilAborted = (signal: AbortSignal): Promise<void> =>
   signal.aborted
     ? Promise.resolve()
-    : new Promise((resolve) =>
-        signal.addEventListener("abort", () => resolve(), { once: true }),
-      );
+    : new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
 
 /**
  * Runs `steps` against anything that looks like `page.webmcp` and returns the
@@ -155,8 +138,7 @@ export async function drive(
 ): Promise<Transcript> {
   const now = options.now ?? (() => Date.now());
   const sleep =
-    options.sleep ??
-    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const progress = options.onProgress ?? (() => {});
   const started = now();
   const at = (): number => Math.max(0, Math.round(now() - started));
@@ -193,9 +175,7 @@ export async function drive(
         ...base,
         status: isRecord(payload) ? stringOr(payload["status"], null) : null,
         output: shortOutput(isRecord(payload) ? payload["output"] : undefined),
-        errorText: isRecord(payload)
-          ? stringOr(payload["errorText"], null)
-          : null,
+        errorText: isRecord(payload) ? stringOr(payload["errorText"], null) : null,
       });
     };
     listeners.set(type, listener);
@@ -237,9 +217,7 @@ export async function drive(
         continue;
       }
 
-      const tool = listTools().find(
-        (candidate) => candidate.name === step.call,
-      );
+      const tool = listTools().find((candidate) => candidate.name === step.call);
       const input = step.input ?? {};
       if (tool === undefined) {
         transcript.calls.push({

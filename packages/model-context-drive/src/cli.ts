@@ -59,10 +59,7 @@ const parseArgs = (argv: readonly string[]): ParsedArgs => {
   return { positionals, flags };
 };
 
-const flagValue = (
-  flags: Map<string, string | true>,
-  name: string,
-): string | undefined => {
+const flagValue = (flags: Map<string, string | true>, name: string): string | undefined => {
   const value = flags.get(name);
   return typeof value === "string" ? value : undefined;
 };
@@ -87,21 +84,11 @@ const parseSteps = (raw: string, path: string): Step[] => {
   } catch {
     throw new UsageError(`${path} is not JSON`);
   }
-  if (!Array.isArray(parsed))
-    throw new UsageError(`${path} has to be a JSON array of steps`);
+  if (!Array.isArray(parsed)) throw new UsageError(`${path} has to be a JSON array of steps`);
   for (const step of parsed) {
-    const keys =
-      step !== null && typeof step === "object"
-        ? Object.keys(step as object)
-        : [];
+    const keys = step !== null && typeof step === "object" ? Object.keys(step as object) : [];
     if (
-      !keys.some(
-        (key) =>
-          key === "list" ||
-          key === "call" ||
-          key === "wait" ||
-          key === "expect",
-      )
+      !keys.some((key) => key === "list" || key === "call" || key === "wait" || key === "expect")
     ) {
       throw new UsageError(
         `${path} has a step that is none of list, call, wait or expect: ${JSON.stringify(step)}`,
@@ -133,10 +120,7 @@ const planFor = (
  * the drive is ok, 1 when a step failed, 2 when the browser could not be
  * reached or the command line made no sense.
  */
-export async function runCli(
-  argv: readonly string[],
-  deps: CliDeps = {},
-): Promise<number> {
+export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promise<number> {
   const stdout = deps.stdout ?? ((line: string) => console.log(line));
   const stderr = deps.stderr ?? ((line: string) => console.error(line));
   const open = deps.launch ?? launch;

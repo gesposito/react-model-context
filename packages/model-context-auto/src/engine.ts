@@ -23,13 +23,7 @@
 // update of the descriptor in place. Drain-before-abort comes from the
 // registry.
 import { TOOL_NAME_PATTERN } from "model-context";
-import type {
-  JsonSchema,
-  Registry,
-  ToolDefinition,
-  ToolHandle,
-  ToolStatus,
-} from "model-context";
+import type { JsonSchema, Registry, ToolDefinition, ToolHandle, ToolStatus } from "model-context";
 import {
   MARKUP_ATTRIBUTES,
   capitalize,
@@ -65,8 +59,7 @@ export type AutoDiscover = "lists" | "controls";
 
 export type { AutoMode };
 
-export type AutoIntentKind =
-  "list" | "add" | "button" | "filter" | "set" | "edit" | "delete";
+export type AutoIntentKind = "list" | "add" | "button" | "filter" | "set" | "edit" | "delete";
 
 export type AutoErrorCode =
   | "unavailable"
@@ -105,14 +98,10 @@ export interface StartAutoToolsOptions {
   /** Cap on the tools the engine holds (default 64); further candidates are reported as `capped`. */
   maxTools?: number;
   /** Inspects each derived definition before registration: `false` skips it, a definition replaces it. */
-  onTool?: (
-    def: ToolDefinition<any>,
-    meta: AutoToolMeta,
-  ) => ToolDefinition<any> | false | void;
+  onTool?: (def: ToolDefinition<any>, meta: AutoToolMeta) => ToolDefinition<any> | false | void;
 }
 
-export type AutoToolReason =
-  "ignored" | "overridden" | "vetoed" | "capped" | "gone" | null;
+export type AutoToolReason = "ignored" | "overridden" | "vetoed" | "capped" | "gone" | null;
 
 export interface AutoToolInfo {
   name: string;
@@ -246,20 +235,15 @@ const PRIORITY: Record<AutoIntentKind, number> = {
 };
 
 const isFailure = (value: unknown): value is AutoFailure =>
-  value !== null &&
-  typeof value === "object" &&
-  (value as { ok?: unknown }).ok === false;
+  value !== null && typeof value === "object" && (value as { ok?: unknown }).ok === false;
 
 /** Filter labels that render every record; tried first when a hidden row has to be reached. */
 const ALL_FILTER = /^(all|everything|show_all)$/;
 
-export function startAutoTools(
-  options: StartAutoToolsOptions,
-): AutoToolsController {
+export function startAutoTools(options: StartAutoToolsOptions): AutoToolsController {
   const registry = options.registry;
   const root: Element | Document = options.root ?? document;
-  const doc: Document =
-    root.nodeType === 9 ? (root as Document) : (root as Element).ownerDocument;
+  const doc: Document = root.nodeType === 9 ? (root as Document) : (root as Element).ownerDocument;
   const prefix = options.prefix ?? "";
   const discover: AutoDiscover = options.discover ?? "lists";
   const mode: AutoMode = options.mode ?? "opt-out";
@@ -299,10 +283,7 @@ export function startAutoTools(
     const carrying = (named.get(intent.name) ?? 1) - 1;
     if (carrying > 0) named.set(intent.name, carrying);
     else named.delete(intent.name);
-    if (
-      intent.normalized !== null &&
-      variants.get(intent.normalized) === intent
-    )
+    if (intent.normalized !== null && variants.get(intent.normalized) === intent)
       variants.delete(intent.normalized);
   };
   /** The intents holding a slot, in the order the slots went out; `admit` rebuilds it on every scan. */
@@ -330,10 +311,7 @@ export function startAutoTools(
    * and when what it carries is not a tool name — which warns once and leaves
    * the derived slug in place.
    */
-  const markupName = (
-    element: Element | null,
-    wanted: string | null,
-  ): string | null => {
+  const markupName = (element: Element | null, wanted: string | null): string | null => {
     if (!element || wanted === null) return null;
     if (TOOL_NAME_PATTERN.test(wanted)) return wanted;
     if (!warned.has(element)) {
@@ -345,16 +323,11 @@ export function startAutoTools(
     return null;
   };
   const nameOfKind = (kind: AutoIntentKind): string | null => {
-    for (const intent of intents.values())
-      if (intent.kind === kind) return intent.name;
+    for (const intent of intents.values()) if (intent.kind === kind) return intent.name;
     return null;
   };
 
-  const fail = (
-    code: AutoErrorCode,
-    message: string,
-    extra?: Args,
-  ): AutoFailure => ({
+  const fail = (code: AutoErrorCode, message: string, extra?: Args): AutoFailure => ({
     ok: false,
     error: { code, message },
     ...extra,
@@ -367,9 +340,7 @@ export function startAutoTools(
 
   // ---- scanning -----------------------------------------------------------
 
-  const queryAll = (selector: string): Element[] => [
-    ...root.querySelectorAll(selector),
-  ];
+  const queryAll = (selector: string): Element[] => [...root.querySelectorAll(selector)];
 
   const listRows = (list: Element): Element[] =>
     [...list.children].filter((child) => child.tagName === "LI");
@@ -386,9 +357,7 @@ export function startAutoTools(
    * component rendering it is the one holding the array, so a filter that hides
    * every row keeps the list recognised.
    */
-  const findList = (
-    fixedProp: string | null,
-  ): { list: Element; prop: string } | null => {
+  const findList = (fixedProp: string | null): { list: Element; prop: string } | null => {
     let fallback: { list: Element; prop: string } | null = null;
     for (const candidate of queryAll("ul, ol")) {
       if (isIgnored(candidate, mode) || !fiberOf(candidate)) continue;
@@ -437,29 +406,21 @@ export function startAutoTools(
     model.entryStrategy = null;
     model.bulk = null;
     for (const element of queryAll("input, textarea")) {
-      if (inList(element) || isSensitive(element) || isIgnored(element, mode))
-        continue;
+      if (inList(element) || isSensitive(element) || isIgnored(element, mode)) continue;
       const props = propsOf(element);
       if (!props) continue;
       const type = (
-        element.getAttribute("type") ??
-        (element.tagName === "TEXTAREA" ? "textarea" : "text")
+        element.getAttribute("type") ?? (element.tagName === "TEXTAREA" ? "textarea" : "text")
       ).toLowerCase();
       if (type === "checkbox") {
         if (typeof props.onChange === "function" && !model.bulk)
           model.bulk = element as HTMLInputElement;
-      } else if (
-        /^(text|search|textarea|url|email|tel|number)$/.test(type) &&
-        !model.entry
-      ) {
+      } else if (/^(text|search|textarea|url|email|tel|number)$/.test(type) && !model.entry) {
         const field = element as Field;
         if (typeof props.onKeyDown === "function") {
           model.entry = field;
           model.entryStrategy = "enter";
-        } else if (
-          field.form &&
-          typeof propsOf(field.form)?.onSubmit === "function"
-        ) {
+        } else if (field.form && typeof propsOf(field.form)?.onSubmit === "function") {
           model.entry = field;
           model.entryStrategy = "submit";
         }
@@ -469,12 +430,7 @@ export function startAutoTools(
     model.buttons = queryAll('button, [role="button"]').filter((button) => {
       if (inList(button)) return false;
       const props = propsOf(button);
-      if (
-        !props ||
-        typeof props.onClick !== "function" ||
-        nameOf(button) === ""
-      )
-        return false;
+      if (!props || typeof props.onClick !== "function" || nameOf(button) === "") return false;
       return !isIgnored(button, mode);
     });
 
@@ -490,9 +446,7 @@ export function startAutoTools(
   // ---- page model readers -------------------------------------------------
 
   const liveList = (): Element | null =>
-    model.list && model.list.isConnected && !isIgnored(model.list, mode)
-      ? model.list
-      : null;
+    model.list && model.list.isConnected && !isIgnored(model.list, mode) ? model.list : null;
 
   const collection = (): Collection | null => {
     const list = liveList();
@@ -502,9 +456,7 @@ export function startAutoTools(
   const records = (): RecordValue[] => {
     const found = collection();
     return found
-      ? found.array.filter(
-          (r): r is RecordValue => r !== null && typeof r === "object",
-        )
+      ? found.array.filter((r): r is RecordValue => r !== null && typeof r === "object")
       : [];
   };
 
@@ -531,12 +483,8 @@ export function startAutoTools(
   };
 
   const itemParts = (li: Element): ItemParts => {
-    const elements = [...li.querySelectorAll("*")].filter(
-      (e) => !isIgnored(e, mode),
-    );
-    const find = (
-      predicate: (element: Element, props: Args) => boolean,
-    ): Element | null =>
+    const elements = [...li.querySelectorAll("*")].filter((e) => !isIgnored(e, mode));
+    const find = (predicate: (element: Element, props: Args) => boolean): Element | null =>
       elements.find((element) => {
         const props = propsOf(element);
         return props !== null && predicate(element, props);
@@ -556,8 +504,7 @@ export function startAutoTools(
       ),
       editor: find(
         (e, p) =>
-          ((e.tagName === "INPUT" &&
-            (e as HTMLInputElement).type !== "checkbox") ||
+          ((e.tagName === "INPUT" && (e as HTMLInputElement).type !== "checkbox") ||
             e.tagName === "TEXTAREA") &&
           typeof p.onKeyDown === "function" &&
           !isSensitive(e),
@@ -577,9 +524,7 @@ export function startAutoTools(
     if (li) {
       const parts = itemParts(li);
       const labelText = parts.label ? textOf(parts.label) : textOf(li);
-      const matchedText = strings.find(
-        (k) => (rec[k] as string).trim() === labelText,
-      );
+      const matchedText = strings.find((k) => (rec[k] as string).trim() === labelText);
       if (matchedText) text = matchedText;
       if (parts.toggle) {
         const checked = parts.toggle.checked;
@@ -590,8 +535,7 @@ export function startAutoTools(
     return { id, text, bool };
   };
 
-  const idOf = (rec: RecordValue): string =>
-    String(rec[fields ? fields.id : "id"]);
+  const idOf = (rec: RecordValue): string => String(rec[fields ? fields.id : "id"]);
 
   /** The agent-visible shape of a record: its id, its text field and its flag. */
   const publish = (rec: RecordValue): RecordValue => {
@@ -599,11 +543,7 @@ export function startAutoTools(
       const out: RecordValue = {};
       for (const key of Object.keys(rec)) {
         const value = rec[key];
-        if (
-          typeof value === "string" ||
-          typeof value === "number" ||
-          typeof value === "boolean"
-        )
+        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
           out[key] = value;
       }
       return out;
@@ -651,21 +591,13 @@ export function startAutoTools(
     const href = anchor.getAttribute("href") ?? "";
     const hash = doc.location?.hash ?? "";
     if (hash === anchor.hash && hash !== "") return true;
-    if (
-      (href === "#/" || href === "#") &&
-      (hash === "" || hash === "#/" || hash === "#")
-    )
+    if ((href === "#/" || href === "#") && (hash === "" || hash === "#/" || hash === "#"))
       return true;
-    return (
-      anchor.getAttribute("aria-current") === "page" ||
-      anchor.classList.contains("selected")
-    );
+    return anchor.getAttribute("aria-current") === "page" || anchor.classList.contains("selected");
   };
 
   const filterLinks = (): HTMLAnchorElement[] =>
-    model.filters.filter(
-      (anchor) => anchor.isConnected && !isIgnored(anchor, mode),
-    );
+    model.filters.filter((anchor) => anchor.isConnected && !isIgnored(anchor, mode));
   const currentFilterLink = (): HTMLAnchorElement | null =>
     filterLinks().find(isFilterCurrent) ?? null;
   const currentFilter = (): string | null => {
@@ -677,8 +609,7 @@ export function startAutoTools(
       .slice()
       .sort(
         (x, y) =>
-          (ALL_FILTER.test(slug(textOf(y))) ? 1 : 0) -
-          (ALL_FILTER.test(slug(textOf(x))) ? 1 : 0),
+          (ALL_FILTER.test(slug(textOf(y))) ? 1 : 0) - (ALL_FILTER.test(slug(textOf(x))) ? 1 : 0),
       );
 
   /** Every record, capped, each marked with whether the current filter renders it. */
@@ -720,8 +651,7 @@ export function startAutoTools(
     if (fields || !liveList()) return;
     const rendered = rows();
     const recs = records();
-    if (rendered.length > 0)
-      fields = inferFields(rendered[0]!.rec, rendered[0]!.li);
+    if (rendered.length > 0) fields = inferFields(rendered[0]!.rec, rendered[0]!.li);
     else if (recs.length > 0) fields = inferFields(recs[0]!, null);
   };
 
@@ -754,16 +684,10 @@ export function startAutoTools(
    * which no derived tool may type into.
    */
   const ignoredNow = (intent: Intent): boolean => {
-    const element =
-      intent.anchor && intent.anchor.isConnected
-        ? intent.anchor
-        : intent.resolve();
+    const element = intent.anchor && intent.anchor.isConnected ? intent.anchor : intent.resolve();
     if (element && element.isConnected) intent.anchor = element;
     if (element === null || !element.isConnected) return false;
-    return (
-      isIgnored(element, mode) ||
-      (intent.kind === "add" && isSensitive(element))
-    );
+    return isIgnored(element, mode) || (intent.kind === "add" && isSensitive(element));
   };
 
   const refresh = (): void => {
@@ -773,18 +697,11 @@ export function startAutoTools(
   };
 
   /** Runs `body` between a before-snapshot and an after-snapshot; every result carries the diff and counts. */
-  const act = async (
-    intent: Intent,
-    action: string,
-    body: Body,
-  ): Promise<Args> => {
+  const act = async (intent: Intent, action: string, body: Body): Promise<Args> => {
     scan();
     if (ignoredNow(intent)) {
       return {
-        ...fail(
-          "unavailable",
-          `"${intent.name}" is opted out (data-webmcp="ignore") right now`,
-        ),
+        ...fail("unavailable", `"${intent.name}" is opted out (data-webmcp="ignore") right now`),
         ...snapshotFields(),
       };
     }
@@ -833,10 +750,7 @@ export function startAutoTools(
         try {
           const intent = intents.get(key);
           if (!intent)
-            return failing(
-              "unavailable",
-              `"${action}" is no longer derived from the page`,
-            );
+            return failing("unavailable", `"${action}" is no longer derived from the page`);
           const input = args && typeof args === "object" ? (args as Args) : {};
           return await act(intent, action, body(input));
         } catch (error) {
@@ -851,22 +765,15 @@ export function startAutoTools(
     return ok === true;
   };
 
-  const restoreFilter = async (
-    original: HTMLAnchorElement | null,
-  ): Promise<void> => {
+  const restoreFilter = async (original: HTMLAnchorElement | null): Promise<void> => {
     if (original && !isFilterCurrent(original)) await switchFilter(original);
   };
 
-  const switchedLabel = (
-    to: HTMLAnchorElement,
-    from: HTMLAnchorElement | null,
-  ): string =>
+  const switchedLabel = (to: HTMLAnchorElement, from: HTMLAnchorElement | null): string =>
     `${slug(textOf(to))} -> ${from ? slug(textOf(from)) : "restored"}`;
 
   /** The record an action targets: by id, or by its text field when that is unique. */
-  const resolveTarget = (
-    args: Args,
-  ): { rec: RecordValue } | { error: AutoFailure } => {
+  const resolveTarget = (args: Args): { rec: RecordValue } | { error: AutoFailure } => {
     const recs = records();
     const textField = fields?.text ?? null;
     if (args.id != null && args.id !== "") {
@@ -874,10 +781,7 @@ export function startAutoTools(
       return rec
         ? { rec }
         : {
-            error: fail(
-              "not_found",
-              `no ${noun()} with id "${String(args.id)}"`,
-            ),
+            error: fail("not_found", `no ${noun()} with id "${String(args.id)}"`),
           };
     }
     const wanted = textField ? args[textField] : undefined;
@@ -892,9 +796,7 @@ export function startAutoTools(
     let matches = recs.filter((rec) => rec[textField!] === wanted);
     if (matches.length === 0) {
       matches = recs.filter(
-        (rec) =>
-          String(rec[textField!]).trim().toLowerCase() ===
-          wanted.trim().toLowerCase(),
+        (rec) => String(rec[textField!]).trim().toLowerCase() === wanted.trim().toLowerCase(),
       );
     }
     if (matches.length === 0)
@@ -923,8 +825,7 @@ export function startAutoTools(
     fn: (row: Row) => Promise<Args | AutoFailure>,
   ): Promise<Args | AutoFailure> => {
     const id = idOf(rec);
-    const find = (): Row | null =>
-      rows().find((row) => idOf(row.rec) === id) ?? null;
+    const find = (): Row | null => rows().find((row) => idOf(row.rec) === id) ?? null;
     let row = find();
     if (row) return fn(row);
     const original = currentFilterLink();
@@ -940,10 +841,7 @@ export function startAutoTools(
     }
     try {
       if (!row)
-        return fail(
-          "not_rendered",
-          `the ${noun()} exists in the data but no filter renders it`,
-        );
+        return fail("not_rendered", `the ${noun()} exists in the data but no filter renders it`);
       const result = await fn(row);
       if (isFailure(result)) return result;
       return { ...result, filterSwitched: switchedLabel(switched!, original) };
@@ -958,8 +856,7 @@ export function startAutoTools(
     fn: (rendered: Row[]) => Promise<Args | AutoFailure>,
   ): Promise<Args | AutoFailure> => {
     const ids = new Set(recs.map(idOf));
-    const rendered = (): Row[] =>
-      rows().filter((row) => ids.has(idOf(row.rec)));
+    const rendered = (): Row[] => rows().filter((row) => ids.has(idOf(row.rec)));
     if (rendered().length === ids.size) return fn(rendered());
     const original = currentFilterLink();
     let best: HTMLAnchorElement | null = null;
@@ -973,10 +870,7 @@ export function startAutoTools(
     }
     try {
       if (!best)
-        return fail(
-          "not_rendered",
-          `no filter renders all the targeted ${plural()} at once`,
-        );
+        return fail("not_rendered", `no filter renders all the targeted ${plural()} at once`);
       const result = await fn(rendered());
       if (isFailure(result)) return result;
       return { ...result, filterSwitched: switchedLabel(best, original) };
@@ -1027,11 +921,7 @@ export function startAutoTools(
    * and a changed name is a release of the old name and an acquire of the new
    * one inside the same reconcile.
    */
-  const retargetIntent = (
-    intent: Intent,
-    def: ToolDefinition<any>,
-    marks: Marks,
-  ): Intent => {
+  const retargetIntent = (intent: Intent, def: ToolDefinition<any>, marks: Marks): Intent => {
     let final: ToolDefinition<any> = def;
     let vetoed = false;
     if (onTool) {
@@ -1043,9 +933,7 @@ export function startAutoTools(
       forgetName(intent);
       intent.name = final.name;
       intent.normalized =
-        intent.kind === "button" && !marks.explicit
-          ? foldDigits(final.name)
-          : null;
+        intent.kind === "button" && !marks.explicit ? foldDigits(final.name) : null;
       rememberName(intent);
     }
     intent.def = final;
@@ -1096,8 +984,7 @@ export function startAutoTools(
       label,
       // A name the markup chose is the author's, digits and all; only a derived
       // slug is folded, and only a folded slug can swallow a later candidate.
-      normalized:
-        kind === "button" && !marks.explicit ? foldDigits(final.name) : null,
+      normalized: kind === "button" && !marks.explicit ? foldDigits(final.name) : null,
       explicit: marks.explicit,
       markup: marks.signature,
       absent: 0,
@@ -1151,10 +1038,7 @@ export function startAutoTools(
       execute(key, name, () => async () => {
         const element = resolve();
         if (!isShown(element, mode)) {
-          return fail(
-            "unavailable",
-            `the "${label}" button is hidden by the app right now`,
-          );
+          return fail("unavailable", `the "${label}" button is hidden by the app right now`);
         }
         (element as HTMLElement).click();
         await tick();
@@ -1167,22 +1051,12 @@ export function startAutoTools(
    * name the tool was derived under stays put, so a control that renames itself
    * keeps its descriptor while the markup on it decides the rest.
    */
-  const relabelButton = (
-    intent: Intent,
-    button: Element,
-    signature: string,
-  ): void => {
+  const relabelButton = (intent: Intent, button: Element, signature: string): void => {
     const label = intent.label ?? nameOf(button);
     const overrides = overridesOf(button);
     const authored = markupName(button, overrides.name);
     const name = fullName(authored ?? (slug(label) || "button"));
-    const definition = buttonDefinition(
-      intent.key,
-      label,
-      name,
-      overrides,
-      intent.resolve,
-    );
+    const definition = buttonDefinition(intent.key, label, name, overrides, intent.resolve);
     addIntent(intent.key, "button", definition, button, intent.resolve, {
       signature,
       explicit: authored !== null,
@@ -1243,10 +1117,7 @@ export function startAutoTools(
                 try {
                   const self = intents.get("list");
                   if (!self)
-                    return failing(
-                      "unavailable",
-                      "the list is no longer derived from the page",
-                    );
+                    return failing("unavailable", "the list is no longer derived from the page");
                   scan();
                   if (ignoredNow(self)) {
                     return failing(
@@ -1279,11 +1150,7 @@ export function startAutoTools(
         explicit: authored !== null,
       };
       const existing = intents.get("add");
-      if (
-        !existing ||
-        existing.name !== name ||
-        existing.markup !== marks.signature
-      ) {
+      if (!existing || existing.name !== name || existing.markup !== marks.signature) {
         const resolve = (): Element | null => model.entry;
         addIntent(
           "add",
@@ -1309,9 +1176,7 @@ export function startAutoTools(
             execute: (args: unknown) =>
               execute("add", "add", (input) => async () => {
                 const anchor = intents.get("add")?.anchor ?? null;
-                const field = (
-                  anchor && anchor.isConnected ? anchor : model.entry
-                ) as Field | null;
+                const field = (anchor && anchor.isConnected ? anchor : model.entry) as Field | null;
                 if (!isShown(field, mode)) {
                   return fail(
                     "unavailable",
@@ -1319,23 +1184,18 @@ export function startAutoTools(
                   );
                 }
                 const text = String(input.text ?? "").trim();
-                if (!text)
-                  return fail("invalid_args", "text must be non-empty");
+                if (!text) return fail("invalid_args", "text must be non-empty");
                 const beforeIds = new Set(records().map(idOf));
                 const hadCollection = collection() !== null;
                 setValue(field!, text);
-                if (model.entryStrategy === "submit" && field!.form)
-                  field!.form.requestSubmit();
+                if (model.entryStrategy === "submit" && field!.form) field!.form.requestSubmit();
                 else pressKey(field!, "Enter");
                 await tick();
                 refresh();
                 if (!hadCollection) return { unverified: true };
                 const added = records().filter((r) => !beforeIds.has(idOf(r)));
                 if (added.length === 0)
-                  return fail(
-                    "no_effect",
-                    `the app did not add anything for "${text}"`,
-                  );
+                  return fail("no_effect", `the app did not add anything for "${text}"`);
                 return {};
               })(args),
           },
@@ -1369,8 +1229,7 @@ export function startAutoTools(
         if (variant) {
           // Same control, renumbered: it takes over the intent when the element
           // it was derived from is gone, and is otherwise skipped.
-          if (!(variant.anchor && variant.anchor.isConnected))
-            rebind(variant, button);
+          if (!(variant.anchor && variant.anchor.isConnected)) rebind(variant, button);
           variant.absent = 0;
           seen.add(variant);
           continue;
@@ -1381,9 +1240,7 @@ export function startAutoTools(
       const resolve = (): Element | null => {
         const anchor = intents.get(key)?.anchor ?? null;
         if (anchor && anchor.isConnected) return anchor;
-        return (
-          model.buttons.find((candidate) => nameOf(candidate) === label) ?? null
-        );
+        return model.buttons.find((candidate) => nameOf(candidate) === label) ?? null;
       };
       const created = addIntent(
         key,
@@ -1409,9 +1266,7 @@ export function startAutoTools(
         intent.absent = 0;
         continue;
       }
-      const replacement = model.buttons.find(
-        (candidate) => nameOf(candidate) === intent.label,
-      );
+      const replacement = model.buttons.find((candidate) => nameOf(candidate) === intent.label);
       if (replacement) {
         rebind(intent, replacement);
         intent.absent = 0;
@@ -1428,10 +1283,7 @@ export function startAutoTools(
     // The markup of every link, so an attribute on any of them re-derives the tool.
     const filterMarkup = links.map(markupOf).join("\0");
     const knownFilter = intents.get("filter");
-    if (
-      links.length > 0 &&
-      (!knownFilter || knownFilter.markup !== filterMarkup)
-    ) {
+    if (links.length > 0 && (!knownFilter || knownFilter.markup !== filterMarkup)) {
       const first = links[0]!;
       const overrides = filterOverrides(links);
       const authored = markupName(overrides.source, overrides.name);
@@ -1460,9 +1312,7 @@ export function startAutoTools(
           execute: (args: unknown) =>
             execute("filter", "set_filter", (input) => async () => {
               const wanted = slug(input.filter);
-              const anchor = filterLinks().find(
-                (a) => slug(textOf(a)) === wanted,
-              );
+              const anchor = filterLinks().find((a) => slug(textOf(a)) === wanted);
               if (!anchor) {
                 return fail(
                   "invalid_args",
@@ -1516,19 +1366,12 @@ export function startAutoTools(
               execute("set", name, (input) => async () => {
                 const desired = input[bool] !== false;
                 if (input.all === true) {
-                  const targets = records().filter(
-                    (rec) => !!rec[bool] !== desired,
-                  );
+                  const targets = records().filter((rec) => !!rec[bool] !== desired);
                   if (targets.length === 0) return { noop: true };
                   return withRows(targets, async (rendered) => {
                     const bulk = model.bulk;
                     const allShown = rows().length === records().length;
-                    if (
-                      allShown &&
-                      bulk &&
-                      isShown(bulk, mode) &&
-                      bulk.checked !== desired
-                    ) {
+                    if (allShown && bulk && isShown(bulk, mode) && bulk.checked !== desired) {
                       bulk.click();
                       await tick();
                     } else {
@@ -1540,9 +1383,7 @@ export function startAutoTools(
                         }
                       }
                     }
-                    const left = records().filter(
-                      (rec) => !!rec[bool] !== desired,
-                    ).length;
+                    const left = records().filter((rec) => !!rec[bool] !== desired).length;
                     return left > 0
                       ? fail(
                           "no_effect",
@@ -1557,20 +1398,12 @@ export function startAutoTools(
                   if (!!row.rec[bool] === desired) return { noop: true };
                   const parts = itemParts(row.li);
                   if (!parts.toggle)
-                    return fail(
-                      "unsupported",
-                      `this ${noun()} has no toggle checkbox`,
-                    );
+                    return fail("unsupported", `this ${noun()} has no toggle checkbox`);
                   parts.toggle.click();
                   await tick();
-                  const after = records().find(
-                    (rec) => idOf(rec) === idOf(row.rec),
-                  );
+                  const after = records().find((rec) => idOf(rec) === idOf(row.rec));
                   if (!after || !!after[bool] !== desired) {
-                    return fail(
-                      "no_effect",
-                      `clicked the checkbox but ${bool} did not change`,
-                    );
+                    return fail("no_effect", `clicked the checkbox but ${bool} did not change`);
                   }
                   return {};
                 });
@@ -1620,17 +1453,12 @@ export function startAutoTools(
                   if (row.rec[text] === next) return { noop: true };
                   const parts = itemParts(row.li);
                   if (!parts.editTrigger)
-                    return fail(
-                      "unsupported",
-                      `this ${noun()} has no edit affordance`,
-                    );
+                    return fail("unsupported", `this ${noun()} has no edit affordance`);
                   doubleClick(parts.editTrigger);
                   await tick();
                   const editor = await until(() => {
                     const candidate = itemParts(row.li).editor;
-                    return candidate && candidate !== model.entry
-                      ? candidate
-                      : null;
+                    return candidate && candidate !== model.entry ? candidate : null;
                   }, 500);
                   if (!editor)
                     return fail(
@@ -1641,20 +1469,13 @@ export function startAutoTools(
                   pressKey(editor, "Enter");
                   await tick();
                   const after = records().find((rec) => idOf(rec) === id);
-                  if (!after)
-                    return fail(
-                      "no_effect",
-                      `the ${noun()} disappeared while editing`,
-                    );
+                  if (!after) return fail("no_effect", `the ${noun()} disappeared while editing`);
                   if (after[text] !== next) {
                     if (editor.isConnected) {
                       pressKey(editor, "Escape");
                       await tick();
                     }
-                    return fail(
-                      "no_effect",
-                      `the app did not accept the new ${text}`,
-                    );
+                    return fail("no_effect", `the app did not accept the new ${text}`);
                   }
                   return {};
                 });
@@ -1676,11 +1497,7 @@ export function startAutoTools(
       // keeps what the last row said.
       const remove = sample ? itemParts(sample.li).remove : null;
       const signature = remove ? markupOf(remove) : (existing?.markup ?? "");
-      if (
-        !existing ||
-        existing.name !== name ||
-        existing.markup !== signature
-      ) {
+      if (!existing || existing.name !== name || existing.markup !== signature) {
         const removeLabel = nameOf(remove) || "remove";
         const consequential = overridesOf(remove).consequential ?? true;
         addIntent(
@@ -1706,10 +1523,7 @@ export function startAutoTools(
                   const id = idOf(row.rec);
                   const parts = itemParts(row.li);
                   if (!parts.remove)
-                    return fail(
-                      "unsupported",
-                      `this ${noun()} has no remove button`,
-                    );
+                    return fail("unsupported", `this ${noun()} has no remove button`);
                   (parts.remove as HTMLElement).click();
                   await tick();
                   if (records().some((rec) => idOf(rec) === id)) {
@@ -1741,10 +1555,7 @@ export function startAutoTools(
   const ageStructure = (): void => {
     for (const intent of intents.values()) {
       if (intent.kind === "button") continue;
-      const anchor =
-        intent.anchor && intent.anchor.isConnected
-          ? intent.anchor
-          : intent.resolve();
+      const anchor = intent.anchor && intent.anchor.isConnected ? intent.anchor : intent.resolve();
       if (anchor && anchor.isConnected) {
         intent.anchor = anchor;
         intent.absent = 0;
@@ -1776,9 +1587,7 @@ export function startAutoTools(
       }
       return;
     }
-    const discovered = new Map(
-      collected.map((intent, index) => [intent, index] as const),
-    );
+    const discovered = new Map(collected.map((intent, index) => [intent, index] as const));
     const inDocument = new Map<Intent, number>();
     model.buttons.forEach((button, index) => {
       const intent = buttonIntents.get(button);
@@ -1791,9 +1600,7 @@ export function startAutoTools(
       // takes a slot before the buttons the scan named on its own.
       const byExplicit = (first.explicit ? 0 : 1) - (second.explicit ? 0 : 1);
       if (byExplicit !== 0) return byExplicit;
-      const byDocument =
-        (inDocument.get(first) ?? OFF_PAGE) -
-        (inDocument.get(second) ?? OFF_PAGE);
+      const byDocument = (inDocument.get(first) ?? OFF_PAGE) - (inDocument.get(second) ?? OFF_PAGE);
       if (byDocument !== 0) return byDocument;
       return discovered.get(first)! - discovered.get(second)!;
     });
@@ -1941,9 +1748,7 @@ export function startAutoTools(
         live.push({
           name: intent.name,
           kind: intent.kind,
-          status: intent.handle
-            ? intent.handle.status
-            : ("released" as ToolStatus),
+          status: intent.handle ? intent.handle.status : ("released" as ToolStatus),
           reason: intent.reason,
         });
       }

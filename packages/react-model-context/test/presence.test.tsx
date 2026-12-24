@@ -13,10 +13,7 @@ import {
   type AgentPresence,
   type Registry,
 } from "model-context";
-import {
-  createFakeModelContext,
-  type FakeModelContext,
-} from "model-context/testing";
+import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AgentProvider,
@@ -113,11 +110,7 @@ function MinutesForm() {
       onSubmit={onSubmit}
       data-testid="form"
     >
-      <input
-        name="minutes"
-        defaultValue="5"
-        toolparamdescription="Minutes on the clock"
-      />
+      <input name="minutes" defaultValue="5" toolparamdescription="Minutes on the clock" />
     </form>
   );
 }
@@ -176,9 +169,7 @@ describe("agent-presence", () => {
           await other.settle();
         });
         expect(seen.activity).toBe(named.activity.getSnapshot());
-        expect(seen.activity.map((entry) => entry.tool)).toEqual([
-          "named_tool",
-        ]);
+        expect(seen.activity.map((entry) => entry.tool)).toEqual(["named_tool"]);
         expect(seen.presence).toEqual(named.activity.getPresence());
       } finally {
         cleanup();
@@ -277,9 +268,7 @@ describe("agent-presence", () => {
           await fake.executeTool("derived", {});
           await fake.settle();
         });
-        expect(
-          seen.activity.map((entry) => [entry.tool, entry.status]),
-        ).toEqual([
+        expect(seen.activity.map((entry) => [entry.tool, entry.status])).toEqual([
           ["hooked", "ok"],
           ["start_timer", "ok"],
           ["derived", "ok"],
@@ -309,9 +298,7 @@ describe("agent-presence", () => {
         call = fake.executeTool("board.slow", {});
         await fake.settle();
       });
-      expect(screen.getByTestId("presence").textContent).toBe(
-        "working:board.slow:1",
-      );
+      expect(screen.getByTestId("presence").textContent).toBe("working:board.slow:1");
       expect(seen.presence).toEqual({
         status: "working",
         tool: "board.slow",
@@ -370,10 +357,7 @@ describe("agent-presence", () => {
         await fake.executeTool("tick", { text: "3" });
         await fake.settle();
       });
-      expect(seen.activity.map((entry) => entry.args)).toEqual([
-        '{"text":"2"}',
-        '{"text":"3"}',
-      ]);
+      expect(seen.activity.map((entry) => entry.args)).toEqual(['{"text":"2"}', '{"text":"3"}']);
     });
 
     it("keeps the sizing of a registry the provider was given", async () => {
@@ -395,9 +379,7 @@ describe("agent-presence", () => {
           await fake.executeTool("tick", { text: "2" });
           await fake.settle();
         });
-        expect(seen.activity.map((entry) => entry.args)).toEqual([
-          '{"text":"2"}',
-        ]);
+        expect(seen.activity.map((entry) => entry.args)).toEqual(['{"text":"2"}']);
       } finally {
         cleanup();
         registry.dispose();

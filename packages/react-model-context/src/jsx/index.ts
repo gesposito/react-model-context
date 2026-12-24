@@ -59,8 +59,7 @@ export interface AgentSubmitOptions {
   onError?: (error: unknown) => unknown;
 }
 
-const useIsomorphicLayoutEffect =
-  typeof document !== "undefined" ? useLayoutEffect : useEffect;
+const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect;
 
 /** The form's fields as a plain object for the activity feed; files become their names. */
 function formEntries(form: HTMLFormElement): Record<string, string> {
@@ -95,10 +94,7 @@ export function useAgentSubmit<T>(
   return useCallback(
     (event: FormEvent<HTMLFormElement>) => {
       const native = event.nativeEvent as AgentSubmitEvent;
-      if (
-        native.agentInvoked !== true ||
-        typeof native.respondWith !== "function"
-      ) {
+      if (native.agentInvoked !== true || typeof native.respondWith !== "function") {
         latest.current.options.onHumanSubmit?.(event);
         return;
       }

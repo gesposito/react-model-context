@@ -31,10 +31,7 @@ export type {
   StartAutoToolsOptions,
 } from "model-context-auto";
 
-export interface AutoToolsProps extends Omit<
-  StartAutoToolsOptions,
-  "registry"
-> {
+export interface AutoToolsProps extends Omit<StartAutoToolsOptions, "registry"> {
   /**
    * Registry to register through; authored tools in the same registry override
    * derived ones by name. Defaults to the nearest <ModelContextProvider>'s
@@ -119,16 +116,7 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
       controller.stop();
       if (controllerRef.current === controller) controllerRef.current = null;
     };
-  }, [
-    registry,
-    root,
-    subtree,
-    prefix,
-    discover,
-    mode,
-    maxResultItems,
-    maxTools,
-  ]);
+  }, [registry, root, subtree, prefix, discover, mode, maxResultItems, maxTools]);
 
   useEffect(() => {
     if (!hud) return;
@@ -137,12 +125,7 @@ export function AutoTools(props: AutoToolsProps): ReactNode {
     // One host for the component's lifetime: the panel itself swaps the
     // unsupported message for the tool list when a model context arrives, so
     // the mount is attempted once and a page that refuses it is warned once.
-    const panel: HudController | null = mountHudFor(
-      registry,
-      tools,
-      LOG_PREFIX,
-      mode,
-    );
+    const panel: HudController | null = mountHudFor(registry, tools, LOG_PREFIX, mode);
     return () => panel?.remove();
   }, [registry, hud, mode]);
 
@@ -179,9 +162,5 @@ export function AutoScope(props: AutoScopeProps): ReactNode {
     ignore?: boolean;
   };
   const marker = derive ? "derive" : ignore ? "ignore" : undefined;
-  return createElement(
-    "div",
-    { style: SCOPE_STYLE, "data-webmcp": marker },
-    children,
-  );
+  return createElement("div", { style: SCOPE_STYLE, "data-webmcp": marker }, children);
 }

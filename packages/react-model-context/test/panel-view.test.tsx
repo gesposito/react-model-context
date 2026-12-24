@@ -20,10 +20,7 @@ import {
   type ToolsView,
 } from "../src/panel/index";
 import { useClientKind } from "../src/panel/view";
-import {
-  createFakeModelContext,
-  type FakeModelContext,
-} from "model-context/testing";
+import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
 import type { ModelContextLike, RegisteredToolLike } from "model-context";
 
 const SCHEMA = defineSchema<{ text?: string }>({
@@ -32,13 +29,7 @@ const SCHEMA = defineSchema<{ text?: string }>({
   additionalProperties: false,
 });
 
-function Tool({
-  name,
-  annotations,
-}: {
-  name: string;
-  annotations?: ToolAnnotations;
-}) {
+function Tool({ name, annotations }: { name: string; annotations?: ToolAnnotations }) {
   useWebMCPTool(
     annotations
       ? {
@@ -140,9 +131,7 @@ describe("useToolsView", () => {
       description: "placeholder description",
     });
     expect(seen.view.tools[0]!.raw?.name).toBe("zeta");
-    expect(seen.view.tools[1]!.firstSeenAt).toBeGreaterThanOrEqual(
-      seen.view.tools[0]!.firstSeenAt,
-    );
+    expect(seen.view.tools[1]!.firstSeenAt).toBeGreaterThanOrEqual(seen.view.tools[0]!.firstSeenAt);
     expect(seen.view.changedAt).toBeGreaterThanOrEqual(before);
 
     // `changedAt` moves only when the live count moves.
@@ -162,12 +151,7 @@ describe("useToolsView", () => {
     await waitFor(() => expect(seen.view.tools).toHaveLength(2));
     expect(seen.view.liveCount).toBe(1);
     expect(
-      seen.view.tools.map((tool) => [
-        tool.name,
-        tool.status,
-        tool.live,
-        tool.enabled,
-      ]),
+      seen.view.tools.map((tool) => [tool.name, tool.status, tool.live, tool.enabled]),
     ).toEqual([
       ["on", "registered", true, true],
       ["off", "disabled", false, false],
@@ -228,12 +212,12 @@ describe("executeRegisteredTool", () => {
     const chromeContext = {
       executeTool: vi.fn(async () => '{"ok":true}'),
     } as unknown as ModelContextLike;
-    await expect(
-      executeRegisteredTool(chromeContext, chromeTool, input),
-    ).resolves.toEqual({ ok: true });
-    expect(
-      (chromeContext.executeTool as ReturnType<typeof vi.fn>).mock.calls[0]![1],
-    ).toBe('{"text":"hi"}');
+    await expect(executeRegisteredTool(chromeContext, chromeTool, input)).resolves.toEqual({
+      ok: true,
+    });
+    expect((chromeContext.executeTool as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBe(
+      '{"text":"hi"}',
+    );
 
     const shim = createFakeModelContext({ preset: "chatgpt" });
     shim.modelContext.registerTool({
@@ -247,12 +231,8 @@ describe("executeRegisteredTool", () => {
     const shimContext = {
       executeTool: vi.fn(async () => null),
     } as unknown as ModelContextLike;
-    await expect(
-      executeRegisteredTool(shimContext, shimTool, input),
-    ).resolves.toBeNull();
-    expect(
-      (shimContext.executeTool as ReturnType<typeof vi.fn>).mock.calls[0]![1],
-    ).toEqual(input);
+    await expect(executeRegisteredTool(shimContext, shimTool, input)).resolves.toBeNull();
+    expect((shimContext.executeTool as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toEqual(input);
   });
 
   it("never retries with the other shape when the call fails", async () => {
@@ -266,9 +246,7 @@ describe("executeRegisteredTool", () => {
       inputSchema: "{}",
       window: window,
     };
-    await expect(executeRegisteredTool(context, tool, input)).rejects.toThrow(
-      "NotSupportedError",
-    );
+    await expect(executeRegisteredTool(context, tool, input)).rejects.toThrow("NotSupportedError");
     expect(executeTool).toHaveBeenCalledTimes(1);
   });
 
@@ -277,20 +255,14 @@ describe("executeRegisteredTool", () => {
       executeTool: vi.fn(async () => "two notes added"),
     } as unknown as ModelContextLike;
     const tool: RegisteredToolLike = { name: "notes.add", description: "d" };
-    await expect(executeRegisteredTool(context, tool, input)).resolves.toBe(
-      "two notes added",
-    );
+    await expect(executeRegisteredTool(context, tool, input)).resolves.toBe("two notes added");
   });
 });
 
 describe("describeClient", () => {
   it("names the client, the browser and how that client treats scopes", () => {
-    expect(describeClient("chrome-native").line1).toMatch(
-      /^chrome-native · Chrome/,
-    );
-    expect(describeClient("chrome-native").line2).toContain(
-      "drain before abort",
-    );
+    expect(describeClient("chrome-native").line1).toMatch(/^chrome-native · Chrome/);
+    expect(describeClient("chrome-native").line2).toContain("drain before abort");
     expect(describeClient("chatgpt-shim")).toMatchObject({
       line1: "chatgpt-shim · ChatGPT",
       short: "ChatGPT · shim",

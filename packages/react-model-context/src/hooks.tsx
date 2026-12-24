@@ -31,13 +31,7 @@ import {
   type ToolStatus,
   type UpdateOptions,
 } from "model-context";
-import {
-  joinToolName,
-  useHost,
-  useRegistry,
-  useScope,
-  type ToolHost,
-} from "./context";
+import { joinToolName, useHost, useRegistry, useScope, type ToolHost } from "./context";
 
 /** Second argument of a hook-registered tool's `execute`. */
 export interface ToolExecuteContext extends ExecuteContext {
@@ -61,9 +55,7 @@ export interface ToolExecuteContext extends ExecuteContext {
 }
 
 /** A tool as written in a component; `execute` is called with the latest committed closure. */
-export interface WebMCPToolDefinition<
-  S extends JsonSchema | undefined = JsonSchema | undefined,
-> {
+export interface WebMCPToolDefinition<S extends JsonSchema | undefined = JsonSchema | undefined> {
   /** `[A-Za-z0-9_.-]{1,128}` after the <ToolScope> prefix and the optional instance suffix. */
   name: string;
   title?: string;
@@ -112,8 +104,7 @@ export interface ModelContextSupport extends SupportSnapshot {
   declarative: boolean;
 }
 
-const useIsomorphicLayoutEffect =
-  typeof document !== "undefined" ? useLayoutEffect : useEffect;
+const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect;
 
 /**
  * Makes any string a valid tool name: characters outside `[A-Za-z0-9_.-]`
@@ -194,14 +185,10 @@ function enrichedExecute(
     const host = hostRef.current;
     const invocationId = host.nextInvocationId();
     const tool = nameRef.current;
-    const execute = def.execute as (
-      args: unknown,
-      ctx: ToolExecuteContext,
-    ) => unknown;
+    const execute = def.execute as (args: unknown, ctx: ToolExecuteContext) => unknown;
     // `confirm` arrives on the context when the collaboration layer wraps the registry.
     const confirm =
-      (ctx as Partial<Pick<ToolExecuteContext, "confirm">>).confirm ??
-      confirmWithoutHost;
+      (ctx as Partial<Pick<ToolExecuteContext, "confirm">>).confirm ?? confirmWithoutHost;
     return execute(args, {
       signal: ctx.signal,
       invocationId,
@@ -251,8 +238,7 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
   const registry = host.registry;
   const reactId = useId();
   const name =
-    joinToolName(scope.prefix, def.name) +
-    (options.unique ? sanitizeToolName(reactId) : "");
+    joinToolName(scope.prefix, def.name) + (options.unique ? sanitizeToolName(reactId) : "");
   const exposedTo = def.exposedTo ?? scope.exposedTo;
   const fingerprint = useMemo(
     () =>
@@ -264,14 +250,7 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
         annotations: def.annotations,
         exposedTo,
       }),
-    [
-      name,
-      def.title,
-      def.description,
-      def.inputSchema,
-      def.annotations,
-      exposedTo,
-    ],
+    [name, def.title, def.description, def.inputSchema, def.annotations, exposedTo],
   );
   const enabled = scope.enabled && options.enabled !== false;
   const sticky = options.sticky ?? scope.sticky;
@@ -303,8 +282,7 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
   if (wrapped.current === null) {
     wrapped.current = {
       execute: enrichedExecute(hostRef, nameRef, () => latest.current.def),
-      onError: (error, args) =>
-        latest.current.def.onError?.(error, args as ArgsOf<S>),
+      onError: (error, args) => latest.current.def.onError?.(error, args as ArgsOf<S>),
     };
   }
   const { state, subscribe, attach } = useHandleStore();
@@ -321,8 +299,7 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
       source: "app",
     };
     if (sticky !== undefined) acquireOptions.sticky = sticky;
-    if (current.exposedTo !== undefined)
-      acquireOptions.exposedTo = current.exposedTo;
+    if (current.exposedTo !== undefined) acquireOptions.exposedTo = current.exposedTo;
     if (owner !== undefined) acquireOptions.owner = owner;
     if (typeof current.def.onError === "function")
       acquireOptions.onError = wrapped.current!.onError;
@@ -362,11 +339,7 @@ export function useWebMCPTool<S extends JsonSchema | undefined = undefined>(
     () => state.handle?.status ?? "unknown",
     serverStatus,
   );
-  const error = useSyncExternalStore(
-    subscribe,
-    () => state.handle?.error ?? null,
-    serverError,
-  );
+  const error = useSyncExternalStore(subscribe, () => state.handle?.error ?? null, serverError);
   return { name, status, error, registered: status === "registered" };
 }
 
@@ -438,10 +411,7 @@ export function useWebMCPTools(
     };
   });
   const key = keyed
-    .map(
-      (entry) =>
-        `${entry.name} ${entry.fingerprint} ${entry.hasOnError ? 1 : 0}`,
-    )
+    .map((entry) => `${entry.name} ${entry.fingerprint} ${entry.hasOnError ? 1 : 0}`)
     .join("");
 
   const latest = useRef({ keyed, enabled, host });
@@ -500,15 +470,12 @@ export function useWebMCPTools(
     for (const [name, wantedEntry] of wanted) {
       const existing = entries.current.get(name);
       if (existing) {
-        existing.handle.update(
-          descriptorFrom(name, wantedEntry.def, existing.execute),
-          {
-            fingerprint: wantedEntry.fingerprint,
-            enabled: current.enabled,
-            exposedTo: wantedEntry.exposedTo,
-            onError: wantedEntry.hasOnError ? existing.onError : undefined,
-          },
-        );
+        existing.handle.update(descriptorFrom(name, wantedEntry.def, existing.execute), {
+          fingerprint: wantedEntry.fingerprint,
+          enabled: current.enabled,
+          exposedTo: wantedEntry.exposedTo,
+          onError: wantedEntry.hasOnError ? existing.onError : undefined,
+        });
         continue;
       }
       const nameRef = { current: name };
@@ -528,8 +495,7 @@ export function useWebMCPTools(
         source: "app",
       };
       if (sticky !== undefined) acquireOptions.sticky = sticky;
-      if (wantedEntry.exposedTo !== undefined)
-        acquireOptions.exposedTo = wantedEntry.exposedTo;
+      if (wantedEntry.exposedTo !== undefined) acquireOptions.exposedTo = wantedEntry.exposedTo;
       if (owner !== undefined) acquireOptions.owner = owner;
       if (wantedEntry.hasOnError) acquireOptions.onError = onError;
       const handle = registry.acquire(
@@ -541,16 +507,7 @@ export function useWebMCPTools(
     }
     notify();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` and `enabled` stand for the rendered defs
-  }, [
-    registry,
-    key,
-    enabled,
-    sticky,
-    cancelOnUnmount,
-    validateInput,
-    owner,
-    notify,
-  ]);
+  }, [registry, key, enabled, sticky, cancelOnUnmount, validateInput, owner, notify]);
 
   useEffect(
     () => () => {
@@ -586,8 +543,7 @@ export function useModelContextSupport(): ModelContextSupport {
   return useMemo(
     () => ({
       ...snapshot,
-      declarative:
-        snapshot.status === "available" && supportsDeclarativeTools(),
+      declarative: snapshot.status === "available" && supportsDeclarativeTools(),
     }),
     [snapshot],
   );

@@ -1,20 +1,8 @@
 // The React surface over the registry against every fake preset: StrictMode
 // costs, re-render stability, closure freshness, scope switches, Activity,
 // Suspense, useId-derived names and server rendering / hydration.
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
-import {
-  Activity,
-  StrictMode,
-  Suspense,
-  useState,
-  type ReactNode,
-} from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Activity, StrictMode, Suspense, useState, type ReactNode } from "react";
 import {
   createRegistry,
   defineSchema,
@@ -33,11 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { Tool, ToolScope } from "../src/components";
-import {
-  getDefaultRegistry,
-  ModelContextProvider,
-  useRegistry,
-} from "../src/context";
+import { getDefaultRegistry, ModelContextProvider, useRegistry } from "../src/context";
 import {
   sanitizeToolName,
   useModelContextSupport,
@@ -120,25 +104,14 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
   });
   const settle = () => act(async () => fake.settle());
   const mount = (ui: ReactNode, { strict = false } = {}) => {
-    const tree = (
-      <ModelContextProvider registry={registry}>{ui}</ModelContextProvider>
-    );
+    const tree = <ModelContextProvider registry={registry}>{ui}</ModelContextProvider>;
     return render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   };
-  const rerender = (
-    view: ReturnType<typeof render>,
-    ui: ReactNode,
-    { strict = false } = {},
-  ) => {
-    const tree = (
-      <ModelContextProvider registry={registry}>{ui}</ModelContextProvider>
-    );
+  const rerender = (view: ReturnType<typeof render>, ui: ReactNode, { strict = false } = {}) => {
+    const tree = <ModelContextProvider registry={registry}>{ui}</ModelContextProvider>;
     view.rerender(strict ? <StrictMode>{tree}</StrictMode> : tree);
   };
-  const execute = async (
-    name: string,
-    args: Record<string, unknown> = {},
-  ): Promise<unknown> => {
+  const execute = async (name: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     let result: unknown;
     await act(async () => {
       result = await fake.executeTool(name, args);
@@ -168,15 +141,9 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       });
       await settle();
       expect(counts()).toEqual({ register: 1, abort: 0 });
-      expect(screen.getByTestId("status-placeholder_strict").textContent).toBe(
-        "registered",
-      );
-      expect(fake.tools().map((tool) => tool.name)).toEqual([
-        "placeholder_strict",
-      ]);
-      await expect(
-        execute("placeholder_strict", { value: "x" }),
-      ).resolves.toEqual({
+      expect(screen.getByTestId("status-placeholder_strict").textContent).toBe("registered");
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_strict"]);
+      await expect(execute("placeholder_strict", { value: "x" })).resolves.toEqual({
         value: "v1",
         args: { value: "x" },
       });
@@ -247,9 +214,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       await settle();
       expect(counts()).toEqual({ register: 2, abort: 1 });
       expect(fake.tools().map((tool) => tool.description)).toEqual(["two"]);
-      expect(screen.getByTestId("status-placeholder_desc").textContent).toBe(
-        "registered",
-      );
+      expect(screen.getByTestId("status-placeholder_desc").textContent).toBe("registered");
     });
   });
 
@@ -281,34 +246,25 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
     it("blocks the second owner with a warning naming both, then hands the name over", async () => {
       const Tree = ({ first }: { first: boolean }) => (
         <>
-          {first && (
-            <Echo
-              name="placeholder_dup"
-              owner="placeholder-first"
-              value="first"
-            />
-          )}
-          <Echo
-            name="placeholder_dup"
-            owner="placeholder-second"
-            value="second"
-          />
+          {first && <Echo name="placeholder_dup" owner="placeholder-first" value="first" />}
+          <Echo name="placeholder_dup" owner="placeholder-second" value="second" />
         </>
       );
       const view = mount(<Tree first />);
       await settle();
-      expect(
-        registry.claims("placeholder_dup").map((claim) => claim.status),
-      ).toEqual(["registered", "blocked"]);
+      expect(registry.claims("placeholder_dup").map((claim) => claim.status)).toEqual([
+        "registered",
+        "blocked",
+      ]);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn.mock.calls[0]![0]).toContain("placeholder-first");
       expect(warn.mock.calls[0]![0]).toContain("placeholder-second");
 
       rerender(view, <Tree first={false} />);
       await settle();
-      expect(
-        registry.claims("placeholder_dup").map((claim) => claim.status),
-      ).toEqual(["registered"]);
+      expect(registry.claims("placeholder_dup").map((claim) => claim.status)).toEqual([
+        "registered",
+      ]);
       await expect(execute("placeholder_dup")).resolves.toEqual({
         value: "second",
         args: {},
@@ -341,9 +297,9 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       expect(invalid.ok).toBe(false);
       expect(invalid.error.code).toBe("INVALID_INPUT");
       expect(onError).not.toHaveBeenCalled();
-      await expect(
-        execute("placeholder_thrower", { value: "ok" }),
-      ).resolves.toEqual({ mapped: "boom" });
+      await expect(execute("placeholder_thrower", { value: "ok" })).resolves.toEqual({
+        mapped: "boom",
+      });
       expect(onError).toHaveBeenCalledWith(expect.any(Error), { value: "ok" });
     });
 
@@ -444,9 +400,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
         { strict: true },
       );
       await settle();
-      expect(fake.tools().map((tool) => tool.name)).toEqual([
-        "board.notes.add",
-      ]);
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["board.notes.add"]);
       await expect(execute("board.notes.add")).resolves.toBe("ok");
     });
 
@@ -479,9 +433,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
 
       rerender(view, <Tree enabled />, { strict: true });
       await settle();
-      expect(counts()).toEqual(
-        sticky ? { register: 1, abort: 0 } : { register: 2, abort: 1 },
-      );
+      expect(counts()).toEqual(sticky ? { register: 1, abort: 0 } : { register: 2, abort: 1 });
       await expect(execute("board.move")).resolves.toEqual({
         value: "moved",
         args: {},
@@ -499,9 +451,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       rerender(view, <Tree enabled={false} />);
       await settle();
       expect(counts()).toEqual({ register: 1, abort: 0 });
-      expect(screen.getByTestId("status-placeholder_sticky").textContent).toBe(
-        "registered",
-      );
+      expect(screen.getByTestId("status-placeholder_sticky").textContent).toBe("registered");
       const result = (await execute("placeholder_sticky")) as ToolFailure;
       expect(result.error.code).toBe("SCOPE_INACTIVE");
     });
@@ -536,9 +486,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       rerender(view, <Tree mode="visible" />, { strict: true });
       await settle();
       expect(counts()).toEqual({ register: 2, abort: 1 });
-      expect(fake.tools().map((tool) => tool.name)).toEqual([
-        "placeholder_activity",
-      ]);
+      expect(fake.tools().map((tool) => tool.name)).toEqual(["placeholder_activity"]);
     });
 
     it("keeps the registration when a Suspense boundary re-suspends", async () => {
@@ -607,9 +555,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
     it("diffs by name: removals release, descriptor changes re-register, the rest is untouched", async () => {
       function Many({ defs }: { defs: WebMCPToolDefinition[] }) {
         const { status, statuses } = useWebMCPTools(defs);
-        return (
-          <span data-testid="many">{`${status} ${JSON.stringify(statuses)}`}</span>
-        );
+        return <span data-testid="many">{`${status} ${JSON.stringify(statuses)}`}</span>;
       }
       const a: WebMCPToolDefinition = {
         name: "placeholder_many_a",
@@ -633,17 +579,13 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       });
       await settle();
       expect(counts()).toEqual({ register: 3, abort: 2 });
-      expect(
-        fake.tools().map((tool) => `${tool.name}:${tool.description}`),
-      ).toEqual(["placeholder_many_a:a2"]);
+      expect(fake.tools().map((tool) => `${tool.name}:${tool.description}`)).toEqual([
+        "placeholder_many_a:a2",
+      ]);
 
-      rerender(
-        view,
-        <Many
-          defs={[{ ...a, description: "a2", execute: () => "a-latest" }]}
-        />,
-        { strict: true },
-      );
+      rerender(view, <Many defs={[{ ...a, description: "a2", execute: () => "a-latest" }]} />, {
+        strict: true,
+      });
       await settle();
       expect(counts()).toEqual({ register: 3, abort: 2 });
       await expect(execute("placeholder_many_a")).resolves.toBe("a-latest");
@@ -658,9 +600,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
         const { status, statuses } = useWebMCPTools(defs, {
           owner: "placeholder-list",
         });
-        return (
-          <span data-testid="worst">{`${status} ${Object.keys(statuses).length}`}</span>
-        );
+        return <span data-testid="worst">{`${status} ${Object.keys(statuses).length}`}</span>;
       }
       // The blocking holder owns the name first, so the list entry waits.
       mount(
@@ -699,9 +639,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       ];
       mount(<Many defs={duplicates} />);
       await settle();
-      expect(
-        fake.tools().filter((tool) => tool.name === "placeholder_twice"),
-      ).toHaveLength(1);
+      expect(fake.tools().filter((tool) => tool.name === "placeholder_twice")).toHaveLength(1);
       await expect(execute("placeholder_twice")).resolves.toBe("second");
     });
   });
@@ -762,9 +700,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
       expect(seen[0]).toBe("unknown");
       await settle();
       const client = CLIENT_KIND[preset];
-      expect(screen.getByTestId("support").textContent).toBe(
-        `available ${client} false`,
-      );
+      expect(screen.getByTestId("support").textContent).toBe(`available ${client} false`);
 
       const prototype = SubmitEvent.prototype as { respondWith?: unknown };
       prototype.respondWith = () => {};
@@ -772,9 +708,7 @@ describe.each(FAKE_PRESETS)("react-tools [%s]", (preset) => {
         cleanup();
         mount(<Probe />);
         await settle();
-        expect(screen.getByTestId("support").textContent).toBe(
-          `available ${client} true`,
-        );
+        expect(screen.getByTestId("support").textContent).toBe(`available ${client} true`);
       } finally {
         delete prototype.respondWith;
       }
@@ -863,11 +797,7 @@ describe("hooks without a provider and on the server", () => {
           <ModelContextProvider modelContext={fake.modelContext}>
             <ToolScope prefix="page">
               <App />
-              <Tool
-                name="declared"
-                description="placeholder"
-                execute={() => null}
-              />
+              <Tool name="declared" description="placeholder" execute={() => null} />
             </ToolScope>
           </ModelContextProvider>,
         );

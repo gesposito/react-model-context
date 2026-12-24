@@ -96,9 +96,7 @@ describe("agent-drivers: Commands and exit codes - the browser shell", () => {
     expect(options["args"]).toContain("--window-size=1440,900");
     expect(String(options["userDataDir"])).toContain(tmpdir());
     expect(existsSync(String(options["userDataDir"]))).toBe(true);
-    expect(state.viewports).toEqual([
-      { width: 1440, height: 900, deviceScaleFactor: 1 },
-    ]);
+    expect(state.viewports).toEqual([{ width: 1440, height: 900, deviceScaleFactor: 1 }]);
     expect(state.gotos).toEqual([
       {
         url: "http://localhost:3000",
@@ -159,20 +157,16 @@ describe("agent-drivers: Commands and exit codes - the browser shell", () => {
       waitUntil: "networkidle0",
       timeout: 5_000,
     });
-    expect(state.viewports).toEqual([
-      { width: 800, height: 600, deviceScaleFactor: 1 },
-    ]);
+    expect(state.viewports).toEqual([{ width: 800, height: 600, deviceScaleFactor: 1 }]);
 
     await session.close();
   });
 
   it("names --chrome, CHROME_PATH and the download hint when no binary is configured", async () => {
-    await expect(launch("http://localhost:3000", { env: {} })).rejects.toThrow(
-      /--chrome/,
+    await expect(launch("http://localhost:3000", { env: {} })).rejects.toThrow(/--chrome/);
+    await expect(launch("http://localhost:3000", { env: { CHROME_PATH: "" } })).rejects.toThrow(
+      /bunx @puppeteer\/browsers install chrome@152/,
     );
-    await expect(
-      launch("http://localhost:3000", { env: { CHROME_PATH: "" } }),
-    ).rejects.toThrow(/bunx @puppeteer\/browsers install chrome@152/);
     expect(state.launches).toEqual([]);
   });
 
@@ -213,10 +207,7 @@ describe("agent-drivers: Commands and exit codes - the browser shell", () => {
     });
     state.pageListeners.get("pageerror")?.(new Error("render failed"));
 
-    expect(session.consoleErrors).toEqual([
-      "TypeError: boom",
-      "pageerror: Error: render failed",
-    ]);
+    expect(session.consoleErrors).toEqual(["TypeError: boom", "pageerror: Error: render failed"]);
 
     await session.close();
   });
@@ -240,12 +231,8 @@ describe("agent-drivers: Commands and exit codes - the browser shell", () => {
     const listener = (): void => undefined;
     session.webmcp.on("toolinvoked", listener);
     session.webmcp.off?.("toolinvoked", listener);
-    expect(
-      (state.webmcp as ReturnType<typeof nativeWebmcp>).subscribed,
-    ).toEqual(["toolinvoked"]);
-    expect(
-      (state.webmcp as ReturnType<typeof nativeWebmcp>).unsubscribed,
-    ).toEqual(["toolinvoked"]);
+    expect((state.webmcp as ReturnType<typeof nativeWebmcp>).subscribed).toEqual(["toolinvoked"]);
+    expect((state.webmcp as ReturnType<typeof nativeWebmcp>).unsubscribed).toEqual(["toolinvoked"]);
 
     await session.close();
   });

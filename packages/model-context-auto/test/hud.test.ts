@@ -18,16 +18,12 @@ import {
 } from "../src/hud";
 import type { AutoToolInfo } from "../src/engine";
 
-const sleep = (ms = 0): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const hosts = (): Element[] => [...document.querySelectorAll(HUD_TAG)];
-const text = (): string =>
-  hosts()[0]?.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+const text = (): string => hosts()[0]?.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 const lines = (): string[] =>
-  [...(hosts()[0]?.shadowRoot?.querySelectorAll("li") ?? [])].map(
-    (li) => li.textContent ?? "",
-  );
+  [...(hosts()[0]?.shadowRoot?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
 
 const panels: HudController[] = [];
 const registries: Registry[] = [];
@@ -49,10 +45,7 @@ const mount = (options: Parameters<typeof mountHud>[0]): HudController => {
   return panel;
 };
 
-const tool = (
-  name: string,
-  over: Partial<AutoToolInfo> = {},
-): AutoToolInfo => ({
+const tool = (name: string, over: Partial<AutoToolInfo> = {}): AutoToolInfo => ({
   name,
   kind: "button",
   status: "registered",
@@ -154,11 +147,7 @@ describe("The HUD", () => {
     fakes.push(fake);
     registries.push(registry);
 
-    const panel = mountHudFor(
-      registry,
-      () => [tool("clear_completed")],
-      "[test]",
-    );
+    const panel = mountHudFor(registry, () => [tool("clear_completed")], "[test]");
     if (panel) panels.push(panel);
     expect(panel).not.toBeNull();
     const host = hosts()[0];
@@ -191,9 +180,7 @@ describe("The HUD", () => {
     dismiss.click();
 
     expect(hosts()).toHaveLength(0);
-    expect(fake.tools().map((entry) => entry.name)).toEqual([
-      "clear_completed",
-    ]);
+    expect(fake.tools().map((entry) => entry.name)).toEqual(["clear_completed"]);
     // A second removal, and updates after it, are no-ops.
     dismiss.click();
     registry.acquire({
@@ -247,11 +234,9 @@ describe("The HUD", () => {
   it("reports a page that refuses the panel as a warning, and returns null", () => {
     const { registry } = context();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const attachShadow = vi
-      .spyOn(Element.prototype, "attachShadow")
-      .mockImplementation(() => {
-        throw new Error("placeholder: shadow root refused");
-      });
+    const attachShadow = vi.spyOn(Element.prototype, "attachShadow").mockImplementation(() => {
+      throw new Error("placeholder: shadow root refused");
+    });
     try {
       expect(mountHudFor(registry, () => [], "[test]")).toBeNull();
       expect(hosts()).toHaveLength(0);

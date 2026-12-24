@@ -83,9 +83,7 @@ describe("Registry notifications cost no DOM work", () => {
     expect(h.names()).toHaveLength(40);
     expect(controller.tools()).toHaveLength(40);
     expect(
-      controller
-        .tools()
-        .every((tool) => tool.status === "registered" && tool.reason === null),
+      controller.tools().every((tool) => tool.status === "registered" && tool.reason === null),
     ).toBe(true);
   });
 
@@ -98,15 +96,12 @@ describe("Registry notifications cost no DOM work", () => {
       await h.fake.settle();
       const held = h.names();
       expect(held).toHaveLength(8);
-      expect(controller.tools().some((tool) => tool.reason === "capped")).toBe(
-        true,
-      );
+      expect(controller.tools().some((tool) => tool.reason === "capped")).toBe(true);
 
       const authored = h.registry.acquire(
         {
           name: "placeholder_authored_tool",
-          description:
-            "placeholder authored tool that shares no name with a derived one",
+          description: "placeholder authored tool that shares no name with a derived one",
           execute: () => ({ ok: true }),
         },
         { source: "app", owner: "PlaceholderComponent" },
@@ -205,16 +200,13 @@ describe("A subtree ignored after a notification is seen by the next scan", () =
     await h.fake.settle();
     expect(h.names()).toEqual(["clear_completed"]);
 
-    h.container
-      .querySelector('[data-testid="toolbar"]')!
-      .setAttribute("data-webmcp", "ignore");
+    h.container.querySelector('[data-testid="toolbar"]')!.setAttribute("data-webmcp", "ignore");
 
     // A notification of its own: the engine re-reads the claims, not the page.
     const unrelated = h.registry.acquire(
       {
         name: "placeholder_authored_tool",
-        description:
-          "placeholder authored tool that shares no name with a derived one",
+        description: "placeholder authored tool that shares no name with a derived one",
         execute: () => ({ ok: true }),
       },
       { source: "app", owner: "PlaceholderComponent" },

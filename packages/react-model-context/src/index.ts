@@ -10,12 +10,7 @@ export {
   useRegistry,
   useTouched,
 } from "./context";
-export type {
-  ModelContextProviderProps,
-  ScopeValue,
-  ToolHost,
-  TouchedMarker,
-} from "./context";
+export type { ModelContextProviderProps, ScopeValue, ToolHost, TouchedMarker } from "./context";
 
 export {
   sanitizeToolName,
@@ -49,19 +44,11 @@ export {
   useRegistryActivity,
   useRegistryPresence,
 } from "./agent/provider";
-export type {
-  AgentProviderProps,
-  AgentStores,
-  ConfirmationHostProps,
-} from "./agent/provider";
+export type { AgentProviderProps, AgentStores, ConfirmationHostProps } from "./agent/provider";
 
 // ---- re-exports of the framework-free core ---------------------------------
 
-export {
-  CHANGE_BUDGET,
-  TOOL_NAME_PATTERN,
-  createRegistry,
-} from "model-context";
+export { CHANGE_BUDGET, TOOL_NAME_PATTERN, createRegistry } from "model-context";
 export type {
   AcquireOptions,
   AdapterKind,

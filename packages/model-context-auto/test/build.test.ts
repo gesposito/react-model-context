@@ -27,10 +27,7 @@ const newestMtime = (dir: string): number => {
   let newest = 0;
   for (const item of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, item.name);
-    newest = Math.max(
-      newest,
-      item.isDirectory() ? newestMtime(path) : statSync(path).mtimeMs,
-    );
+    newest = Math.max(newest, item.isDirectory() ? newestMtime(path) : statSync(path).mtimeMs);
   }
   return newest;
 };

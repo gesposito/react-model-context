@@ -5,19 +5,11 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { renderToString } from "react-dom/server";
-import {
-  createRegistry,
-  type AgentActivityEntry,
-  type Registry,
-} from "model-context";
+import { createRegistry, type AgentActivityEntry, type Registry } from "model-context";
 import { createFakeModelContext } from "model-context/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModelContextProvider } from "../src/context";
-import {
-  useAgentSubmit,
-  type AgentSubmitEvent,
-  type AgentSubmitOptions,
-} from "../src/jsx/index";
+import { useAgentSubmit, type AgentSubmitEvent, type AgentSubmitOptions } from "../src/jsx/index";
 
 /** A submit event shaped like Chrome's agent-invoked one, recording the order of the bridge calls. */
 function agentSubmitEvent(order: string[]) {
@@ -98,14 +90,8 @@ function TimerForm({
 }
 
 /** The form of the feed scenario: one `minutes` field and nothing else. */
-function MinutesForm({
-  handler,
-}: {
-  handler?: (form: HTMLFormElement) => unknown;
-}) {
-  const onSubmit = useAgentSubmit((form) =>
-    handler ? handler(form) : { ok: true },
-  );
+function MinutesForm({ handler }: { handler?: (form: HTMLFormElement) => unknown }) {
+  const onSubmit = useAgentSubmit((form) => (handler ? handler(form) : { ok: true }));
   return (
     <form
       toolname="start_timer"
@@ -113,11 +99,7 @@ function MinutesForm({
       onSubmit={onSubmit}
       data-testid="minimal"
     >
-      <input
-        name="minutes"
-        defaultValue="5"
-        toolparamdescription="Minutes on the clock"
-      />
+      <input name="minutes" defaultValue="5" toolparamdescription="Minutes on the clock" />
     </form>
   );
 }
@@ -133,21 +115,17 @@ describe("declarative-forms", () => {
       const form = screen.getByTestId("form");
       expect(form.getAttribute("toolname")).toBe("start_timer");
       expect(form.getAttribute("tooltitle")).toBe("Start timer");
-      expect(form.getAttribute("tooldescription")).toBe(
-        "Starts the phase timer.",
-      );
+      expect(form.getAttribute("tooldescription")).toBe("Starts the phase timer.");
       expect(form.getAttribute("toolautosubmit")).toBe("");
       const input = form.querySelector("input")!;
       expect(input.getAttribute("toolparamtitle")).toBe("Minutes");
-      expect(input.getAttribute("toolparamdescription")).toBe(
-        "Minutes on the clock",
+      expect(input.getAttribute("toolparamdescription")).toBe("Minutes on the clock");
+      expect(form.querySelector("select")!.getAttribute("toolparamdescription")).toBe(
+        "Sound at the end",
       );
-      expect(
-        form.querySelector("select")!.getAttribute("toolparamdescription"),
-      ).toBe("Sound at the end");
-      expect(
-        form.querySelector("textarea")!.getAttribute("toolparamdescription"),
-      ).toBe("Shown under the timer");
+      expect(form.querySelector("textarea")!.getAttribute("toolparamdescription")).toBe(
+        "Shown under the timer",
+      );
     });
   });
 
@@ -284,8 +262,7 @@ describe("declarative-forms", () => {
         screen.getByTestId("minimal").dispatchEvent(event);
         await event.responded;
       });
-      const feed: readonly AgentActivityEntry[] =
-        registry.activity.getSnapshot();
+      const feed: readonly AgentActivityEntry[] = registry.activity.getSnapshot();
       expect(feed).toHaveLength(1);
       expect(feed[0]).toMatchObject({
         tool: "start_timer",

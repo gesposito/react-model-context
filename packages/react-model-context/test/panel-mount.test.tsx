@@ -5,14 +5,9 @@ import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRegistry, type Registry } from "../src/index";
 import { HOST_TAG, mountAgentPanel } from "../src/panel/index";
-import {
-  createFakeModelContext,
-  type FakeModelContext,
-} from "model-context/testing";
+import { createFakeModelContext, type FakeModelContext } from "model-context/testing";
 
-const hosts = (): HTMLElement[] => [
-  ...document.querySelectorAll<HTMLElement>(HOST_TAG),
-];
+const hosts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(HOST_TAG)];
 
 const host = (): HTMLElement => {
   const found = hosts()[0];
@@ -27,9 +22,9 @@ const q = (selector: string): HTMLElement => {
 };
 
 const toolNames = (): string[] =>
-  [
-    ...(host().shadowRoot?.querySelectorAll(".rmc-tool .rmc-tool-name") ?? []),
-  ].map((el) => el.textContent ?? "");
+  [...(host().shadowRoot?.querySelectorAll(".rmc-tool .rmc-tool-name") ?? [])].map(
+    (el) => el.textContent ?? "",
+  );
 
 describe("mountAgentPanel", () => {
   let fake: FakeModelContext;
@@ -91,9 +86,7 @@ describe("mountAgentPanel", () => {
       });
       expect(hosts()).toHaveLength(0);
       expect(holder.children).toHaveLength(0);
-      expect(() => mountAgentPanel("#nothing-here")).toThrow(
-        /no element matches/,
-      );
+      expect(() => mountAgentPanel("#nothing-here")).toThrow(/no element matches/);
     } finally {
       holder.remove();
     }

@@ -31,9 +31,7 @@ const isEventTarget = (value: object): boolean =>
  * alone cannot tell the two apart; the marker can. `Symbol.for` keeps it one
  * key across two copies of this package in the same page.
  */
-export const POLYFILL_MARKER: unique symbol = Symbol.for(
-  "model-context.polyfill",
-);
+export const POLYFILL_MARKER: unique symbol = Symbol.for("model-context.polyfill");
 
 /**
  * Classifies a `modelContext` object. A context carrying `POLYFILL_MARKER` is
@@ -46,8 +44,7 @@ export function detectClient(modelContext: unknown): ClientKind {
   if (!hasRegisterTool(modelContext)) return "none";
   const target = modelContext as object;
   if (POLYFILL_MARKER in target) return "polyfill";
-  if ("codexGetTools" in target && !isEventTarget(target))
-    return "chatgpt-shim";
+  if ("codexGetTools" in target && !isEventTarget(target)) return "chatgpt-shim";
   if (isEventTarget(target)) return "chrome-native";
   return "polyfill";
 }
@@ -63,8 +60,7 @@ export function findModelContext(): ModelContextLike | undefined {
     if (hasRegisterTool(fromDocument)) return fromDocument;
   }
   if (typeof navigator !== "undefined") {
-    const fromNavigator = (navigator as { modelContext?: unknown })
-      .modelContext;
+    const fromNavigator = (navigator as { modelContext?: unknown }).modelContext;
     if (hasRegisterTool(fromNavigator)) return fromNavigator;
   }
   return undefined;
@@ -84,9 +80,7 @@ export function originAgentClusterState(): boolean | undefined {
 
 /** `true` when `SubmitEvent.prototype.respondWith` exists (Chrome's declarative tool forms). */
 export function supportsDeclarativeTools(): boolean {
-  return (
-    typeof SubmitEvent !== "undefined" && "respondWith" in SubmitEvent.prototype
-  );
+  return typeof SubmitEvent !== "undefined" && "respondWith" in SubmitEvent.prototype;
 }
 
 export const SERVER_SUPPORT_SNAPSHOT: SupportSnapshot = Object.freeze({
@@ -127,9 +121,7 @@ export interface SupportStore {
  * `pollIntervalMs` (500 ms x 20, long enough for an extension to inject a shim
  * after load) and settles on `'unavailable'`.
  */
-export function createSupportStore(
-  options: SupportStoreOptions = {},
-): SupportStore {
+export function createSupportStore(options: SupportStoreOptions = {}): SupportStore {
   const resolve = options.resolve ?? findModelContext;
   const pollIntervalMs = options.pollIntervalMs ?? 500;
   const pollAttempts = options.pollAttempts ?? 20;
@@ -140,8 +132,7 @@ export function createSupportStore(
   let interested = 0;
 
   const publish = (next: SupportSnapshot): void => {
-    if (next.status === snapshot.status && next.client === snapshot.client)
-      return;
+    if (next.status === snapshot.status && next.client === snapshot.client) return;
     snapshot = Object.freeze(next);
     for (const listener of [...listeners]) listener();
   };
@@ -184,8 +175,7 @@ export function createSupportStore(
     if (snapshot.status !== "available" && timer === null && !probe()) {
       if (attempts >= pollAttempts)
         publish({ status: "unavailable", client: "none", supported: false });
-      else if (snapshot.status === "unknown")
-        timer = setTimeout(poll, pollIntervalMs);
+      else if (snapshot.status === "unknown") timer = setTimeout(poll, pollIntervalMs);
     }
     return () => {
       if (!active) return;

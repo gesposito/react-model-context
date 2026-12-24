@@ -28,8 +28,7 @@ export interface ConfirmationInput {
 }
 
 export type ConfirmationResult =
-  | { confirmed: true; reason?: undefined }
-  | { confirmed: false; reason: string };
+  { confirmed: true; reason?: undefined } | { confirmed: false; reason: string };
 
 /** What a confirmation host renders and answers. */
 export interface ConfirmationRequest {
@@ -68,8 +67,7 @@ export const confirmWithoutHost = (): Promise<ConfirmationResult> =>
   Promise.resolve({ confirmed: false, reason: AWAITING_USER_CONFIRMATION });
 
 /** How a request was settled, as recorded on the activity entry. */
-export type ConfirmationOutcome =
-  "confirmed" | "declined" | "timed_out" | "unhosted";
+export type ConfirmationOutcome = "confirmed" | "declined" | "timed_out" | "unhosted";
 
 export interface ConfirmationStoreOptions {
   /** Wait applied to a request that gives no `timeoutMs` (default 15,000). */
@@ -85,10 +83,7 @@ export interface ConfirmationOrigin {
 
 export interface ConfirmationStore {
   /** Queues a request; resolves when answered, timed out, or at once when no host is attached. */
-  request(
-    input: ConfirmationInput,
-    origin: ConfirmationOrigin,
-  ): Promise<ConfirmationResult>;
+  request(input: ConfirmationInput, origin: ConfirmationOrigin): Promise<ConfirmationResult>;
   /** Marks a host as mounted; returns the function that unmounts it. */
   attachHost(): () => void;
   hostCount(): number;
@@ -107,11 +102,8 @@ let requestCounter = 0;
  * components may be mounted to answer; the queue is a frozen array replaced on
  * change, so an external-store subscriber sees a new reference per change.
  */
-export function createConfirmationStore(
-  options: ConfirmationStoreOptions = {},
-): ConfirmationStore {
-  const defaultTimeoutMs =
-    options.defaultTimeoutMs ?? DEFAULT_CONFIRM_TIMEOUT_MS;
+export function createConfirmationStore(options: ConfirmationStoreOptions = {}): ConfirmationStore {
+  const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_CONFIRM_TIMEOUT_MS;
   const listeners = new Set<() => void>();
   const expirers = new Map<string, () => void>();
   let queue: readonly ConfirmationRequest[] = Object.freeze([]);
@@ -135,10 +127,7 @@ export function createConfirmationStore(
     return new Promise<ConfirmationResult>((resolve) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
-      const settle = (
-        outcome: ConfirmationOutcome,
-        result: ConfirmationResult,
-      ): void => {
+      const settle = (outcome: ConfirmationOutcome, result: ConfirmationResult): void => {
         if (settled) return;
         settled = true;
         if (timer !== null) clearTimeout(timer);

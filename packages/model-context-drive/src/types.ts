@@ -32,8 +32,7 @@ export interface WebmcpExecuteResult {
   readonly errorText?: string | null;
 }
 
-export type WebmcpEventName =
-  "toolsadded" | "toolsremoved" | "toolinvoked" | "toolresponded";
+export type WebmcpEventName = "toolsadded" | "toolsremoved" | "toolinvoked" | "toolresponded";
 
 /** One step of a drive. A steps script is a JSON array of these. */
 export type Step =

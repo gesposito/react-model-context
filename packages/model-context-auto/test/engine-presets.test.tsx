@@ -16,39 +16,34 @@ beforeEach(() => {
 afterEach(teardown);
 
 describe("Client parity", () => {
-  it.each(PRESETS)(
-    "registers the same sorted tool names on the %s preset",
-    async (preset) => {
-      const h = await setup(preset);
-      await h.render(<App />);
-      const controller = start(h);
-      await h.fake.settle();
+  it.each(PRESETS)("registers the same sorted tool names on the %s preset", async (preset) => {
+    const h = await setup(preset);
+    await h.render(<App />);
+    const controller = start(h);
+    await h.fake.settle();
 
-      expect(h.names().sort()).toEqual(CORE);
-      expect(
-        controller
-          .tools()
-          .map((tool) => tool.name)
-          .sort(),
-      ).toEqual(CORE);
+    expect(h.names().sort()).toEqual(CORE);
+    expect(
+      controller
+        .tools()
+        .map((tool) => tool.name)
+        .sort(),
+    ).toEqual(CORE);
 
-      const added = await h.call("add_todo", { text: "Buy milk" });
-      expect(added.ok).toBe(true);
-      await h.fake.settle();
+    const added = await h.call("add_todo", { text: "Buy milk" });
+    expect(added.ok).toBe(true);
+    await h.fake.settle();
 
-      expect(h.names().sort()).toEqual(FULL);
-      expect(h.fake.budget.disabled).toBe(false);
-      expect(h.warn).toEqual([]);
-    },
-  );
+    expect(h.names().sort()).toEqual(FULL);
+    expect(h.fake.budget.disabled).toBe(false);
+    expect(h.warn).toEqual([]);
+  });
 
   it("derives one tool set the three presets agree on, byte for byte", async () => {
     const seen: string[] = [];
     for (const preset of PRESETS) {
       const h = await setup(preset);
-      await h.render(
-        <App initial={[{ id: "a", title: "One", completed: false }]} />,
-      );
+      await h.render(<App initial={[{ id: "a", title: "One", completed: false }]} />);
       start(h);
       await h.fake.settle();
       seen.push(

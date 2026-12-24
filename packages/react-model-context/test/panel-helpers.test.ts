@@ -4,17 +4,8 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRegistry, type ToolDefinition } from "../src/index";
-import {
-  summarizeCauses,
-  useChangeBudget,
-  type BudgetEvent,
-} from "../src/panel/budget";
-import {
-  duration,
-  ellipsis,
-  relative,
-  splitToolName,
-} from "../src/panel/format";
+import { summarizeCauses, useChangeBudget, type BudgetEvent } from "../src/panel/budget";
+import { duration, ellipsis, relative, splitToolName } from "../src/panel/format";
 import {
   formatHotkey,
   hasCommandModifier,
@@ -23,12 +14,7 @@ import {
   matchesHotkey,
   parseHotkey,
 } from "../src/panel/hotkey";
-import {
-  matchesMedia,
-  NARROW_QUERY,
-  useMediaQuery,
-  useNow,
-} from "../src/panel/use-media";
+import { matchesMedia, NARROW_QUERY, useMediaQuery, useNow } from "../src/panel/use-media";
 import { createFakeModelContext } from "model-context/testing";
 
 const tool = (name: string): ToolDefinition<{ type: "object" }> => ({
@@ -39,8 +25,7 @@ const tool = (name: string): ToolDefinition<{ type: "object" }> => ({
 });
 
 /** One macrotask for the registry's tool-set observation, then the hook's 30 ms read. */
-const settle = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 60));
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
 
 describe("useChangeBudget", () => {
   afterEach(() => {
@@ -59,9 +44,7 @@ describe("useChangeBudget", () => {
       "vote.tally": "phase · vote",
       "selection.move": "selection",
     };
-    const { result } = renderHook(() =>
-      useChangeBudget(registry, (name) => groups[name]),
-    );
+    const { result } = renderHook(() => useChangeBudget(registry, (name) => groups[name]));
     expect(result.current.budget.changes).toBe(0);
 
     const first = registry.acquire(tool("board.snapshot"), { owner: "test" });
@@ -72,9 +55,7 @@ describe("useChangeBudget", () => {
     const cast = registry.acquire(tool("vote.cast"), { owner: "test" });
     const tally = registry.acquire(tool("vote.tally"), { owner: "test" });
     await act(async () => settle());
-    expect(
-      `${result.current.budget.changes} / ${result.current.budget.limit}`,
-    ).toBe("2 / 10");
+    expect(`${result.current.budget.changes} / ${result.current.budget.limit}`).toBe("2 / 10");
     expect(summarizeCauses(result.current.events)).toBe("mount · phase · vote");
 
     // A change that touches two groups at once is not any single one of them.
@@ -83,16 +64,12 @@ describe("useChangeBudget", () => {
     tally.release();
     await act(async () => settle());
     expect(result.current.budget.changes).toBe(3);
-    expect(summarizeCauses(result.current.events)).toBe(
-      "mount · phase · vote · tools",
-    );
+    expect(summarizeCauses(result.current.events)).toBe("mount · phase · vote · tools");
 
     // A name the catalog does not group counts as one too.
     registry.acquire(tool("extra.thing"), { owner: "test" });
     await act(async () => settle());
-    expect(summarizeCauses(result.current.events)).toBe(
-      "mount · phase · vote · tools ×2",
-    );
+    expect(summarizeCauses(result.current.events)).toBe("mount · phase · vote · tools ×2");
     expect(result.current.budget.descriptorBytes).toBeGreaterThan(0);
     first.release();
     registry.dispose();
@@ -105,9 +82,9 @@ describe("summarizeCauses", () => {
       causes.map((cause, i) => ({ n: i + 1, at: 0, cause }));
     expect(summarizeCauses([])).toBe("");
     expect(summarizeCauses(events("mount"))).toBe("mount");
-    expect(
-      summarizeCauses(events("mount", "vote", "selection", "selection")),
-    ).toBe("mount · vote · selection ×2");
+    expect(summarizeCauses(events("mount", "vote", "selection", "selection"))).toBe(
+      "mount · vote · selection ×2",
+    );
     expect(summarizeCauses(events("tools", "tools", "tools"))).toBe("tools ×3");
   });
 });
@@ -141,29 +118,14 @@ describe("hotkeys", () => {
   });
 
   it("matches an event only when every named modifier is held and no other, with mod per platform", () => {
-    const key = (init: KeyboardEventInit): KeyboardEvent =>
-      new KeyboardEvent("keydown", init);
+    const key = (init: KeyboardEventInit): KeyboardEvent => new KeyboardEvent("keydown", init);
     const mod = parseHotkey("mod+.")!;
-    expect(matchesHotkey(key({ key: ".", metaKey: true }), mod, true)).toBe(
-      true,
-    );
-    expect(matchesHotkey(key({ key: ".", ctrlKey: true }), mod, true)).toBe(
-      false,
-    );
-    expect(matchesHotkey(key({ key: ".", ctrlKey: true }), mod, false)).toBe(
-      true,
-    );
-    expect(
-      matchesHotkey(
-        key({ key: ".", ctrlKey: true, shiftKey: true }),
-        mod,
-        false,
-      ),
-    ).toBe(false);
+    expect(matchesHotkey(key({ key: ".", metaKey: true }), mod, true)).toBe(true);
+    expect(matchesHotkey(key({ key: ".", ctrlKey: true }), mod, true)).toBe(false);
+    expect(matchesHotkey(key({ key: ".", ctrlKey: true }), mod, false)).toBe(true);
+    expect(matchesHotkey(key({ key: ".", ctrlKey: true, shiftKey: true }), mod, false)).toBe(false);
     const shifted = parseHotkey("shift+k")!;
-    expect(
-      matchesHotkey(key({ key: "K", shiftKey: true }), shifted, false),
-    ).toBe(true);
+    expect(matchesHotkey(key({ key: "K", shiftKey: true }), shifted, false)).toBe(true);
     expect(matchesHotkey(key({ key: "k" }), shifted, false)).toBe(false);
     expect(hasCommandModifier(mod)).toBe(true);
     expect(hasCommandModifier(shifted)).toBe(false);
@@ -234,9 +196,7 @@ describe("media hooks", () => {
   it("answer false where `matchMedia` is missing and follow it where it is present", () => {
     delete (window as { matchMedia?: unknown }).matchMedia;
     expect(matchesMedia(NARROW_QUERY)).toBe(false);
-    expect(renderHook(() => useMediaQuery(NARROW_QUERY)).result.current).toBe(
-      false,
-    );
+    expect(renderHook(() => useMediaQuery(NARROW_QUERY)).result.current).toBe(false);
     cleanup();
 
     const listeners = new Set<() => void>();
@@ -245,20 +205,14 @@ describe("media hooks", () => {
         matches: query === NARROW_QUERY,
         media: query,
         onchange: null,
-        addEventListener: (_type: string, listener: () => void) =>
-          listeners.add(listener),
-        removeEventListener: (_type: string, listener: () => void) =>
-          listeners.delete(listener),
+        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
         dispatchEvent: () => false,
       }) as unknown as MediaQueryList) as typeof window.matchMedia;
     expect(matchesMedia(NARROW_QUERY)).toBe(true);
-    expect(renderHook(() => useMediaQuery(NARROW_QUERY)).result.current).toBe(
-      true,
-    );
+    expect(renderHook(() => useMediaQuery(NARROW_QUERY)).result.current).toBe(true);
     expect(listeners.size).toBe(1);
-    expect(
-      renderHook(() => useMediaQuery("(min-height: 1000px)")).result.current,
-    ).toBe(false);
+    expect(renderHook(() => useMediaQuery("(min-height: 1000px)")).result.current).toBe(false);
   });
 
   it("reads the clock only while active", async () => {

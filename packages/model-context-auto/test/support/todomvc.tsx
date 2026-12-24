@@ -8,20 +8,10 @@
 // would, so React processes the synthesised events outside act(); the act
 // environment flag the shared setup turns on is off for every file that
 // imports this one.
-import React, {
-  memo,
-  useCallback,
-  useReducer,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import React, { memo, useCallback, useReducer, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import {
-  createRegistry,
-  type Registry,
-  type RegistryOptions,
-} from "model-context";
+import { createRegistry, type Registry, type RegistryOptions } from "model-context";
 import {
   createFakeModelContext,
   type FakeModelContext,
@@ -40,8 +30,7 @@ declare global {
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = false;
 
-export const sleep = (ms = 0): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface Todo {
   id: string;
@@ -69,20 +58,14 @@ const reducer = (state: Todo[], action: Action): Todo[] => {
         completed: false,
       });
     case "update":
-      return state.map((t) =>
-        t.id === action.id ? { ...t, title: action.title } : t,
-      );
+      return state.map((t) => (t.id === action.id ? { ...t, title: action.title } : t));
     case "remove":
       return state.filter((t) => t.id !== action.id);
     case "toggle":
-      return state.map((t) =>
-        t.id === action.id ? { ...t, completed: !t.completed } : t,
-      );
+      return state.map((t) => (t.id === action.id ? { ...t, completed: !t.completed } : t));
     case "toggleAll":
       return state.map((t) =>
-        t.completed === action.completed
-          ? t
-          : { ...t, completed: action.completed },
+        t.completed === action.completed ? t : { ...t, completed: action.completed },
       );
     case "clearCompleted":
       return state.filter((t) => !t.completed);
@@ -103,14 +86,7 @@ function Entry(props: {
   onBlur?: (value: string) => void;
   editing?: boolean;
 }) {
-  const {
-    onSubmit,
-    label,
-    placeholder,
-    defaultValue,
-    onBlur,
-    editing = false,
-  } = props;
+  const { onSubmit, label, placeholder, defaultValue, onBlur, editing = false } = props;
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (event.key !== "Enter") return;
@@ -122,8 +98,7 @@ function Entry(props: {
     [onSubmit, editing],
   );
   const handleBlur = useCallback(
-    (event: React.FocusEvent<HTMLInputElement>) =>
-      onBlur?.(event.currentTarget.value.trim()),
+    (event: React.FocusEvent<HTMLInputElement>) => onBlur?.(event.currentTarget.value.trim()),
     [onBlur],
   );
   return (
@@ -157,9 +132,7 @@ const Item = memo(function Item({
     [editing, dispatch, todo.id],
   );
   return (
-    <li
-      className={`${todo.completed ? "completed" : ""} ${editing ? "editing" : ""}`.trim()}
-    >
+    <li className={`${todo.completed ? "completed" : ""} ${editing ? "editing" : ""}`.trim()}>
       <div className="view">
         <input
           className="toggle"
@@ -197,11 +170,7 @@ function Main({
   route: string;
 }) {
   const visible = todos.filter((t) =>
-    route === "/active"
-      ? !t.completed
-      : route === "/completed"
-        ? t.completed
-        : true,
+    route === "/active" ? !t.completed : route === "/completed" ? t.completed : true,
   );
   return (
     <main className="main" hidden={todos.length === 0}>
@@ -210,9 +179,7 @@ function Main({
         type="checkbox"
         id="toggle-all"
         checked={visible.length > 0 && visible.every((t) => t.completed)}
-        onChange={(event) =>
-          dispatch({ type: "toggleAll", completed: event.target.checked })
-        }
+        onChange={(event) => dispatch({ type: "toggleAll", completed: event.target.checked })}
       />
       <label htmlFor="toggle-all">Toggle All Input</label>
       <ul className="todo-list">
@@ -250,10 +217,7 @@ function Footer({
           </a>
         </li>
         <li>
-          <a
-            className={route === "/completed" ? "selected" : ""}
-            href="#/completed"
-          >
+          <a className={route === "/completed" ? "selected" : ""} href="#/completed">
             Completed
           </a>
         </li>
@@ -269,28 +233,15 @@ function Footer({
   );
 }
 
-export function App({
-  initial = [],
-  children,
-}: {
-  initial?: Todo[];
-  children?: React.ReactNode;
-}) {
+export function App({ initial = [], children }: { initial?: Todo[]; children?: React.ReactNode }) {
   const [todos, dispatch] = useReducer(reducer, initial);
   const route = useSyncExternalStore(subscribeHash, readRoute, () => "/");
-  const add = useCallback(
-    (title: string) => dispatch({ type: "add", title }),
-    [],
-  );
+  const add = useCallback((title: string) => dispatch({ type: "add", title }), []);
   return (
     <>
       <header className="header">
         <h1>todos</h1>
-        <Entry
-          onSubmit={add}
-          label="New Todo Input"
-          placeholder="What needs to be done?"
-        />
+        <Entry onSubmit={add} label="New Todo Input" placeholder="What needs to be done?" />
       </header>
       <Main todos={todos} dispatch={dispatch} route={route} />
       <Footer todos={todos} dispatch={dispatch} route={route} />
@@ -301,12 +252,7 @@ export function App({
 
 /** The four tools an empty list yields, and the seven a list with a row yields. */
 export const CORE = ["add_todo", "clear_completed", "list_todos", "set_filter"];
-export const FULL = [
-  ...CORE,
-  "delete_todo",
-  "edit_todo",
-  "set_todo_completed",
-].sort();
+export const FULL = [...CORE, "delete_todo", "edit_todo", "set_todo_completed"].sort();
 
 export interface Harness {
   fake: FakeModelContext;

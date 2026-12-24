@@ -1,9 +1,4 @@
-import type {
-  WebmcpEventName,
-  WebmcpExecuteResult,
-  WebmcpLike,
-  WebmcpTool,
-} from "../src/types.js";
+import type { WebmcpEventName, WebmcpExecuteResult, WebmcpLike, WebmcpTool } from "../src/types.js";
 
 export interface StubToolOptions {
   name: string;
@@ -28,9 +23,7 @@ export interface StubWebmcp extends WebmcpLike {
   listenerCount(event: WebmcpEventName): number;
 }
 
-export const stubWebmcp = (
-  tools: readonly StubToolOptions[] = [],
-): StubWebmcp => {
+export const stubWebmcp = (tools: readonly StubToolOptions[] = []): StubWebmcp => {
   const listeners = new Map<WebmcpEventName, Set<(payload: unknown) => void>>();
   const inputs: unknown[] = [];
   const describe = (options: StubToolOptions): WebmcpTool => ({
@@ -64,8 +57,7 @@ export const stubWebmcp = (
       listeners.get(event)?.delete(listener);
     },
     emit: (event, payload) => {
-      for (const listener of [...(listeners.get(event) ?? [])])
-        listener(payload);
+      for (const listener of [...(listeners.get(event) ?? [])]) listener(payload);
     },
     listenerCount: (event) => listeners.get(event)?.size ?? 0,
   };

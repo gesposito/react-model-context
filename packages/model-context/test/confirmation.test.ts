@@ -63,9 +63,7 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
       invocationId: "inv_1",
     });
     expect(pending.id).toMatch(/^confirm_\d+$/);
-    expect(pending.expiresAt - pending.createdAt).toBe(
-      DEFAULT_CONFIRM_TIMEOUT_MS,
-    );
+    expect(pending.expiresAt - pending.createdAt).toBe(DEFAULT_CONFIRM_TIMEOUT_MS);
     expect(store.getQueue()).toEqual([pending]);
     pending.confirm();
     await expect(answer).resolves.toEqual({ confirmed: true });
@@ -77,10 +75,7 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
     const outcomes: Array<[ConfirmationOutcome, string | undefined]> = [];
     const store = createConfirmationStore();
     store.attachHost();
-    const answer = store.request(
-      { title: "Clear?" },
-      originOf("clear", outcomes),
-    );
+    const answer = store.request({ title: "Clear?" }, originOf("clear", outcomes));
     store.getPending()!.decline("  not yet  ");
     await expect(answer).resolves.toEqual({
       confirmed: false,
@@ -92,19 +87,13 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
   it("declines with DECLINED_BY_USER when no reason is typed", async () => {
     const store = createConfirmationStore();
     store.attachHost();
-    const blank = store.request(
-      { title: "Clear?" },
-      { tool: "clear", invocationId: null },
-    );
+    const blank = store.request({ title: "Clear?" }, { tool: "clear", invocationId: null });
     store.getPending()!.decline("   ");
     await expect(blank).resolves.toEqual({
       confirmed: false,
       reason: DECLINED_BY_USER,
     });
-    const missing = store.request(
-      { title: "Clear?" },
-      { tool: "clear", invocationId: null },
-    );
+    const missing = store.request({ title: "Clear?" }, { tool: "clear", invocationId: null });
     store.getPending()!.decline();
     await expect(missing).resolves.toEqual({
       confirmed: false,
@@ -118,10 +107,7 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
     const outcomes: Array<[ConfirmationOutcome, string | undefined]> = [];
     const store = createConfirmationStore({ defaultTimeoutMs: 50 });
     store.attachHost();
-    const answer = store.request(
-      { title: "Clear?" },
-      originOf("clear", outcomes),
-    );
+    const answer = store.request({ title: "Clear?" }, originOf("clear", outcomes));
     vi.advanceTimersByTime(49);
     expect(store.getPending()).not.toBeNull();
     vi.advanceTimersByTime(1);
@@ -153,9 +139,7 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
     const outcomes: Array<[ConfirmationOutcome, string | undefined]> = [];
     const store = createConfirmationStore();
     expect(store.hostCount()).toBe(0);
-    await expect(
-      store.request({ title: "Clear?" }, originOf("clear", outcomes)),
-    ).resolves.toEqual({
+    await expect(store.request({ title: "Clear?" }, originOf("clear", outcomes))).resolves.toEqual({
       confirmed: false,
       reason: AWAITING_USER_CONFIRMATION,
     });
@@ -171,10 +155,7 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
     detachFirst();
     detachFirst();
     expect(store.hostCount()).toBe(1);
-    const queued = store.request(
-      { title: "Clear?" },
-      { tool: "clear", invocationId: null },
-    );
+    const queued = store.request({ title: "Clear?" }, { tool: "clear", invocationId: null });
     expect(store.getPending()).not.toBeNull();
     store.getPending()!.confirm();
     await expect(queued).resolves.toEqual({ confirmed: true });
@@ -191,14 +172,8 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
     const outcomes: Array<[ConfirmationOutcome, string | undefined]> = [];
     const store = createConfirmationStore();
     store.attachHost();
-    const first = store.request(
-      { title: "Clear?" },
-      originOf("clear", outcomes),
-    );
-    const second = store.request(
-      { title: "Move?" },
-      originOf("move", outcomes),
-    );
+    const first = store.request({ title: "Clear?" }, originOf("clear", outcomes));
+    const second = store.request({ title: "Move?" }, originOf("move", outcomes));
     expect(store.getQueue()).toHaveLength(2);
     const stale = store.getPending()!;
     store.dispose();
@@ -210,10 +185,7 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
       confirmed: false,
       reason: AWAITING_USER_CONFIRMATION,
     });
-    expect(outcomes.map(([outcome]) => outcome)).toEqual([
-      "timed_out",
-      "timed_out",
-    ]);
+    expect(outcomes.map(([outcome]) => outcome)).toEqual(["timed_out", "timed_out"]);
     stale.confirm();
     await expect(first).resolves.toEqual({
       confirmed: false,
@@ -227,10 +199,7 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
     store.attachHost();
     const seen: Array<readonly unknown[]> = [];
     const unsubscribe = store.subscribe(() => seen.push(store.getQueue()));
-    const answer = store.request(
-      { title: "Clear?" },
-      { tool: "clear", invocationId: null },
-    );
+    const answer = store.request({ title: "Clear?" }, { tool: "clear", invocationId: null });
     expect(seen).toHaveLength(1);
     expect(Object.isFrozen(seen[0])).toBe(true);
     store.getPending()!.confirm();
@@ -238,10 +207,7 @@ describe("collaboration-layer: ctx.confirm outcomes (the store behind it)", () =
     expect(seen).toHaveLength(2);
     expect(seen[0]).not.toBe(seen[1]);
     unsubscribe();
-    const again = store.request(
-      { title: "Again?" },
-      { tool: "clear", invocationId: null },
-    );
+    const again = store.request({ title: "Again?" }, { tool: "clear", invocationId: null });
     store.getPending()!.confirm();
     await again;
     expect(seen).toHaveLength(2);

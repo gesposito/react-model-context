@@ -3,17 +3,10 @@
 // sit inside an MCP content envelope. Everything below is the shape the
 // transcript promises a reader, whichever browser produced it.
 import { describe, expect, it } from "vitest";
-import {
-  createTranscript,
-  describeTool,
-  parseSchema,
-  unwrapResult,
-} from "../src/transcript.js";
+import { createTranscript, describeTool, parseSchema, unwrapResult } from "../src/transcript.js";
 import type { WebmcpTool } from "../src/types.js";
 
-const stubTool = (
-  overrides: Partial<WebmcpTool> & { name: string },
-): WebmcpTool => ({
+const stubTool = (overrides: Partial<WebmcpTool> & { name: string }): WebmcpTool => ({
   execute: async () => ({ status: "success", output: "{}" }),
   ...overrides,
 });
@@ -41,9 +34,7 @@ describe("agent-drivers: Transcript shape - result unwrapped", () => {
   });
 
   it("keeps the envelope's text when the text is not JSON", () => {
-    expect(unwrapResult({ content: [{ text: "claimed t4" }] })).toBe(
-      "claimed t4",
-    );
+    expect(unwrapResult({ content: [{ text: "claimed t4" }] })).toBe("claimed t4");
   });
 
   it("keeps a plain string that is not JSON", () => {

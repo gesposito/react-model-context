@@ -99,10 +99,7 @@ describe("agent-drivers: Commands and exit codes", () => {
   it("calls one tool with the JSON argument and exits 0", async () => {
     const test = harness();
 
-    const code = await runCli(
-      ["call", URL, "item.claim", '{"id":"t4"}'],
-      test.deps,
-    );
+    const code = await runCli(["call", URL, "item.claim", '{"id":"t4"}'], test.deps);
 
     expect(code).toBe(0);
     expect(test.transcript().calls).toMatchObject([
@@ -148,8 +145,7 @@ describe("agent-drivers: Commands and exit codes", () => {
 
   it("exits 1 when a run script calls a tool the page does not list", async () => {
     const test = harness([CLAIM], {
-      readFile: async () =>
-        JSON.stringify([{ list: true }, { call: "item.close" }]),
+      readFile: async () => JSON.stringify([{ list: true }, { call: "item.close" }]),
     });
 
     expect(await runCli(["run", URL, "steps.json"], test.deps)).toBe(1);
@@ -302,10 +298,7 @@ describe("agent-drivers: Watch reports events until interrupted", () => {
       input: { id: "t4" },
     });
     const transcript = test.transcript();
-    expect(transcript.events.map((event) => event.type)).toEqual([
-      "toolsadded",
-      "toolinvoked",
-    ]);
+    expect(transcript.events.map((event) => event.type)).toEqual(["toolsadded", "toolinvoked"]);
     expect(transcript.tools.map((tool) => tool.name)).toEqual(["item.claim"]);
     expect(test.closed()).toBe(1);
   });

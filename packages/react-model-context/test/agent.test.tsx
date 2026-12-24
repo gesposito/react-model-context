@@ -2,13 +2,7 @@
 // registry provider, and what it links onto the entry the registry's feed opens
 // for a call — the invocation id the hooks assign, the ids of `ctx.touched()`
 // and how the human answered `ctx.confirm`.
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode, useContext, useEffect, type ReactNode } from "react";
 import {
   AWAITING_USER_CONFIRMATION,
@@ -36,17 +30,8 @@ import {
   useAgentPresence,
   useConfirmationRequest,
 } from "../src/agent/provider";
-import {
-  getDefaultRegistry,
-  ModelContextProvider,
-  useRegistry,
-  useTouched,
-} from "../src/context";
-import {
-  useWebMCPTool,
-  type ToolExecuteContext,
-  type WebMCPToolDefinition,
-} from "../src/hooks";
+import { getDefaultRegistry, ModelContextProvider, useRegistry, useTouched } from "../src/context";
+import { useWebMCPTool, type ToolExecuteContext, type WebMCPToolDefinition } from "../src/hooks";
 
 const PRESETS: FakePreset[] = ["chrome152", "chatgpt"];
 
@@ -146,9 +131,7 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
       await fake.settle();
       expect(seen.registry).not.toBe(outer.current);
       expect(seen.registry!.activity).toBe(outer.current!.activity);
-      expect(seen.registry!.getModelContext()).toBe(
-        outer.current!.getModelContext(),
-      );
+      expect(seen.registry!.getModelContext()).toBe(outer.current!.getModelContext());
       expect(seen.registry!.getSnapshot()).toBe(outer.current!.getSnapshot());
       expect(outer.current!.isClaimed("ping")).toBe(true);
       await act(async () => {
@@ -175,9 +158,10 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
         await fake.executeTool("tick", { text: "3" });
         await fake.settle();
       });
-      expect(
-        seen.registry!.activity.getSnapshot().map((entry) => entry.args),
-      ).toEqual(['{"text":"2"}', '{"text":"3"}']);
+      expect(seen.registry!.activity.getSnapshot().map((entry) => entry.args)).toEqual([
+        '{"text":"2"}',
+        '{"text":"3"}',
+      ]);
     });
 
     it("cuts the argument summary of a registry it creates at maxArgsChars", async () => {
@@ -206,10 +190,7 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
       const outerFake = createFakeModelContext({ preset });
       try {
         render(
-          <ModelContextProvider
-            modelContext={outerFake.modelContext}
-            dev={false}
-          >
+          <ModelContextProvider modelContext={outerFake.modelContext} dev={false}>
             <AgentProvider registry={own}>
               <ReadRegistry />
               <ToolUnderTest name="ping" execute={() => ({ ok: true })} />
@@ -520,9 +501,7 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
             title: "Clear the board?",
             detail: "3 notes",
           });
-          return decision.confirmed
-            ? { ok: true, cleared: 3 }
-            : declined(decision.reason);
+          return decision.confirmed ? { ok: true, cleared: 3 } : declined(decision.reason);
         }}
       />
     );
@@ -540,18 +519,17 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
         call = fake.executeTool("clear", {});
         await fake.settle();
       });
-      const dialog = document.querySelector<HTMLDialogElement>(
-        "dialog[data-agent-confirmation]",
-      )!;
+      const dialog = document.querySelector<HTMLDialogElement>("dialog[data-agent-confirmation]")!;
       expect(dialog).not.toBeNull();
       expect(dialog.open).toBe(true);
       expect(dialog.className).toBe("placeholder-dialog");
       expect(dialog.textContent).toContain("Clear the board?");
       expect(dialog.textContent).toContain("3 notes");
       expect(dialog.textContent).toContain("clear");
-      expect(
-        screen.getAllByRole("button").map((button) => button.textContent),
-      ).toEqual(["Decline", "Confirm"]);
+      expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+        "Decline",
+        "Confirm",
+      ]);
       expect(screen.getByRole("textbox")).toBeTruthy();
       await act(async () => {
         fireEvent.click(screen.getByText("Confirm"));
@@ -579,10 +557,7 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
         const dialog = document.querySelector<HTMLDialogElement>(
           "dialog[data-agent-confirmation]",
         )!;
-        fireEvent(
-          dialog,
-          new Event("cancel", { bubbles: false, cancelable: true }),
-        );
+        fireEvent(dialog, new Event("cancel", { bubbles: false, cancelable: true }));
         await call;
       });
       await expect(call).resolves.toMatchObject({
@@ -610,9 +585,7 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
         call = fake.executeTool("clear", {});
         await fake.settle();
       });
-      expect(
-        document.querySelector("dialog[data-agent-confirmation]"),
-      ).toBeNull();
+      expect(document.querySelector("dialog[data-agent-confirmation]")).toBeNull();
       await act(async () => {
         fireEvent.click(screen.getByText("Clear the board?"));
         await call;
@@ -655,18 +628,14 @@ describe.each(PRESETS)("collaboration layer [%s]", (preset) => {
         call = fake.executeTool("clear", {});
         await fake.settle();
       });
-      expect(screen.getByTestId("custom").textContent).toBe(
-        "clear: Clear the board?",
-      );
+      expect(screen.getByTestId("custom").textContent).toBe("clear: Clear the board?");
       expect(seen.request).toMatchObject({
         tool: "clear",
         title: "Clear the board?",
         detail: "3 notes",
       });
       expect(seen.request!.invocationId).toMatch(/^inv_\d+$/);
-      expect(seen.request!.expiresAt - seen.request!.createdAt).toBe(
-        DEFAULT_CONFIRM_TIMEOUT_MS,
-      );
+      expect(seen.request!.expiresAt - seen.request!.createdAt).toBe(DEFAULT_CONFIRM_TIMEOUT_MS);
       await act(async () => {
         fireEvent.click(screen.getByText("decline"));
         await call;
@@ -755,19 +724,13 @@ describe("collaboration-layer: ctx.confirm outcomes [chatgpt call cap]", () => {
       chatgpt: { callTimeoutMs: 200 },
     });
     render(
-      <AgentProvider
-        modelContext={fake.modelContext}
-        dev={false}
-        confirmTimeoutMs={50}
-      >
+      <AgentProvider modelContext={fake.modelContext} dev={false} confirmTimeoutMs={50}>
         <ConfirmationHost />
         <ToolUnderTest
           name="clear"
           execute={async (_args, ctx: ToolExecuteContext) => {
             const decision = await ctx.confirm({ title: "Clear?" });
-            return decision.confirmed
-              ? { ok: true }
-              : declined(decision.reason);
+            return decision.confirmed ? { ok: true } : declined(decision.reason);
           }}
         />
       </AgentProvider>,

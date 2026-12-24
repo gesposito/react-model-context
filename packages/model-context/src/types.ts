@@ -88,13 +88,8 @@ export type ExecuteToolInput = string | Record<string, unknown>;
  *   (Chromium); the ChatGPT shim is a frozen plain object with no events.
  */
 export interface ModelContextLike {
-  registerTool(
-    tool: ToolDefinition<any>,
-    options?: RegisterToolOptions,
-  ): void | Promise<void>;
-  getTools(
-    options?: GetToolsOptions,
-  ): RegisteredToolLike[] | Promise<RegisteredToolLike[]>;
+  registerTool(tool: ToolDefinition<any>, options?: RegisterToolOptions): void | Promise<void>;
+  getTools(options?: GetToolsOptions): RegisteredToolLike[] | Promise<RegisteredToolLike[]>;
   executeTool(
     tool: RegisteredToolLike,
     input: ExecuteToolInput,
